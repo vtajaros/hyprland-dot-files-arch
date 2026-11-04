@@ -8,6 +8,8 @@ A sleek, cohesive desktop environment on Arch Linux featuring Hyprland, Waybar, 
 
 - **Window Manager**: [Hyprland](https://hyprland.org/) (configured via `hyprland.conf` and `hyprland.lua`).
 - **Status Bar**: [Waybar](https://github.com/Alexays/Waybar) with dynamic Matugen accent colors, compact MPRIS media capsule, and interactive GTK3 popups for Calendar, Wi-Fi, and Media.
+- **Lock & Login Screen**: [Hyprlock](https://wiki.hyprland.org/Hypr-Ecosystem/hyprlock/) used for both session locking and minimal initial login (with dynamic accent input field, live blurred wallpaper, and large clock).
+- **Display Manager**: SDDM configured for minimal direct handoff to Hyprlock, removing bulky greeter themes.
 - **Dynamic Theming**: [Matugen](https://github.com/InioX/matugen) extracting palette tokens from wallpaper directly to Waybar, Kitty, Dunst, Rofi, Hyprlock, and GTK3/4.
 - **File Manager**: [Thunar](https://docs.xfce.org/xfce/thunar/start) with dark monochrome Papirus folders and dynamic `@accent` selection highlights.
 - **Dynamic Icons**: `matugen-icons-sync` automatically recolors `Papirus-Dynamic` folder and mimetype icons to match the current wallpaper accent without root/sudo.
@@ -29,9 +31,12 @@ A sleek, cohesive desktop environment on Arch Linux featuring Hyprland, Waybar, 
 │   ├── rofi/             # Rofi menus (wallpaper switcher, Wi-Fi)
 │   ├── waybar/           # Waybar layout (config.jsonc), style.css & popup scripts
 │   └── wofi/             # Wofi launcher configuration & stylesheet
+├── etc/
+│   └── sddm.conf.d/      # SDDM minimal direct handoff configuration
 ├── scripts/
 │   ├── matugen-icons-sync        # Live SVG recolorer for Papirus-Dynamic
 │   ├── wallpaper-picker.sh       # Rofi wallpaper gallery + dynamic theme trigger
+│   ├── setup-sddm-login.sh       # Script to install SDDM minimal autologin config
 │   ├── papirus-folders           # Folder recoloring utility
 │   ├── link-papirus-dark-folders.sh
 │   ├── osd-notify.sh             # On-screen notifications for volume/brightness
