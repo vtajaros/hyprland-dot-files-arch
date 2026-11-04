@@ -1,0 +1,60 @@
+#!/usr/bin/env bash
+# Recolor the Papirus-Dynamic icon theme to the current Matugen @accent.
+# Usage: matugen-icons-sync [--force]
+set -euo pipefail
+
+COLORS="$HOME/.config/waybar/colors.css"
+TEMPLATE="$HOME/.local/share/icons/.papirus-template"
+THEME="$HOME/.local/share/icons/Papirus-Dynamic"
+STAMP="$HOME/.cache/matugen-icons-sync.accent"
+
+[ -d "$TEMPLATE" ] || { echo "missing template: $TEMPLATE" >&2; exit 1; }
+
+# a) current accent
+accent=$(sed -nE 's/^@define-color[[:space:]]+accent[[:space:]]+(#[0-9a-fA-F]{6}).*/\1/p' "$COLORS" | head -n1)
+[ -n "$accent" ] || { echo "no @accent found in $COLORS" >&2; exit 1; }
+accent=$(printf '%s' "$accent" | tr 'A-F' 'a-f')
+
+if [ "${1:-}" != "--force" ] && [ -f "$STAMP" ] && [ "$(cat "$STAMP")" = "$accent" ] && [ -d "$THEME/48x48" ]; then
+    exit 0
+fi
+
+# b) darker (-20%) and lighter (+35% toward white) shades
+r=$((16#${accent:1:2})); g=$((16#${accent:3:2})); b=$((16#${accent:5:2}))
+dark=$(printf '#%02x%02x%02x' $((r*80/100)) $((g*80/100)) $((b*80/100)))
+light=$(printf '#%02x%02x%02x' $((r+(255-r)*35/100)) $((g+(255-g)*35/100)) $((b+(255-b)*35/100)))
+glyph="#1d1d1d"
+
+# c) fresh copy of the pristine template, then recolor
+for s in "$TEMPLATE"/*/; do
+    n=$(basename "$s")
+    mkdir -p "$THEME/$n"
+    cp -a "$s." "$THEME/$n/"
+done
+
+sedscript=$(mktemp); trap 'rm -f "$sedscript"' EXIT
+{
+    # folders: front/back/glyph (white paper tab #e4e4e4 stays)
+    echo "s/#5294e2/$accent/Ig; s/#4877b1/$dark/Ig; s/#1d344f/$glyph/Ig"
+    # archive green
+    for c in 4bae4f 4caf50 66bb6a 009688; do echo "s/#$c/$accent/Ig"; done
+    for c in 388e3c; do echo "s/#$c/$dark/Ig"; done
+    # audio / media orange & purple
+    for c in ff9800 fe9700 ab47bc 9c27b0 9c40d3; do echo "s/#$c/$accent/Ig"; done
+    echo "s/#f57c00/$dark/Ig; s/#ffbd63/$light/Ig"
+    # executable / binary slate
+    for c in 607d8b 455a64 546e7a; do echo "s/#$c/$accent/Ig"; done
+    echo "s/#4d646f/$dark/Ig; s/#59737f/$dark/Ig"
+    # network purple/blue
+    echo "s/#7e57c2/$accent/Ig; s/#5e35b1/$dark/Ig; s/#7282d9/$accent/Ig"
+} > "$sedscript"
+find "$THEME" -name '*.svg' -print0 | xargs -0 -r sed -i -f "$sedscript"
+
+# d) icon cache
+gtk-update-icon-cache -f -t "$THEME" >/dev/null 2>&1 || true
+
+mkdir -p "$(dirname "$STAMP")"; printf '%s' "$accent" > "$STAMP"
+
+# e) make Thunar pick the new icons up on next launch
+thunar -q 2>/dev/null || true
+echo "Papirus-Dynamic: accent $accent  dark $dark  light $light"

@@ -1,0 +1,50 @@
+@import 'colors.css';
+/* Dynamic wallpaper palette (matugen); regenerated on wallpaper change */
+@import url("file:///home/delata/.config/waybar/colors.css");
+
+/* Redefine GTK selection colors with dynamic Matugen accent */
+@define-color theme_selected_bg_color @accent;
+@define-color theme_selected_fg_color #121212;
+
+/* Thunar & GTK selection styling */
+.thunar .standard-view .view:selected,
+.thunar .standard-view iconview:selected,
+.thunar iconview.view.cell:selected,
+.thunar treeview.view:selected,
+.thunar .sidebar row:selected,
+.thunar .sidebar treeview.view:selected,
+placessidebar row:selected,
+thunar .view:selected,
+thunar treeview.view:selected,
+thunar iconview:selected,
+.navigation-sidebar row:selected,
+.navigation-sidebar:selected {
+    background-color: alpha(@accent, 0.85);
+    color: #121212;
+}
+
+.thunar .sidebar row:hover,
+placessidebar row:hover,
+thunar .view:hover,
+thunar treeview.view:hover,
+.navigation-sidebar row:hover {
+    background-color: alpha(@accent, 0.25);
+}
+
+.thunar .view:selected:hover,
+.navigation-sidebar row:selected:hover,
+placessidebar row:selected:hover {
+    background-color: alpha(@accent, 0.95);
+    color: #121212;
+}
+
+thunar entry:focus,
+thunar .path-bar button:checked,
+thunar pathbar button:checked {
+    border-color: @accent;
+}
+
+thunar .path-bar button:checked,
+thunar pathbar button:checked {
+    box-shadow: inset 0 -2px @accent;
+}

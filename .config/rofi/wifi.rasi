@@ -1,0 +1,70 @@
+@import "matugen-colors.rasi"
+
+* {
+    font: "JetBrainsMono Nerd Font 10";
+}
+
+window {
+    width: 480px;
+    background-color: @bg;
+    border: 2px;
+    border-color: @accent;
+    border-radius: 12px;
+    padding: 14px;
+}
+
+mainbox {
+    children: [ inputbar, listview ];
+    spacing: 12px;
+    background-color: transparent;
+}
+
+inputbar {
+    children: [ prompt, entry ];
+    background-color: @surface;
+    border-radius: 8px;
+    padding: 8px 12px;
+    spacing: 8px;
+}
+
+prompt {
+    text-color: @accent;
+    background-color: transparent;
+}
+
+entry {
+    text-color: @fg;
+    placeholder: "Search Wi-Fi networks…";
+    placeholder-color: @muted;
+    background-color: transparent;
+}
+
+listview {
+    columns: 1;
+    lines: 8;
+    spacing: 6px;
+    fixed-height: false;
+    scrollbar: false;
+    background-color: transparent;
+}
+
+element {
+    orientation: horizontal;
+    padding: 8px 12px;
+    spacing: 8px;
+    border-radius: 8px;
+    background-color: @surface;
+    text-color: @muted;
+}
+
+element selected.normal {
+    background-color: @elevated;
+    text-color: @accent;
+    border: 1px;
+    border-color: @accent;
+}
+
+element-text {
+    text-color: inherit;
+    background-color: transparent;
+}

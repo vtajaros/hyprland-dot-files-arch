@@ -1,0 +1,27 @@
+[config]
+
+[templates.waybar]
+input_path = "~/.config/matugen/templates/waybar-colors.css"
+output_path = "~/.config/waybar/colors.css"
+
+[templates.dunst]
+input_path = "~/.config/matugen/templates/dunst-colors.conf"
+output_path = "~/.config/dunst/dunstrc.d/90-matugen.conf"
+
+[templates.hypr]
+input_path = "~/.config/matugen/templates/hypr-colors.env"
+output_path = "~/.cache/matugen/hypr-colors.env"
+
+[templates.rofi]
+input_path = "~/.config/matugen/templates/rofi-colors.rasi"
+output_path = "~/.config/rofi/matugen-colors.rasi"
+
+[templates.hyprlock]
+input_path = "~/.config/matugen/templates/hyprlock-colors.conf"
+output_path = "~/.config/hypr/hyprlock-colors.conf"
+
+[templates.kitty]
+input_path = "~/.config/matugen/templates/kitty-colors.conf"
+output_path = "~/.config/kitty/current-theme.conf"
+
+

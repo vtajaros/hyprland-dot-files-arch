@@ -1,0 +1,33 @@
+# =============================================================================
+# Hyprland Dotfiles .gitignore
+# =============================================================================
+
+# Backup and editor swap files
+*.bak
+*.bak*
+*.bak_*
+*~
+*.swp
+*.swo
+gtk.css.bak
+wallpaper-picker.sh.bak
+*.colors.bak
+
+# Logs and runtime PID/lock files
+*.log
+*.pid
+*.lock
+
+# Python cache & compiled bytecode
+__pycache__/
+*.py[cod]
+*$py.class
+
+# Cache directories & thumbnails
+.cache/
+thumbs/
+wallpaper-thumbs/
+
+# OS / Desktop artifacts
+.DS_Store
+Thumbs.db

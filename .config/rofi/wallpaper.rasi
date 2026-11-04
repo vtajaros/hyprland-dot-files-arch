@@ -1,0 +1,41 @@
+@import "matugen-colors.rasi"
+
+* { font: "JetBrainsMono Nerd Font 10"; }
+
+window {
+    width: 980px;
+    background-color: @bg;
+    border: 2px;
+    border-color: @accent;
+    border-radius: 12px;
+    padding: 14px;
+}
+mainbox { children: [ inputbar, listview ]; spacing: 12px; background-color: transparent; }
+inputbar {
+    children: [ prompt, entry ];
+    background-color: @surface;
+    border-radius: 8px;
+    padding: 8px 12px;
+    spacing: 8px;
+}
+prompt { text-color: @accent; background-color: transparent; }
+entry { text-color: @fg; placeholder: "Search wallpapers…"; placeholder-color: @muted; background-color: transparent; }
+listview {
+    columns: 4;
+    lines: 3;
+    spacing: 10px;
+    fixed-columns: true;
+    scrollbar: false;
+    background-color: transparent;
+}
+element {
+    orientation: vertical;
+    padding: 8px;
+    spacing: 6px;
+    border-radius: 8px;
+    background-color: @surface;
+    text-color: @muted;
+}
+element selected.normal { background-color: @elevated; text-color: @accent; border: 1px; border-color: @accent; }
+element-icon { size: 150px; horizontal-align: 0.5; background-color: transparent; }
+element-text { horizontal-align: 0.5; text-color: inherit; background-color: transparent; }

@@ -1,0 +1,70 @@
+/* =============================================================================
+ * Wofi Style (~/.config/wofi/style.css)
+ * Theme: Sumi Ink & Washi Parchment (matching wallhaven-9o2m18.png)
+ * ============================================================================= */
+
+* {
+    font-family: "JetBrainsMono Nerd Font", "JetBrainsMonoNL Nerd Font", monospace;
+    font-size: 13px;
+}
+
+window {
+    margin: 0px;
+    border: 2px solid #c4bca6;
+    background-color: rgba(18, 22, 25, 0.92);
+    border-radius: 10px;
+}
+
+#outer-box {
+    margin: 10px;
+    border: none;
+    background-color: transparent;
+}
+
+#input {
+    margin: 6px 6px 10px 6px;
+    padding: 8px 12px;
+    border: 1px solid rgba(196, 188, 166, 0.4);
+    border-radius: 10px;
+    color: #e0dacc;
+    background-color: rgba(27, 33, 38, 0.95);
+}
+
+#input:focus {
+    border: 1px solid #c4bca6;
+    outline: none;
+}
+
+#inner-box {
+    margin: 4px;
+    border: none;
+    background-color: transparent;
+}
+
+#scroll {
+    margin: 0px;
+    border: none;
+}
+
+#text {
+    margin: 4px 8px;
+    color: #e0dacc;
+}
+
+#entry {
+    padding: 6px 10px;
+    margin: 2px 4px;
+    border-radius: 10px;
+    background-color: transparent;
+}
+
+#entry:selected {
+    background-color: #c4bca6;
+    border-radius: 10px;
+    outline: none;
+}
+
+#entry:selected #text {
+    color: #121619;
+    font-weight: 700;
+}

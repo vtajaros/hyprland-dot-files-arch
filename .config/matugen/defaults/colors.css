@@ -1,0 +1,11 @@
+/* Default palette. Matugen (Priority Three) can overwrite this file via a template. */
+@define-color bg        #121619;
+@define-color surface   #1b2126;
+@define-color elevated  #2b3238;
+@define-color fg        #e0dacc;
+@define-color foreground #e0dacc;
+@define-color muted     #9c988e;
+@define-color accent    #c4bca6;
+@define-color secondary #85867c;
+@define-color warning   #d79921;
+@define-color critical  #cc241d;

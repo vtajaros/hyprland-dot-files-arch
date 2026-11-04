@@ -1,0 +1,10 @@
+@import 'colors.css';
+/* Fix clipped JetBrains Mono text in Nautilus sidebar */
+.navigation-sidebar row {
+    min-height: 34px;
+    padding-top: 4px;
+    padding-bottom: 4px;
+}
+.navigation-sidebar label {
+    line-height: 1.3;
+}

@@ -1,0 +1,152 @@
+{
+    "layer": "top",
+    "position": "top",
+    "exclusive": true,
+    "height": 38,
+    "margin-top": 8,
+    "margin-left": 14,
+    "margin-right": 14,
+    "spacing": 6,
+
+    "modules-left": [
+        "hyprland/workspaces"
+    ],
+    "modules-center": [
+        "clock"
+    ],
+    "modules-right": [
+        "mpris",
+        "group/hardware"
+    ],
+
+    "hyprland/workspaces": {
+        "on-click": "activate",
+        "active-only": false,
+        "all-outputs": true,
+        "show-special": false,
+        "disable-scroll": false,
+        "warp-on-scroll": false,
+        "format": "{name}",
+        "persistent-workspaces": {
+            "1": [],
+            "2": [],
+            "3": [],
+            "4": [],
+            "5": []
+        }
+    },
+
+    "custom/mpris": {
+        "exec": "/home/delata/.config/waybar/scripts/mpris-marquee.py",
+        "return-type": "json",
+        "format": "{}",
+        "tooltip": false,
+        "on-click": "/home/delata/.config/waybar/scripts/mpris-popup.py",
+        "on-click-middle": "playerctl play-pause",
+        "on-click-right": "playerctl next",
+        "on-scroll-up": "playerctl volume 0.05+",
+        "on-scroll-down": "playerctl volume 0.05-"
+    },
+
+    // Static native media pill (active). Scrolling marquee fallback: swap "mpris" back to "custom/mpris" in modules-left.
+    "mpris": {
+        "format": "{player_icon}  {title} — {artist}",
+        "format-paused": "{status_icon}  {title} — {artist}",
+        "player-icons": {
+            "default": "󰎆",
+            "firefox": "󰈹",
+            "plasma-browser-integration": "󰈹",
+            "spotify": "󰓇",
+            "mpv": "󰐹"
+        },
+        "status-icons": {
+            "paused": "󰏤"
+        },
+        "title-len": 40,
+        "artist-len": 24,
+        "ellipsis": "…",
+        "dynamic-order": ["title", "artist"],
+        "tooltip": false,
+        "on-click": "/home/delata/.config/waybar/scripts/mpris-popup.py",
+        "on-click-middle": "playerctl play-pause",
+        "on-click-right": "playerctl next",
+        "on-scroll-up": "playerctl volume 0.05+",
+        "on-scroll-down": "playerctl volume 0.05-"
+    },
+
+    "clock": {
+        "format": "{:%a %b %d  %I:%M %p}",
+        "tooltip": false,
+        "on-click": "/home/delata/.config/waybar/scripts/calendar-popup.py"
+    },
+
+    "group/hardware": {
+        "orientation": "horizontal",
+        "modules": [
+            "network",
+            "bluetooth",
+            "pulseaudio",
+            "battery",
+            "tray"
+        ]
+    },
+
+    "network": {
+        "format-wifi": "{icon}",
+        "format-ethernet": "󰈀",
+        "format-linked": "󰈀 (No IP)",
+        "format-disabled": "󰤮 Disconnected",
+        "format-disconnected": "󰤮 Disconnected",
+        "format-icons": ["󰤯", "󰤟", "󰤢", "󰤥", "󰤨"],
+        "tooltip-format": "{ifname} via {gwaddr} | {ipaddr}/{cidr}",
+        "tooltip-format-wifi": "{essid} ({signalStrength}%)\n{ifname} via {gwaddr} | {ipaddr}/{cidr}",
+        "tooltip-format-ethernet": "{ifname} via {gwaddr} | {ipaddr}/{cidr}",
+        "tooltip-format-linked": "{ifname} (No IP)",
+        "tooltip-format-disconnected": "Disconnected",
+        "on-click": "/home/delata/.config/waybar/scripts/wifi-popup.py",
+        "on-click-right": "nm-connection-editor"
+    },
+
+    "bluetooth": {
+        "format": "",
+        "format-connected": "󰂱",
+        "format-disabled": "󰂲",
+        "tooltip-format": "{controller_alias}\t{controller_address}",
+        "tooltip-format-connected": "{controller_alias}\t{controller_address}\n\n{num_connections} connected\n{device_enumerate}",
+        "tooltip-format-enumerate-connected": "{device_alias}\t{device_address}",
+        "on-click": "blueman-manager"
+    },
+
+    "pulseaudio": {
+        "format": "{icon} {volume}%",
+        "format-muted": "󰝟 {volume}%",
+        "format-icons": {
+            "default": ["󰕿", "󰖀", "󰕾"]
+        },
+        "scroll-step": 2,
+        "tooltip-format": "{desc}",
+        "on-click": "pavucontrol",
+        "on-click-right": "/home/delata/.local/bin/osd-notify.sh vol_mute",
+        "on-scroll-up": "/home/delata/.local/bin/osd-notify.sh vol_up 2",
+        "on-scroll-down": "/home/delata/.local/bin/osd-notify.sh vol_down 2"
+    },
+
+    "battery": {
+        "states": {
+            "warning": 30,
+            "critical": 15
+        },
+        "full-at": 100,
+        "format": "{icon} {capacity}%",
+        "format-charging": "󰂄 {capacity}%",
+        "format-plugged": "",
+        "format-full": "",
+        "format-icons": ["󰁺", "󰁻", "󰁼", "󰁽", "󰁾", "󰁿", "󰂀", "󰂁", "󰂂", "󰁹"],
+        "tooltip-format": "{timeTo}\n{power}W"
+    },
+
+    "tray": {
+        "icon-size": 15,
+        "spacing": 6
+    }
+}

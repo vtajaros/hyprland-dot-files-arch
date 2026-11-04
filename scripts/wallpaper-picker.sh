@@ -1,0 +1,197 @@
+#!/usr/bin/env bash
+# Wallpaper picker + dynamic theming (awww / rofi / matugen)
+#   wallpaper-picker.sh            open the rofi thumbnail grid and apply the selection
+#   wallpaper-picker.sh --apply F  apply wallpaper F (animated) and regenerate theme
+#   wallpaper-picker.sh --restore  re-apply the saved wallpaper instantly (used at login)
+set -u
+
+WALL_DIR="/mnt/BEWD/wallpaper bg/goated"
+DEFAULT_WALL="$WALL_DIR/wallhaven-9o2m18.png"
+STATE="$HOME/.cache/current_wallpaper"
+THUMB_DIR="$HOME/.cache/wallpaper-thumbs"
+ENV_FILE="$HOME/.cache/matugen/hypr-colors.env"
+DEFAULTS="$HOME/.config/matugen/defaults/colors.css"
+
+ensure_daemon() {
+    pgrep -x awww-daemon >/dev/null || { setsid awww-daemon >/dev/null 2>&1 & }
+    for _ in $(seq 1 30); do
+        awww query >/dev/null 2>&1 && return 0
+        sleep 0.1
+    done
+    return 1
+}
+
+# Reject palettes whose background is bright (keeps bars/notifications dark & readable)
+palette_ok() {
+    python3 - "$HOME/.config/waybar/colors.css" <<'EOF'
+import re, sys
+css = open(sys.argv[1]).read()
+def lum(h):
+    r, g, b = [int(h[i:i+2], 16) / 255 for i in (1, 3, 5)]
+    f = lambda c: c / 12.92 if c <= 0.03928 else ((c + 0.055) / 1.055) ** 2.4
+    return 0.2126 * f(r) + 0.7152 * f(g) + 0.0722 * f(b)
+c = dict(re.findall(r"@define-color\s+(\w+)\s+(#[0-9a-fA-F]{6})", css))
+ratio = lambda a, b: (max(lum(a), lum(b)) + 0.05) / (min(lum(a), lum(b)) + 0.05)
+ok = lum(c["bg"]) < 0.05 and ratio(c["fg"], c["bg"]) >= 7 and ratio(c["accent"], c["bg"]) >= 4.5
+sys.exit(0 if ok else 1)
+EOF
+}
+
+use_defaults() {
+    cp "$DEFAULTS" "$HOME/.config/waybar/colors.css"
+    cat > "$ENV_FILE" <<'EOF'
+BG=121619
+SURFACE=1b2126
+ELEVATED=2b3238
+FG=e0dacc
+MUTED=9c988e
+ACCENT=c4bca6
+SECONDARY=85867c
+EOF
+    cat > "$HOME/.config/hypr/hyprlock-colors.conf" <<'EOF'
+# Generated fallback defaults
+$background = rgb(121619)
+$foreground = rgb(e0dacc)
+$accent = rgb(c4bca6)
+$secondary = rgb(85867c)
+$surface = rgb(1b2126)
+$elevated = rgb(2b3238)
+$muted = rgb(9c988e)
+$background_rgba = rgba(121619ff)
+$foreground_rgba = rgba(e0daccff)
+$accent_rgba = rgba(c4bca6ee)
+$secondary_rgba = rgba(85867cee)
+EOF
+    cat > "$HOME/.config/kitty/current-theme.conf" <<'EOF'
+# Generated fallback defaults (Parchment & Sage)
+foreground            #e0dacc
+background            #121619
+selection_foreground  #161618
+selection_background  #c4bca6
+cursor                #c4bca6
+cursor_text_color     #161618
+url_color             #c4bca6
+
+active_border_color     #c4bca6
+inactive_border_color   #2b3238
+active_tab_foreground   #161618
+active_tab_background   #c4bca6
+inactive_tab_foreground #9c988e
+inactive_tab_background #1b2126
+tab_bar_background      #121619
+
+# Black
+color0   #121619
+color8   #3a4046
+# Red
+color1   #d2646d
+color9   #e07a82
+# Green
+color2   #85867c
+color10  #9c988e
+# Yellow
+color3   #c4bca6
+color11  #d5c5a0
+# Blue
+color4   #c4bca6
+color12  #b5ad98
+# Magenta
+color5   #a89984
+color13  #cfc5b4
+# Cyan
+color6   #c4bca6
+color14  #85867c
+# White
+color7   #9c988e
+color15  #e0dacc
+EOF
+}
+
+apply_borders() {
+    # shellcheck disable=SC1090
+    . "$ENV_FILE"
+    local lua="hl.config({ general = { col = { active_border = { colors = { \"rgba(${ACCENT}ee)\", \"rgba(${SECONDARY}ee)\" }, angle = 45 }, inactive_border = \"rgba(${ELEVATED}aa)\" } } })"
+    hyprctl eval "$lua" >/dev/null 2>&1 \
+        || { hyprctl keyword general:col.active_border "rgba(${ACCENT}ee) rgba(${SECONDARY}ee) 45deg" >/dev/null 2>&1
+             hyprctl keyword general:col.inactive_border "rgba(${ELEVATED}aa)" >/dev/null 2>&1; }
+}
+
+apply() {
+    local img="$1" mode="${2:-animated}"
+    [ -f "$img" ] || { echo "No such file: $img" >&2; exit 1; }
+    ensure_daemon || { echo "awww-daemon not responding" >&2; exit 1; }
+
+    if [ "$mode" = "instant" ]; then
+        awww img "$img" --transition-type none
+    else
+        awww img "$img" --transition-type wipe --transition-fps 60 --transition-duration 1.2
+    fi
+
+    # True-tone color extraction: measure image saturation to prevent M3 synthetic blue fallback
+    local sat int_sat matugen_ok=1
+    sat=$(magick "$img" -colorspace HSL -format "%[fx:mean.g*100]" info: 2>/dev/null || echo "50")
+    int_sat="${sat%%.*}"
+    int_sat="${int_sat:-50}"
+
+    if [ "$int_sat" -lt 10 ]; then
+        # Low saturation / monochrome / manga sketches (< 10%):
+        # Use scheme-neutral with Parchment fallback and closest-to-fallback selection
+        if matugen image "$img" --mode dark --type scheme-neutral --prefer closest-to-fallback --fallback-color c4bca6 -q </dev/null; then
+            matugen_ok=0
+        fi
+    else
+        # Normal colorful wallpaper (>= 10%):
+        # Use scheme-content for faithful hue preservation without synthetic shift
+        if matugen image "$img" --mode dark --type scheme-content --source-color-index 0 -q </dev/null; then
+            matugen_ok=0
+        fi
+    fi
+
+    if [ "$matugen_ok" -eq 0 ] && palette_ok; then
+        :
+    else
+        echo "Matugen palette unavailable or low-contrast; using Parchment/Sage defaults" >&2
+        use_defaults
+    fi
+
+    apply_borders
+    "$HOME/.local/bin/matugen-icons-sync" >/dev/null 2>&1 &
+    dunstctl reload >/dev/null 2>&1 || true
+    pkill -SIGUSR2 waybar 2>/dev/null || (/home/delata/.local/bin/waybar &)
+    killall -USR1 kitty 2>/dev/null || true
+    ln -sfn "$img" "$STATE"
+}
+
+make_thumbs() {
+    mkdir -p "$THUMB_DIR"
+    find "$WALL_DIR" -maxdepth 1 -type f \( -iname '*.jpg' -o -iname '*.jpeg' -o -iname '*.png' -o -iname '*.webp' \) -print0 |
+        xargs -0 -P 4 -I{} bash -c '
+            f="$1"; t="$2/$(basename "$f").png"
+            [ -s "$t" ] && [ "$t" -nt "$f" ] && exit 0
+            ffmpeg -loglevel error -y -i "$f" -frames:v 1 -vf "scale=300:300:force_original_aspect_ratio=increase,crop=300:300" "$t" 2>/dev/null
+        ' _ {} "$THUMB_DIR"
+}
+
+pick() {
+    command -v rofi >/dev/null || { echo "rofi not installed" >&2; exit 1; }
+    make_thumbs
+    local sel
+    sel=$(find "$WALL_DIR" -maxdepth 1 -type f \( -iname '*.jpg' -o -iname '*.jpeg' -o -iname '*.png' -o -iname '*.webp' \) -printf '%f\n' | sort |
+        while IFS= read -r name; do
+            printf '%s\0icon\x1f%s\n' "$name" "$THUMB_DIR/$name.png"
+        done | rofi -dmenu -i -show-icons -p "󰸉 Wallpaper" -theme "$HOME/.config/rofi/wallpaper.rasi")
+    [ -n "$sel" ] && apply "$WALL_DIR/$sel"
+}
+
+case "${1:-}" in
+    --apply)   apply "${2:?usage: --apply FILE}" ;;
+    --restore)
+        if [ -L "$STATE" ]; then
+            img=$(readlink -f "$STATE" 2>/dev/null)
+        else
+            img=$(cat "$STATE" 2>/dev/null)
+        fi
+        [ -f "$img" ] || img="$DEFAULT_WALL"
+        apply "$img" instant ;;
+    *) pick ;;
+esac

@@ -1,0 +1,12 @@
+show=drun
+width=560
+height=380
+always_parse_args=true
+show_all=false
+term=konsole
+hide_scroll=true
+print_command=true
+insensitive=true
+prompt=Search Apps...
+allow_images=true
+image_size=24
