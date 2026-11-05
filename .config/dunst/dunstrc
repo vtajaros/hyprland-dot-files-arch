@@ -10,7 +10,7 @@
     width = (340, 440)
     height = (0, 220)
     origin = bottom-right
-    offset = (20, 60)
+    offset = (0, 60)
     scale = 0
     notification_limit = 5
 
@@ -56,6 +56,7 @@
     history_length = 20
 
     corner_radius = 8
+    corners = left
 
     mouse_left_click = close_current
     mouse_middle_click = do_action, close_current
