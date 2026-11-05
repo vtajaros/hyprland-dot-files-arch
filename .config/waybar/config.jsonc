@@ -123,7 +123,8 @@
         "tooltip-format": "{controller_alias}\t{controller_address}",
         "tooltip-format-connected": "{controller_alias}\t{controller_address}\n\n{num_connections} connected\n{device_enumerate}",
         "tooltip-format-enumerate-connected": "{device_alias}\t{device_address}",
-        "on-click": "blueman-manager"
+        "on-click": "/home/delata/.config/waybar/scripts/bluetooth-popup.py",
+        "on-click-right": "blueman-manager"
     },
 
     "pulseaudio": {
@@ -135,7 +136,7 @@
         "scroll-step": 2,
         "tooltip-format": "{desc}",
         "on-click": "/home/delata/.config/waybar/scripts/volume-popup.py --toggle",
-        "on-click-right": "pavucontrol",
+        "on-click-right": "/home/delata/.config/waybar/scripts/volume-mixer-popup.py",
         "on-scroll-up": "/home/delata/.local/bin/osd-notify.sh vol_up 2",
         "on-scroll-down": "/home/delata/.local/bin/osd-notify.sh vol_down 2"
     },

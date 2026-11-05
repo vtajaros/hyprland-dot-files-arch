@@ -53,6 +53,12 @@ find "$THEME" -name '*.svg' -print0 | xargs -0 -r sed -i -f "$sedscript"
 # d) icon cache
 gtk-update-icon-cache -f -t "$THEME" >/dev/null 2>&1 || true
 
+# Update dunst custom accent icons
+DUNST_HEADSET="$HOME/.config/dunst/icons/audio-headset-accent.svg"
+if [ -f "$DUNST_HEADSET" ]; then
+    sed -i -E "s/fill=\"#[0-9a-fA-F]{6}\"/fill=\"$accent\"/g" "$DUNST_HEADSET"
+fi
+
 mkdir -p "$(dirname "$STAMP")"; printf '%s' "$accent" > "$STAMP"
 
 # e) make Thunar pick the new icons up on next launch

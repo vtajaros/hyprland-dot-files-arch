@@ -9,7 +9,7 @@
 
     width = (280, 420)
     height = (0, 220)
-    origin = top-right
+    origin = bottom-right
     offset = (14, 14)
     scale = 0
     notification_limit = 5
