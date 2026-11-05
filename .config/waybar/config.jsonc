@@ -13,7 +13,7 @@
         "hyprland/workspaces"
     ],
     "modules-center": [
-        "clock"
+        "custom/clock"
     ],
     "modules-right": [
         "custom/mpris",
@@ -83,8 +83,15 @@
         "on-scroll-down": "playerctl volume 0.05-"
     },
 
+    "custom/clock": {
+        "exec": "date +'%^a, %^b %d %H:%M'",
+        "interval": 1,
+        "tooltip": false,
+        "on-click": "/home/delata/.config/waybar/scripts/calendar-popup.py"
+    },
+
     "clock": {
-        "format": "{:%a %b %d  %I:%M %p}",
+        "format": "{:%a, %b %d %H:%M}",
         "tooltip": false,
         "on-click": "/home/delata/.config/waybar/scripts/calendar-popup.py"
     },
