@@ -1,0 +1,261 @@
+import QtQuick
+import QtQuick.Controls
+import QtQuick.Layouts
+import Quickshell
+import Quickshell.Wayland
+import Quickshell.Io
+
+PanelWindow {
+    id: rootWindow
+
+    anchors {
+        top: true
+        bottom: true
+        left: true
+        right: true
+    }
+
+    // Ignore Waybar's exclusive zone so the dark vignette covers the entire screen, including Waybar!
+    exclusionMode: ExclusionMode.Ignore
+    WlrLayershell.layer: WlrLayer.Overlay
+    WlrLayershell.keyboardFocus: WlrKeyboardFocus.Exclusive
+
+    // Deep cinematic dark vignette over the entire monitor
+    color: "#b8090b0e"
+
+    property var allWallpapers: []
+    property string defaultAccent: "#c4bca6"
+
+    // Dynamic accent color: morphs in real-time to match the currently focused wallpaper!
+    property color currentAccent: {
+        if (allWallpapers && allWallpapers.length > 0 && carousel.currentIndex >= 0 && carousel.currentIndex < allWallpapers.length) {
+            var item = allWallpapers[carousel.currentIndex];
+            if (item && item.accent) return item.accent;
+        }
+        return defaultAccent;
+    }
+
+    Behavior on currentAccent {
+        ColorAnimation {
+            duration: 160
+            easing.type: Easing.OutQuad
+        }
+    }
+
+    FileView {
+        id: colorsFile
+        path: "/home/delata/.config/waybar/colors.css"
+        blockLoading: true
+        watchChanges: true
+        onFileChanged: rootWindow.loadDefaultColor()
+    }
+
+    FileView {
+        id: jsonFile
+        path: "/home/delata/.config/quickshell/wallpaper-carousel/wallpapers.json"
+        blockLoading: true
+        watchChanges: true
+        onFileChanged: rootWindow.loadWallpapers()
+    }
+
+    function loadDefaultColor() {
+        try {
+            var css = colorsFile.text();
+            if (css) {
+                var m = css.match(/@define-color\s+accent\s+(#[0-9a-fA-F]{6})/);
+                if (m && m[1]) defaultAccent = m[1];
+            }
+        } catch(e) {
+            console.error("Failed to parse colors.css:", e);
+        }
+    }
+
+    function loadWallpapers() {
+        try {
+            var raw = jsonFile.text();
+            if (raw && raw.length > 0) {
+                var prevIndex = carousel.currentIndex;
+                var parsed = JSON.parse(raw);
+                allWallpapers = parsed;
+                var currentWall = Quickshell.env("CURRENT_WALLPAPER") || "";
+                if (currentWall.length > 0) {
+                    for (var i = 0; i < parsed.length; i++) {
+                        if (parsed[i].path === currentWall) {
+                            carousel.currentIndex = i;
+                            carousel.positionViewAtIndex(i, PathView.Center);
+                            break;
+                        }
+                    }
+                } else if (prevIndex >= 0 && prevIndex < parsed.length) {
+                    carousel.currentIndex = prevIndex;
+                }
+            }
+        } catch(e) {
+            console.error("Failed to load wallpapers.json:", e);
+        }
+    }
+
+    function applySelected() {
+        if (!allWallpapers || allWallpapers.length === 0) return;
+        var item = allWallpapers[carousel.currentIndex];
+        if (item && item.path) {
+            Quickshell.execDetached(["/home/delata/.local/bin/wallpaper-picker.sh", "--apply", item.path]);
+            Qt.quit();
+        }
+    }
+
+    Component.onCompleted: {
+        loadDefaultColor();
+        loadWallpapers();
+        focusItem.forceActiveFocus();
+    }
+
+    // Dismiss on clicking the dark backdrop outside the cards
+    MouseArea {
+        anchors.fill: parent
+        z: -1
+        onClicked: Qt.quit()
+    }
+
+    Item {
+        id: focusItem
+        anchors.fill: parent
+        focus: true
+
+        Keys.onPressed: function(event) {
+            if (event.key === Qt.Key_Escape || event.key === Qt.Key_Q) {
+                Qt.quit();
+                event.accepted = true;
+            } else if (event.key === Qt.Key_Left || event.key === Qt.Key_H || event.key === Qt.Key_A) {
+                carousel.decrementCurrentIndex();
+                event.accepted = true;
+            } else if (event.key === Qt.Key_Right || event.key === Qt.Key_L || event.key === Qt.Key_D) {
+                carousel.incrementCurrentIndex();
+                event.accepted = true;
+            } else if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter || event.key === Qt.Key_Space) {
+                applySelected();
+                event.accepted = true;
+            }
+        }
+
+        // --- Large Immersive Layered Deck (Razor-Sharp Rectangular Cards) ---
+        PathView {
+            id: carousel
+            anchors.centerIn: parent
+            width: parent.width
+            height: 560
+            model: allWallpapers
+            pathItemCount: 11
+            cacheItemCount: 64
+            preferredHighlightBegin: 0.5
+            preferredHighlightEnd: 0.5
+            highlightRangeMode: PathView.StrictlyEnforceRange
+            highlightMoveDuration: 105
+            movementDirection: PathView.Shortest
+            flickDeceleration: 5000
+
+            MouseArea {
+                anchors.fill: parent
+                acceptedButtons: Qt.NoButton
+                onWheel: function(wheel) {
+                    if (wheel.angleDelta.y < 0 || wheel.angleDelta.x > 0) {
+                        carousel.incrementCurrentIndex();
+                    } else if (wheel.angleDelta.y > 0 || wheel.angleDelta.x < 0) {
+                        carousel.decrementCurrentIndex();
+                    }
+                }
+            }
+
+            path: Path {
+                // Symmetrical dynamic cascade: cards progressively scale up towards center focus
+                startX: carousel.width * 0.5 - 500
+                startY: carousel.height / 2
+                PathAttribute { name: "itemZ"; value: 10 }
+                PathAttribute { name: "itemScale"; value: 0.58 }
+                PathAttribute { name: "itemDarkness"; value: 0.70 }
+                PathPercent { value: 0.0 }
+
+                PathLine {
+                    x: carousel.width * 0.5
+                    y: carousel.height / 2
+                }
+                PathAttribute { name: "itemZ"; value: 100 }
+                PathAttribute { name: "itemScale"; value: 1.0 }
+                PathAttribute { name: "itemDarkness"; value: 0.0 }
+                PathPercent { value: 0.50 }
+
+                PathLine {
+                    x: carousel.width * 0.5 + 500
+                    y: carousel.height / 2
+                }
+                PathAttribute { name: "itemZ"; value: 10 }
+                PathAttribute { name: "itemScale"; value: 0.58 }
+                PathAttribute { name: "itemDarkness"; value: 0.70 }
+                PathPercent { value: 1.0 }
+            }
+
+            delegate: Item {
+                id: card
+                // Clean 16:10 aspect ratio matching display
+                width: 740
+                height: 462
+                z: PathView.itemZ !== undefined ? Math.round(PathView.itemZ) : 0
+                scale: PathView.itemScale !== undefined ? PathView.itemScale : 1.0
+
+                // Subtle sharp outer accent frame around the focused center card
+                Rectangle {
+                    anchors.fill: parent
+                    anchors.margins: -4
+                    color: "transparent"
+                    radius: 0
+                    visible: carousel.currentIndex === index
+                    border.width: 1
+                    border.color: currentAccent
+                    opacity: 0.45
+                }
+
+                // Sharp, razor-edge rectangular card (0% radius, 100% pixel-crisp)
+                Rectangle {
+                    id: mainCard
+                    anchors.fill: parent
+                    color: "#141417"
+                    radius: 0
+                    border.width: carousel.currentIndex === index ? 3 : 1
+                    border.color: carousel.currentIndex === index ? currentAccent : "#33000000"
+
+                    Image {
+                        anchors.fill: parent
+                        anchors.margins: carousel.currentIndex === index ? 2 : 0
+                        source: modelData ? "file://" + (modelData.thumb || modelData.path) : ""
+                        fillMode: Image.PreserveAspectCrop
+                        asynchronous: true
+                        cache: true
+                        sourceSize.width: 750
+                        sourceSize.height: 470
+                        smooth: true
+                    }
+
+                    // Depth shading overlay: side cards get progressively darker as they recede
+                    Rectangle {
+                        anchors.fill: parent
+                        radius: 0
+                        color: "#000000"
+                        opacity: PathView.itemDarkness !== undefined ? PathView.itemDarkness : 0.0
+                    }
+
+                    MouseArea {
+                        anchors.fill: parent
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: {
+                            if (carousel.currentIndex === index) {
+                                applySelected();
+                            } else {
+                                carousel.currentIndex = index;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

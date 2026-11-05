@@ -9,15 +9,24 @@
     "spacing": 6,
 
     "modules-left": [
+        "custom/distro",
         "hyprland/workspaces"
     ],
     "modules-center": [
         "clock"
     ],
     "modules-right": [
-        "mpris",
+        "custom/mpris",
         "group/hardware"
     ],
+
+    "custom/distro": {
+        "format": "{}",
+        "exec": "/home/delata/.config/waybar/scripts/distro-icon.py",
+        "return-type": "json",
+        "interval": 86400,
+        "tooltip": false
+    },
 
     "hyprland/workspaces": {
         "on-click": "activate",
@@ -118,15 +127,15 @@
     },
 
     "pulseaudio": {
-        "format": "{icon} {volume}%",
-        "format-muted": "󰝟 {volume}%",
+        "format": "{icon}",
+        "format-muted": "󰝟",
         "format-icons": {
             "default": ["󰕿", "󰖀", "󰕾"]
         },
         "scroll-step": 2,
         "tooltip-format": "{desc}",
-        "on-click": "pavucontrol",
-        "on-click-right": "/home/delata/.local/bin/osd-notify.sh vol_mute",
+        "on-click": "/home/delata/.config/waybar/scripts/volume-popup.py --toggle",
+        "on-click-right": "pavucontrol",
         "on-scroll-up": "/home/delata/.local/bin/osd-notify.sh vol_up 2",
         "on-scroll-down": "/home/delata/.local/bin/osd-notify.sh vol_down 2"
     },

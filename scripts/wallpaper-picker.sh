@@ -193,5 +193,6 @@ case "${1:-}" in
         fi
         [ -f "$img" ] || img="$DEFAULT_WALL"
         apply "$img" instant ;;
-    *) pick ;;
+    --rofi)    pick ;;
+    *)         exec "$HOME/.local/bin/wallpaper-carousel" ;;
 esac

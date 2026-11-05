@@ -1,0 +1,44 @@
+#!/usr/bin/env bash
+# =============================================================================
+# Standalone 3D Wallpaper Carousel Launcher (Quickshell QML)
+# =============================================================================
+
+CONFIG_DIR="$HOME/.config/quickshell/wallpaper-carousel"
+JSON_FILE="$CONFIG_DIR/wallpapers.json"
+
+# Toggle: close if already open
+if pgrep -f "quickshell.*wallpaper-carousel" >/dev/null 2>&1; then
+    pkill -f "quickshell.*wallpaper-carousel"
+    exit 0
+fi
+
+# Verify quickshell is installed
+if ! command -v quickshell >/dev/null 2>&1; then
+    dunstify -u critical "Wallpaper Carousel" "quickshell is not installed.\nRun: sudo pacman -S quickshell\n(Opening Rofi fallback picker...)" -t 4000
+    exec "$HOME/.local/bin/wallpaper-picker.sh" --rofi
+fi
+
+# If cache does not exist yet, build it synchronously once; otherwise refresh asynchronously in background
+if [ ! -s "$JSON_FILE" ] && [ -x "$CONFIG_DIR/get-wallpapers.py" ]; then
+    "$CONFIG_DIR/get-wallpapers.py" > "$JSON_FILE" 2>/dev/null
+elif [ -x "$CONFIG_DIR/get-wallpapers.py" ]; then
+    (
+        tmp_file=$(mktemp)
+        if "$CONFIG_DIR/get-wallpapers.py" > "$tmp_file" 2>/dev/null && [ -s "$tmp_file" ]; then
+            if ! cmp -s "$tmp_file" "$JSON_FILE"; then
+                mv -f "$tmp_file" "$JSON_FILE"
+            else
+                rm -f "$tmp_file"
+            fi
+        else
+            rm -f "$tmp_file"
+        fi
+    ) &
+fi
+
+# Kill any lingering rofi picker if open
+killall -q rofi 2>/dev/null || true
+
+export CURRENT_WALLPAPER="$(readlink -f "$HOME/.cache/current_wallpaper" 2>/dev/null)"
+export QML_XHR_ALLOW_FILE_READ=1
+exec quickshell -c wallpaper-carousel

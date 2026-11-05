@@ -31,11 +31,22 @@ window#waybar.hidden {
 }
 
 /* -----------------------------------------------------------------------------
+ * Leftmost: Distro OS Logo (Display only, non-clickable)
+ * ----------------------------------------------------------------------------- */
+#custom-distro {
+    color: @accent;
+    font-size: 28px;
+    padding: 0 4px 0 10px;
+    margin: 0 2px 0 2px;
+    background-color: transparent;
+}
+
+/* -----------------------------------------------------------------------------
  * Left: Workspaces Pager
  * ----------------------------------------------------------------------------- */
 #workspaces {
     background-color: transparent;
-    margin: 4px 4px 4px 6px;
+    margin: 4px 4px 4px 2px;
     padding: 0;
     border: none;
     border-radius: 0;

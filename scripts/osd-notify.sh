@@ -8,53 +8,27 @@ ACTION="${1:-}"
 STEP="${2:-5}"
 
 send_vol_osd() {
-    local raw vol muted icon
-    raw="$(wpctl get-volume @DEFAULT_AUDIO_SINK@ 2>/dev/null)"
-    vol="$(awk '{printf "%d", $2 * 100}' <<<"$raw")"
-    if grep -q "\[MUTED\]" <<<"$raw"; then
-        dunstify -a "osd" -u normal -h string:x-dunst-stack-tag:osd -h int:value:0 -t 1500 "󰝟  Muted (${vol}%)"
-        return
+    local sock="/tmp/waybar-volume-popup.sock"
+    if [ -S "$sock" ]; then
+        if echo "UPDATE" | socat - UNIX-CONNECT:"$sock" 2>/dev/null; then
+            return
+        fi
     fi
-
-    if (( vol < 34 )); then
-        icon="󰕿"
-    elif (( vol < 67 )); then
-        icon="󰖀"
-    else
-        icon="󰕾"
-    fi
-    dunstify -a "osd" -u normal -h string:x-dunst-stack-tag:osd -h int:value:"${vol}" -t 1500 "${icon}  Volume: ${vol}%"
+    /home/delata/.config/waybar/scripts/volume-popup.py --osd >/dev/null 2>&1 &
 }
 
-send_mic_osd() {
-    local raw vol
-    raw="$(wpctl get-volume @DEFAULT_AUDIO_SOURCE@ 2>/dev/null)"
-    vol="$(awk '{printf "%d", $2 * 100}' <<<"$raw")"
-    if grep -q "\[MUTED\]" <<<"$raw"; then
-        dunstify -a "osd" -u normal -h string:x-dunst-stack-tag:osd -h int:value:0 -t 1500 "󰍭  Mic Muted"
-    else
-        dunstify -a "osd" -u normal -h string:x-dunst-stack-tag:osd -h int:value:"${vol}" -t 1500 "󰍬  Mic Active (${vol}%)"
-    fi
+send_toggle_osd() {
+    /home/delata/.config/waybar/scripts/toggle-popup.py "$1" >/dev/null 2>&1 &
 }
 
 send_bri_osd() {
-    local cur max bri icon
-    cur="$(brightnessctl get 2>/dev/null)"
-    max="$(brightnessctl max 2>/dev/null)"
-    if [[ -n "$cur" && -n "$max" && "$max" -gt 0 ]]; then
-        bri=$(( (cur * 100 + max / 2) / max ))
-    else
-        bri=50
+    local sock="/tmp/waybar-brightness-popup.sock"
+    if [ -S "$sock" ]; then
+        if echo "UPDATE" | socat - UNIX-CONNECT:"$sock" 2>/dev/null; then
+            return
+        fi
     fi
-
-    if (( bri < 34 )); then
-        icon="󰃞"
-    elif (( bri < 67 )); then
-        icon="󰃟"
-    else
-        icon="󰃠"
-    fi
-    dunstify -a "osd" -u normal -h string:x-dunst-stack-tag:osd -h int:value:"${bri}" -t 1500 "${icon}  Brightness: ${bri}%"
+    /home/delata/.config/waybar/scripts/brightness-popup.py --osd >/dev/null 2>&1 &
 }
 
 case "$ACTION" in
@@ -72,8 +46,16 @@ case "$ACTION" in
         send_vol_osd
         ;;
     mic_mute)
-        wpctl set-mute @DEFAULT_AUDIO_SOURCE@ toggle
-        send_mic_osd
+        send_toggle_osd mic
+        ;;
+    airplane_toggle)
+        send_toggle_osd airplane
+        ;;
+    touchpad_toggle)
+        send_toggle_osd touchpad
+        ;;
+    screen_toggle)
+        send_toggle_osd screen
         ;;
     bri_up)
         brightnessctl set "+${STEP}%" >/dev/null
@@ -84,7 +66,7 @@ case "$ACTION" in
         send_bri_osd
         ;;
     *)
-        echo "Usage: $0 {vol_up|vol_down|vol_mute|mic_mute|bri_up|bri_down} [step]" >&2
+        echo "Usage: $0 {vol_up|vol_down|vol_mute|mic_mute|airplane_toggle|touchpad_toggle|screen_toggle|bri_up|bri_down} [step]" >&2
         exit 1
         ;;
 esac
