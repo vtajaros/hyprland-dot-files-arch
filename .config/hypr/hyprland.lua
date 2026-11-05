@@ -443,12 +443,10 @@ do
     end
 end
 
--- Workspace 2 & 3: Freeform Floating Desktop (standard floating mode for dev, npm dev & testing)
-hl.windowrulev2('float', 'workspace:2')
-hl.windowrulev2('float', 'workspace:3')
-hl.windowrulev2('suppressevent maximize', 'workspace:2')
-hl.windowrulev2('suppressevent maximize', 'workspace:3')
-
+-- -----------------------------------------------------------------------------
+-- 8. WINDOW & WORKSPACE RULES
+-- Application, popup & utility dialog rules (Workspaces 1-10 in tiling mode)
+-- -----------------------------------------------------------------------------
 -- Thunar: File Operation Progress (copying / moving dialog styled like a floating notification)
 hl.windowrulev2('float',                 'class:^(thunar)$, title:^(File Operation Progress.*)$')
 hl.windowrulev2('size 460 160',          'class:^(thunar)$, title:^(File Operation Progress.*)$')
