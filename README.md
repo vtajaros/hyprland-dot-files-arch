@@ -8,12 +8,14 @@ A sleek, cohesive, and deeply customized desktop environment on Arch Linux featu
 
 ### 1. Window Manager: Hyprland Core & Dynamic Theming
 - **Dual Configuration**: Fully configured with synchronized `hyprland.conf` and `hyprland.lua`.
+- **Tiling Workspaces**: Workspaces 1-10 configured in standard dynamic tiling mode.
 - **Minimized Drawer (Scratchpad)**:
   - `Alt + Escape`: Minimizes the active window silently to `special:minimized`.
   - `Super + Escape`: Toggles the minimized window drawer open/closed.
-- **Window Rules**:
+- **Window & Layer Rules**:
   - Pavucontrol sized (`960x740`) and centered to prevent stream label and dropdown truncation.
   - Floating rules and exact positioning for custom Waybar popups (Wi-Fi, Volume, Brightness, Calendar, MPRIS).
+  - Layer rules for notification surfaces (`layerrule = animation slide right, notifications` & `layerrule = blur, notifications`).
 - **Dynamic Theming via [Matugen](https://github.com/InioX/matugen)**:
   - Wallpaper colors are automatically extracted into Material Design 3 palettes.
   - Dynamically updates Waybar, Kitty, Dunst notifications, Rofi, Wofi, Hyprlock, and GTK3/GTK4 apps on the fly.
@@ -23,22 +25,41 @@ A sleek, cohesive, and deeply customized desktop environment on Arch Linux featu
 ### 2. Status Bar: Waybar & Interactive GTK3 Popups
 - **Systemd User Management**: Managed via `waybar.service` (`systemctl --user start waybar.service`) with instant reload bound to `Super + Shift + B`.
 - **Distro Capsule**: Clean, branded Arch Linux logo (`distro-icon.py`) embedded into the left capsule.
-- **MPRIS Media Capsule**: Compact media controller with auto-scrolling marquee title and interactive popup (`mpris-popup.py`).
+- **Workspace Pager**: Gnome/KDE Plasma-inspired rounded rectangle pager with matching typography, proportional padding, and smooth active workspace transitions.
+- **MPRIS Media Capsule & Popup (`mpris-popup.py`)**:
+  - Compact media capsule with auto-scrolling marquee title and intelligent metadata prioritization (`plasma-browser-integration` over raw browser tab titles).
+  - Dynamic transport controls: Previous, Play/Pause, and Next buttons dynamically styled with wallpaper accent colors, accent drop-shadow glow, and translucent pill geometry.
 - **Interactive GTK3 Popups (Replacing clunky menus)**:
-  - **Calendar**: `calendar-popup.py` with custom events support via `calendar-events.json`.
-  - **Wi-Fi Manager**: `wifi-popup.py` with real-time SSID scanning, signal strength bars, and connection dialog.
-  - **Volume & Brightness**: Slider popups (`volume-popup.py`, `brightness-popup.py`).
-  - **Socket-Based OSD**: `osd-notify.sh` communicates with volume and brightness popups over UNIX domain sockets (`/tmp/waybar-volume-popup.sock`, `/tmp/waybar-brightness-popup.sock`) for ultra-responsive OSD bar animations.
-  - **Hardware Toggles**: `toggle-popup.py` displays animated on-screen feedback for Microphone Mute, Touchpad Toggle, Airplane Mode, and Screen Toggle.
+  - **Calendar & Reminders (`calendar-popup.py`)**:
+    - Collapsible drawer design: stays ultra-compact (~320px) on days without reminders.
+    - Single-line compact prompt: `󰥔 + Add reminder for <Date>`.
+    - Double-clicking any date automatically expands the reminder drawer with immediate keyboard focus on the input entry.
+    - Transparent calendar header with proper padding, preventing clipped or chopped day names (`Sun Mon Tue Wed Thu Fri Sat`).
+    - Dynamic window sizing without rigid Hyprland constraints.
+  - **Wi-Fi Manager (`wifi-popup.py`)**: Real-time SSID scanning, signal strength bars, and connection dialog.
+  - **Volume & Brightness (`volume-popup.py`, `brightness-popup.py`)**: Smooth slider controls.
+  - **Socket-Based OSD (`osd-notify.sh`)**: Communicates with volume and brightness popups over UNIX domain sockets (`/tmp/waybar-volume-popup.sock`, `/tmp/waybar-brightness-popup.sock`) for ultra-responsive OSD bar animations.
+  - **Hardware Toggles (`toggle-popup.py`)**: Bottom-right on-screen feedback for Microphone Mute, Touchpad Toggle, Airplane Mode, and Screen Toggle.
 
-### 3. 3D Wallpaper Carousel (Quickshell QML)
+### 3. Desktop Notifications: Dunst & Hyprland Layer Rules
+- **Windows 11 & KDE Plasma 6 Toast Aesthetic**: Clean, modern notification toasts replacing boxy legacy notifications.
+- **Flush Screen-Edge Docking**: Positioned at `offset = (0, 60)`, docking directly against the right monitor bezel while elevated 60px above the bottom screen boundary to float cleanly above window tiling borders and bottom docks.
+- **Smooth Swipe Animation**:
+  - Hyprland layer animations configured with `style = "slide"` (`layersIn` and `layersOut`).
+  - Notifications smoothly swipe in from off-screen past the right monitor bezel and swipe back out to the right when dismissed.
+- **Asymmetric Modern Geometry**:
+  - `corners = left` with `corner_radius = 8`: Desktop-facing left side features modern rounded corners, while the right side sits flush against the monitor edge.
+- **Refined Neutral Framing**:
+  - `1px` subtle neutral border (`outline_variant`), dark frosted surface container background, and Hyprland layer blur (`layerrule = blur, notifications`), eliminating cartoonish neon accent outlines.
+
+### 4. 3D Wallpaper Carousel (Quickshell QML)
 - **Standalone 3D Carousel Launcher** (`wallpaper-carousel` / `shell.qml`):
   - Built with [Quickshell](https://quickshell.outfoxxed.me/) and QtQuick QML for smooth 3D cover-flow transitions.
   - Asynchronous wallpaper scanning (`get-wallpapers.py`) with cache storage in `wallpapers.json`.
   - Bound to `Super + Shift + W`.
   - Automatically falls back to Rofi grid gallery (`wallpaper-picker.sh --rofi`) if Quickshell is unavailable.
 
-### 4. Custom Power Menu (`wlogout`) with Unified Arrow Key Navigation
+### 5. Custom Power Menu (`wlogout`) with Dynamic Icon Theming & Arrow Navigation
 - **Custom-Patched Binary**: Located in `src/wlogout/` and installed to `~/.local/bin/wlogout`.
 - **Keyboard Arrow Navigation**: Full support for `Left` / `Right` / `Up` / `Down` and `Tab` / `Shift+Tab` with smooth cyclic wrap-around.
 - **Unified Selection Priority Logic**:
@@ -47,12 +68,14 @@ A sleek, cohesive, and deeply customized desktop environment on Arch Linux featu
   - Eliminates the GTK dual-highlight bug (no more two buttons highlighted simultaneously).
   - Pressing `Return` / `Enter` or `Space` executes the selected button action.
   - Hotkeys (`l`ock, `e`xit, s`u`spend, `r`eboot, `s`hutdown) and `Escape` remain instantly active.
+- **Dynamic Icon Recoloring (`wlogout-icons-sync`)**:
+  - Pristine SVG templates and dynamic PNG generation automatically tint power menu icons (Lock, Logout, Suspend, Restart, Shutdown) to match the active wallpaper accent color on the fly.
 
-### 5. Login & Session Lock: Hyprlock & SDDM Handoff
+### 6. Login & Session Lock: Hyprlock & SDDM Handoff
 - **Hyprlock**: Configured as both session lock and primary login screen with live wallpaper blur, large clock, and Matugen accent input ring.
 - **SDDM Minimal Handoff**: `etc/sddm.conf.d/zz-session.conf` bypasses bulky greeter themes and hands off authentication directly to Hyprlock.
 
-### 6. Bluetooth Speaker Auto-Connect
+### 7. Bluetooth Speaker Auto-Connect
 - `scripts/bt-autoconnect.sh` automatically ensures controller power and retries connection to the paired Bluetooth speaker on boot.
 
 ---
