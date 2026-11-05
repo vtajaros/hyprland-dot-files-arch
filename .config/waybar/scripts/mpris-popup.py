@@ -833,41 +833,53 @@ class MprisPopup(Gtk.Window):
             min-height: 12px;
             margin: -4px;
         }
-        .ctrl-btn,
-        .ctrl-btn label {
-            background-color: @surface;
-            color: @accent;
-            border: 1px solid alpha(@accent, 0.45);
+        .ctrl-btn {
+            background-color: alpha(@surface, 0.85);
+            color: alpha(@foreground, 0.90);
+            border: 1px solid alpha(@secondary, 0.22);
             border-radius: 999px;
-            min-width: 34px;
-            min-height: 34px;
+            min-width: 36px;
+            min-height: 36px;
             padding: 0;
-            font-size: 14px;
+            transition: all 0.2s cubic-bezier(0.165, 0.84, 0.44, 1);
+        }
+        .ctrl-btn label {
+            color: alpha(@foreground, 0.90);
+            font-size: 16px;
             font-weight: 700;
         }
-        .ctrl-btn:hover,
+        .ctrl-btn:hover {
+            background-color: alpha(@accent, 0.22);
+            border-color: alpha(@accent, 0.55);
+        }
         .ctrl-btn:hover label {
-            background-color: alpha(@accent, 0.2);
-            border-color: @accent;
             color: @accent;
         }
-        .ctrl-btn-primary,
-        .ctrl-btn-primary label {
+        .ctrl-btn:active {
+            background-color: alpha(@accent, 0.35);
+        }
+        .ctrl-btn-primary {
             background-color: @accent;
             color: @bg;
-            border: 1px solid @accent;
+            border: none;
             border-radius: 999px;
             min-width: 42px;
             min-height: 42px;
             padding: 0;
-            font-size: 18px;
+            box-shadow: 0 2px 8px alpha(@accent, 0.35);
+            transition: all 0.2s cubic-bezier(0.165, 0.84, 0.44, 1);
+        }
+        .ctrl-btn-primary label {
+            color: @bg;
+            font-size: 19px;
             font-weight: 800;
         }
-        .ctrl-btn-primary:hover,
-        .ctrl-btn-primary:hover label {
-            background-color: alpha(@accent, 0.85);
-            border-color: @accent;
-            color: @bg;
+        .ctrl-btn-primary:hover {
+            background-color: alpha(@accent, 0.88);
+            box-shadow: 0 4px 14px alpha(@accent, 0.50);
+        }
+        .ctrl-btn-primary:active {
+            background-color: alpha(@accent, 0.72);
         }
         """
         provider = Gtk.CssProvider()
@@ -956,9 +968,11 @@ class MprisPopup(Gtk.Window):
         right_box.pack_start(seek_box, False, False, 4)
 
         # Transport Controls Row
-        ctrl_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=14)
+        ctrl_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=16)
         ctrl_box.set_halign(Gtk.Align.CENTER)
-        ctrl_box.set_margin_top(4)
+        ctrl_box.set_valign(Gtk.Align.CENTER)
+        ctrl_box.set_margin_top(6)
+        ctrl_box.set_margin_bottom(2)
 
         self.btn_prev = Gtk.Button(label="󰒮")
         self.btn_prev.get_style_context().add_class("ctrl-btn")

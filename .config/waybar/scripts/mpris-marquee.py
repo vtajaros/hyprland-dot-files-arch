@@ -21,6 +21,7 @@ POLL_INTERVAL = 2.0
 SEP = " • "  # Clean separator
 ICONS = {
     "firefox": "󰈹",
+    "plasma-browser-integration": "󰈹",
     "spotify": "󰓇",
     "mpv": "󰐹",
     "vlc": "󰕼",
@@ -31,7 +32,7 @@ ICONS = {
 FMT = "{{playerInstance}}\t{{playerName}}\t{{status}}\t{{title}}\t{{artist}}\t{{xesam:url}}"
 
 _lock = threading.Lock()
-_current_track = None  # tuple: (player_name, status, title, artist) or None
+_current_track = None  # tuple: (player_name, status, title, artist, url) or None
 
 
 def _clean_title_from_url(url):
@@ -46,6 +47,36 @@ def _clean_title_from_url(url):
         return base
     except Exception:
         return ""
+
+
+def candidate_score(c):
+    # c: (inst, name, status, title, artist, url)
+    _, name, status, title, artist, _ = c
+    score = 0
+    st = status.lower()
+    if st == "playing":
+        score += 1000
+    elif st == "paused":
+        score += 500
+
+    base = name.split(".")[0].lower()
+    if base in ("spotify", "mpv", "vlc"):
+        score += 300
+    elif "plasma-browser-integration" in base:
+        score += 250
+    elif base in ("firefox", "chrome", "chromium", "brave"):
+        score += 50
+
+    if artist:
+        score += 200
+
+    # Penalize raw Spotify web playlist headers ("Playlist - playlist by User | Spotify")
+    if " - playlist by " in title.lower():
+        score -= 400
+    elif title and title.lower() != base:
+        score += 50
+
+    return score
 
 
 def poll_best_player():
@@ -65,7 +96,7 @@ def poll_best_player():
                     st_res = subprocess.run(["playerctl", "-p", p, "status"], capture_output=True, text=True, timeout=0.8)
                     st = st_res.stdout.strip() if st_res.returncode == 0 else "Stopped"
                     base = p.split(".")[0].lower()
-                    return (base, st, base.capitalize(), "")
+                    return (base, st, base.capitalize(), "", "")
             return None
 
         candidates = []
@@ -82,12 +113,24 @@ def poll_best_player():
             if not title and not artist:
                 title = name.capitalize()
 
-            candidates.append((inst, name.lower(), status, title, artist))
+            # Clean up Spotify web tab titles if artist is empty
+            if not artist and " | Spotify" in title:
+                clean = title.replace(" | Spotify", "").strip()
+                if " • " in clean:
+                    t, a = clean.split(" • ", 1)
+                    title, artist = t.strip(), a.strip()
+                elif " - playlist by " not in clean and " - " in clean:
+                    t, a = clean.split(" - ", 1)
+                    title, artist = t.strip(), a.strip()
+                else:
+                    title = clean
+
+            candidates.append((inst, name.lower(), status, title, artist, url))
 
         if not candidates:
             return None
 
-        # Filter out bare alias if instance name exists (e.g., discard 'vlc' if 'vlc.instance2' exists)
+        # Deduplicate instance aliases (discard bare 'vlc' if 'vlc.instance2' exists)
         instance_bases = {c[0].split(".")[0] for c in candidates if "." in c[0]}
         filtered = []
         for c in candidates:
@@ -99,13 +142,18 @@ def poll_best_player():
         if not filtered:
             filtered = candidates
 
-        # Prioritize Playing over Paused/Stopped
-        for inst, name, status, title, artist in filtered:
-            if status.lower() == "playing":
-                return (name, status, title, artist)
+        # Filter out duplicate raw browser entries when plasma-browser-integration is present
+        if any("plasma-browser-integration" in c[1] for c in filtered):
+            filtered = [c for c in filtered if c[1].split(".")[0] not in ("firefox", "brave", "chrome", "chromium")]
 
-        _, name, status, title, artist = filtered[0]
-        return (name, status, title, artist)
+        if not filtered:
+            filtered = candidates
+
+        # Sort candidates by smart score (Playing status, real artist, rich metadata)
+        filtered.sort(key=candidate_score, reverse=True)
+
+        inst, name, status, title, artist, url = filtered[0]
+        return (name, status, title, artist, url)
     except Exception:
         return None
 
@@ -171,7 +219,7 @@ def main():
                     emit(payload)
                     last_emitted = payload
             else:
-                player, status, title, artist = track
+                player, status, title, artist, url = track
                 playing = status.lower() == "playing"
                 text = f"{title} — {artist}" if artist else title
                 track_key = (player, text)
@@ -180,7 +228,13 @@ def main():
                     last_key = track_key
 
                 base_player = player.split(".")[0].lower()
-                icon = ICONS.get(base_player, "󰎆") if playing else "󰏤"
+                if playing:
+                    if "spotify" in url.lower() or "spotify" in base_player:
+                        icon = "󰓇"
+                    else:
+                        icon = ICONS.get(base_player, "󰈹" if "plasma-browser" in base_player else "󰎆")
+                else:
+                    icon = "󰏤"
 
                 if len(text) > WIDTH:
                     if playing:
