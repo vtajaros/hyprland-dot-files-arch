@@ -5,6 +5,7 @@ Theme: Sumi Ink & Washi Parchment (#161618 charcoal, #c4bca6 parchment, #85867c 
 Toggles open/closed when invoked from Waybar clock on-click.
 Includes lightweight local reminder management stored in calendar-events.json.
 """
+import atexit
 import datetime
 import json
 import os
@@ -115,12 +116,22 @@ def toggle_existing():
                 pass
 
 
-def cleanup(*_args):
+def cleanup_pid():
     try:
         if os.path.exists(PID_FILE):
-            os.remove(PID_FILE)
-    except OSError:
+            with open(PID_FILE, "r", encoding="utf-8") as f:
+                content = f.read().strip()
+            if content == str(os.getpid()):
+                os.remove(PID_FILE)
+    except Exception:
         pass
+
+
+atexit.register(cleanup_pid)
+
+
+def cleanup(*_args):
+    cleanup_pid()
     try:
         import gi
         gi.require_version("Gtk", "3.0")
@@ -589,6 +600,10 @@ def main():
         user_expanded = True
         refresh_reminders()
         entry.grab_focus()
+
+    def on_month_changed(_cal):
+        update_calendar_marks()
+        refresh_reminders()
 
     cal.connect("day-selected", on_day_selected)
     cal.connect("day-selected-double-click", on_day_double_clicked)
