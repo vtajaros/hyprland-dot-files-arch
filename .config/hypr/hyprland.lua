@@ -162,6 +162,7 @@ hl.curve("almostLinear",   { type = "bezier", points = { {0.5, 0.5},   {0.75, 1}
 hl.curve("quick",          { type = "bezier", points = { {0.15, 0},    {0.1, 1}  } })
 hl.curve("snappyPop",      { type = "bezier", points = { {0.05, 0.9},  {0.1, 1.05} } })
 hl.curve("snappySlide",    { type = "bezier", points = { {0.16, 1.0},  {0.3, 1.0}  } })
+hl.curve("smoothWorkspaces", { type = "bezier", points = { {0.25, 1.0}, {0.5, 1.0} } })
 hl.curve("easy",           { type = "spring", mass = 1, stiffness = 238.1191, damping = 24.21279333 })
 
 hl.animation({ leaf = "global",        enabled = true, speed = 10,   bezier = "default" })
@@ -177,7 +178,7 @@ hl.animation({ leaf = "layersIn",      enabled = true, speed = 4,    bezier = "e
 hl.animation({ leaf = "layersOut",     enabled = true, speed = 1.5,  bezier = "linear",       style = "fade" })
 hl.animation({ leaf = "fadeLayersIn",  enabled = true, speed = 1.79, bezier = "almostLinear" })
 hl.animation({ leaf = "fadeLayersOut", enabled = true, speed = 1.39, bezier = "almostLinear" })
-hl.animation({ leaf = "workspaces",    enabled = true, speed = 3.2,  bezier = "snappySlide",  style = "slide" })
+hl.animation({ leaf = "workspaces",    enabled = true, speed = 3.8,  bezier = "easeOutQuint", style = "slidefade 20%" })
 
 -- -----------------------------------------------------------------------------
 -- 6. KEYBINDINGS (Ported from ~/.config/kglobalshortcutsrc)
@@ -450,10 +451,20 @@ hl.windowrulev2('suppressevent maximize', 'workspace:3')
 
 -- Workspace 2 & 3 main windows: Framed bounding box matching Workspace 4 outer gaps
 -- (Waybar top reserved = 48px + gaps_out 14px = 62px top offset; 62 + 14 = 76px vertical offset; 14 + 14 = 28px horizontal offset)
-hl.windowrulev2('size 100%-28 100%-76', 'workspace:2, modal:0, initialTitle:negative:^(Test Paper View|Waybar Calendar|Waybar Media Player|Waybar Wi-Fi).*')
-hl.windowrulev2('move 14 62',           'workspace:2, modal:0, initialTitle:negative:^(Test Paper View|Waybar Calendar|Waybar Media Player|Waybar Wi-Fi).*')
-hl.windowrulev2('size 100%-28 100%-76', 'workspace:3, modal:0, initialTitle:negative:^(Test Paper View|Waybar Calendar|Waybar Media Player|Waybar Wi-Fi).*')
-hl.windowrulev2('move 14 62',           'workspace:3, modal:0, initialTitle:negative:^(Test Paper View|Waybar Calendar|Waybar Media Player|Waybar Wi-Fi).*')
+hl.windowrulev2('size 100%-28 100%-76', 'workspace:2, modal:0, initialTitle:negative:^(Test Paper View|Waybar Calendar|Waybar Media Player|Waybar Wi-Fi|File Operation Progress).*')
+hl.windowrulev2('move 14 62',           'workspace:2, modal:0, initialTitle:negative:^(Test Paper View|Waybar Calendar|Waybar Media Player|Waybar Wi-Fi|File Operation Progress).*')
+hl.windowrulev2('size 100%-28 100%-76', 'workspace:3, modal:0, initialTitle:negative:^(Test Paper View|Waybar Calendar|Waybar Media Player|Waybar Wi-Fi|File Operation Progress).*')
+hl.windowrulev2('move 14 62',           'workspace:3, modal:0, initialTitle:negative:^(Test Paper View|Waybar Calendar|Waybar Media Player|Waybar Wi-Fi|File Operation Progress).*')
+
+-- Thunar: File Operation Progress (copying / moving dialog styled like a floating notification)
+hl.windowrulev2('float',                 'class:^(thunar)$, title:^(File Operation Progress.*)$')
+hl.windowrulev2('size 460 160',          'class:^(thunar)$, title:^(File Operation Progress.*)$')
+hl.windowrulev2('move 100%-474 100%-174','class:^(thunar)$, title:^(File Operation Progress.*)$')
+hl.windowrulev2('pin',                   'class:^(thunar)$, title:^(File Operation Progress.*)$')
+hl.windowrulev2('float',                 'class:^(thunar)$, initialTitle:^(File Operation Progress.*)$')
+hl.windowrulev2('size 460 160',          'class:^(thunar)$, initialTitle:^(File Operation Progress.*)$')
+hl.windowrulev2('move 100%-474 100%-174','class:^(thunar)$, initialTitle:^(File Operation Progress.*)$')
+hl.windowrulev2('pin',                   'class:^(thunar)$, initialTitle:^(File Operation Progress.*)$')
 
 -- ECEngine PrintView / Test Paper View popup rules (preserve 900x800 centered dimensions)
 hl.windowrulev2('float',        'initialTitle:^Test Paper View.*')
@@ -466,7 +477,7 @@ hl.windowrulev2('center',       'title:^Test Paper View.*')
 -- Utility apps & common dialogs: keep reasonable centered floating size on ALL workspaces
 -- (declared after the Workspace 2/3 full-frame rules so they override size/move)
 local util_class = '^(blueman-manager|.*[Pp]avucontrol|nm-connection-editor|.*polkit.*|xdg-desktop-portal-gtk|org.kde.polkit-kde-authentication-agent-1)$'
-local util_title = '^(Open File|Open Files|Save As|Save File|Preferences|Settings|Properties|Choose.*|Select.*).*'
+local util_title = '^(Open File|Open Files|Save As|Save File|Preferences|Settings|Properties|Choose.*|Select.*|Confirm.*).*'
 hl.windowrulev2('float',        'class:' .. util_class)
 hl.windowrulev2('size 900 650', 'class:' .. util_class)
 hl.windowrulev2('center',       'class:' .. util_class)
