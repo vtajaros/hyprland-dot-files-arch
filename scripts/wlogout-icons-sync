@@ -1,0 +1,74 @@
+#!/usr/bin/env bash
+# =============================================================================
+# wlogout-icons-sync: Dynamically recolor wlogout icons to wallpaper accent
+# Usage: wlogout-icons-sync [HEX_COLOR | --force]
+# =============================================================================
+set -euo pipefail
+
+COLORS="$HOME/.config/waybar/colors.css"
+WLOGOUT_DIR="$HOME/.config/wlogout"
+ICONS_DIR="$WLOGOUT_DIR/icons"
+TEMPLATES_DIR="$WLOGOUT_DIR/templates"
+STAMP="$HOME/.cache/wlogout-accent.stamp"
+
+# Fallback templates location in dotfiles repo if ~/.config/wlogout/templates is missing
+if [ ! -d "$TEMPLATES_DIR" ] && [ -d "$HOME/hyprland-dot-files-arch/.config/wlogout/templates" ]; then
+    mkdir -p "$WLOGOUT_DIR"
+    cp -r "$HOME/hyprland-dot-files-arch/.config/wlogout/templates" "$WLOGOUT_DIR/"
+fi
+
+[ -d "$TEMPLATES_DIR" ] || { echo "wlogout templates dir not found: $TEMPLATES_DIR" >&2; exit 0; }
+mkdir -p "$ICONS_DIR"
+
+# 1. Determine target accent hex color
+accent=""
+force=0
+
+for arg in "$@"; do
+    if [ "$arg" = "--force" ]; then
+        force=1
+    elif [[ "$arg" =~ ^#?[0-9a-fA-F]{6}$ ]]; then
+        if [[ "$arg" != \#* ]]; then
+            accent="#$arg"
+        else
+            accent="$arg"
+        fi
+    fi
+done
+
+if [ -z "$accent" ]; then
+    if [ -f "$COLORS" ]; then
+        accent=$(sed -nE 's/^@define-color[[:space:]]+accent[[:space:]]+(#[0-9a-fA-F]{6}).*/\1/p' "$COLORS" | head -n1)
+    fi
+fi
+
+if [ -z "$accent" ]; then
+    accent="#c4bca6" # Default Parchment/Sage fallback accent
+fi
+
+accent=$(printf '%s' "$accent" | tr 'A-F' 'a-f')
+
+# 2. Skip if already synced to this accent
+if [ "$force" -eq 0 ] && [ -f "$STAMP" ] && [ "$(cat "$STAMP" 2>/dev/null)" = "$accent" ] && [ -f "$ICONS_DIR/lock.png" ]; then
+    exit 0
+fi
+
+# 3. Recolor icons from pristine templates
+for name in lock logout suspend reboot shutdown hibernate; do
+    tpl_svg="$TEMPLATES_DIR/$name.svg"
+    out_svg="$ICONS_DIR/$name.svg"
+    if [ -f "$tpl_svg" ]; then
+        sed "s/__ACCENT__/$accent/g" "$tpl_svg" > "$out_svg.tmp" && mv -f "$out_svg.tmp" "$out_svg"
+    fi
+
+    tpl_png="$TEMPLATES_DIR/$name.png"
+    out_png="$ICONS_DIR/$name.png"
+    if [ -f "$tpl_png" ]; then
+        if command -v magick >/dev/null 2>&1; then
+            magick "$tpl_png" -fill "$accent" -colorize 100% "$out_png.tmp" && mv -f "$out_png.tmp" "$out_png"
+        fi
+    fi
+done
+
+mkdir -p "$(dirname "$STAMP")"
+printf '%s' "$accent" > "$STAMP"

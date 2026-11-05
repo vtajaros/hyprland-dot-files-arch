@@ -17,8 +17,8 @@ A sleek, cohesive, and deeply customized desktop environment on Arch Linux featu
 - **Dynamic Theming via [Matugen](https://github.com/InioX/matugen)**:
   - Wallpaper colors are automatically extracted into Material Design 3 palettes.
   - Dynamically updates Waybar, Kitty, Dunst notifications, Rofi, Wofi, Hyprlock, and GTK3/GTK4 apps on the fly.
-- **Dynamic Icons Sync (`matugen-icons-sync`)**:
-  - Automatically parses wallpaper accent hex colors and recolors `Papirus-Dynamic` folder and mimetype SVG icons in real-time without requiring root/sudo privileges.
+- **Dynamic Icons Sync (`matugen-icons-sync` & `wlogout-icons-sync`)**:
+  - Automatically parses wallpaper accent hex colors and recolors `Papirus-Dynamic` folder icons, Dunst notifications, and `wlogout` power menu icons in real-time without requiring root/sudo privileges.
 
 ### 2. Status Bar: Waybar & Interactive GTK3 Popups
 - **Systemd User Management**: Managed via `waybar.service` (`systemctl --user start waybar.service`) with instant reload bound to `Super + Shift + B`.
@@ -88,7 +88,8 @@ A sleek, cohesive, and deeply customized desktop environment on Arch Linux featu
 │   ├── toggle-input-remapper.sh  # Input-remapper profile toggle
 │   ├── wallpaper-carousel        # Quickshell 3D carousel runner
 │   ├── wallpaper-picker.sh       # Wallpaper switcher engine
-│   └── waybar                    # Waybar launch wrapper
+│   ├── waybar                    # Waybar launch wrapper
+│   └── wlogout-icons-sync        # Live recolorer for wlogout power menu icons
 ├── src/
 │   └── wlogout/            # Source code & Makefile for custom arrow-nav wlogout
 ├── .gitignore

@@ -59,6 +59,11 @@ if [ -f "$DUNST_HEADSET" ]; then
     sed -i -E "s/fill=\"#[0-9a-fA-F]{6}\"/fill=\"$accent\"/g" "$DUNST_HEADSET"
 fi
 
+# Update wlogout custom accent icons
+if [ -x "$HOME/.local/bin/wlogout-icons-sync" ]; then
+    "$HOME/.local/bin/wlogout-icons-sync" "$accent" >/dev/null 2>&1 || true
+fi
+
 mkdir -p "$(dirname "$STAMP")"; printf '%s' "$accent" > "$STAMP"
 
 # e) make Thunar pick the new icons up on next launch

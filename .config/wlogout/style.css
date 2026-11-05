@@ -39,21 +39,25 @@ button:active {
 }
 
 #lock {
-    background-image: image(url("/home/delata/.config/wlogout/icons/lock.png"));
+    background-image: image(url("/home/delata/.config/wlogout/icons/lock.png"), url("/home/delata/.config/wlogout/icons/lock.svg"));
 }
 
 #logout {
-    background-image: image(url("/home/delata/.config/wlogout/icons/logout.png"));
+    background-image: image(url("/home/delata/.config/wlogout/icons/logout.png"), url("/home/delata/.config/wlogout/icons/logout.svg"));
 }
 
 #suspend {
-    background-image: image(url("/home/delata/.config/wlogout/icons/suspend.png"));
+    background-image: image(url("/home/delata/.config/wlogout/icons/suspend.png"), url("/home/delata/.config/wlogout/icons/suspend.svg"));
 }
 
 #reboot {
-    background-image: image(url("/home/delata/.config/wlogout/icons/reboot.png"));
+    background-image: image(url("/home/delata/.config/wlogout/icons/reboot.png"), url("/home/delata/.config/wlogout/icons/reboot.svg"));
 }
 
 #shutdown {
-    background-image: image(url("/home/delata/.config/wlogout/icons/shutdown.png"));
+    background-image: image(url("/home/delata/.config/wlogout/icons/shutdown.png"), url("/home/delata/.config/wlogout/icons/shutdown.svg"));
+}
+
+#hibernate {
+    background-image: image(url("/home/delata/.config/wlogout/icons/hibernate.png"), url("/home/delata/.config/wlogout/icons/hibernate.svg"));
 }

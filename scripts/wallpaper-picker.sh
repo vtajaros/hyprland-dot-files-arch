@@ -156,6 +156,7 @@ apply() {
 
     apply_borders
     "$HOME/.local/bin/matugen-icons-sync" >/dev/null 2>&1 &
+    "$HOME/.local/bin/wlogout-icons-sync" >/dev/null 2>&1 &
     dunstctl reload >/dev/null 2>&1 || true
     pkill -SIGUSR2 waybar 2>/dev/null || (/home/delata/.local/bin/waybar &)
     killall -USR1 kitty 2>/dev/null || true
