@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # =============================================================================
 # Hardware Toggle Indicator & OSD (~/.config/waybar/scripts/toggle-popup.py)
-# Native Wayland LayerShell: Top-right indicator below Waybar
+# Native Wayland LayerShell: Bottom-right indicator matching notifications
 # Dynamically colored via colors.css
 # Supports:
 #   toggle-popup.py mic
@@ -168,11 +168,11 @@ class ToggleFlyoutWindow(Gtk.Window):
         # Native Wayland LayerShell integration
         GtkLayerShell.init_for_window(self)
         GtkLayerShell.set_layer(self, GtkLayerShell.Layer.OVERLAY)
-        GtkLayerShell.set_anchor(self, GtkLayerShell.Edge.TOP, True)
+        GtkLayerShell.set_anchor(self, GtkLayerShell.Edge.BOTTOM, True)
         GtkLayerShell.set_anchor(self, GtkLayerShell.Edge.RIGHT, True)
 
-        # 8px below Waybar, flush with Waybar right edge (14px display margin)
-        GtkLayerShell.set_margin(self, GtkLayerShell.Edge.TOP, 8)
+        # 14px display margin from bottom and right edge (matching notifications)
+        GtkLayerShell.set_margin(self, GtkLayerShell.Edge.BOTTOM, 14)
         GtkLayerShell.set_margin(self, GtkLayerShell.Edge.RIGHT, 14)
 
         GtkLayerShell.set_keyboard_mode(self, GtkLayerShell.KeyboardMode.NONE)
@@ -209,7 +209,7 @@ class ToggleFlyoutWindow(Gtk.Window):
         .toggle-flyout {
             background-color: alpha(@bg, 0.95);
             border: 2px solid alpha(@accent, 0.7);
-            border-radius: 0px;
+            border-radius: 10px;
             padding: 8px 16px;
             box-shadow: 0 4px 18px rgba(0, 0, 0, 0.5);
             min-width: 170px;
