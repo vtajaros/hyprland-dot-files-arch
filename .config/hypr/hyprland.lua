@@ -225,6 +225,7 @@ hl.bind(mainMod .. " + F2",             hl.dsp.exec_cmd("obsidian"))
 hl.bind(mainMod .. " + F3",             hl.dsp.exec_cmd("/home/delata/.local/bin/toggle-input-remapper.sh"))
 hl.bind(mainMod .. " + B",              hl.dsp.exec_cmd("blueman-manager"))
 hl.bind(mainMod .. " + SHIFT + B",      hl.dsp.exec_cmd("systemctl --user restart waybar.service"))
+hl.bind(mainMod .. " + V",              hl.dsp.exec_cmd("/home/delata/.config/waybar/scripts/volume-mixer-popup.py"))
 
 -- Screenshots & Recording
 hl.bind("Print",                        hl.dsp.exec_cmd("grim - | wl-copy"))

@@ -107,11 +107,7 @@
         "format-disabled": "󰤮 Disconnected",
         "format-disconnected": "󰤮 Disconnected",
         "format-icons": ["󰤯", "󰤟", "󰤢", "󰤥", "󰤨"],
-        "tooltip-format": "{ifname} via {gwaddr} | {ipaddr}/{cidr}",
-        "tooltip-format-wifi": "{essid} ({signalStrength}%)\n{ifname} via {gwaddr} | {ipaddr}/{cidr}",
-        "tooltip-format-ethernet": "{ifname} via {gwaddr} | {ipaddr}/{cidr}",
-        "tooltip-format-linked": "{ifname} (No IP)",
-        "tooltip-format-disconnected": "Disconnected",
+        "tooltip": false,
         "on-click": "/home/delata/.config/waybar/scripts/wifi-popup.py",
         "on-click-right": "nm-connection-editor"
     },
@@ -120,9 +116,7 @@
         "format": "",
         "format-connected": "󰂱",
         "format-disabled": "󰂲",
-        "tooltip-format": "{controller_alias}\t{controller_address}",
-        "tooltip-format-connected": "{controller_alias}\t{controller_address}\n\n{num_connections} connected\n{device_enumerate}",
-        "tooltip-format-enumerate-connected": "{device_alias}\t{device_address}",
+        "tooltip": false,
         "on-click": "/home/delata/.config/waybar/scripts/bluetooth-popup.py",
         "on-click-right": "blueman-manager"
     },
@@ -134,7 +128,7 @@
             "default": ["󰕿", "󰖀", "󰕾"]
         },
         "scroll-step": 2,
-        "tooltip-format": "{desc}",
+        "tooltip": false,
         "on-click": "/home/delata/.config/waybar/scripts/volume-popup.py --toggle",
         "on-click-right": "/home/delata/.config/waybar/scripts/volume-mixer-popup.py",
         "on-scroll-up": "/home/delata/.local/bin/osd-notify.sh vol_up 2",

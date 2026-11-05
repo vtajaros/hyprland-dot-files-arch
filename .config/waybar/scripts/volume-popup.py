@@ -363,7 +363,7 @@ class VolumeFlyoutWindow(Gtk.Window):
             self.reset_osd_timer()
 
     def on_open_mixer(self, _btn):
-        subprocess.Popen(["pavucontrol"])
+        subprocess.Popen(["/home/delata/.config/waybar/scripts/volume-mixer-popup.py"])
         self.cleanup()
 
     def reset_osd_timer(self):
