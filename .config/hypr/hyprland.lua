@@ -178,7 +178,7 @@ hl.animation({ leaf = "layersIn",      enabled = true, speed = 4,    bezier = "e
 hl.animation({ leaf = "layersOut",     enabled = true, speed = 1.5,  bezier = "linear",       style = "fade" })
 hl.animation({ leaf = "fadeLayersIn",  enabled = true, speed = 1.79, bezier = "almostLinear" })
 hl.animation({ leaf = "fadeLayersOut", enabled = true, speed = 1.39, bezier = "almostLinear" })
-hl.animation({ leaf = "workspaces",    enabled = true, speed = 3.8,  bezier = "easeOutQuint", style = "slidefade 20%" })
+hl.animation({ leaf = "workspaces",    enabled = true, speed = 4.2,  bezier = "easeOutQuint", style = "slide" })
 
 -- -----------------------------------------------------------------------------
 -- 6. KEYBINDINGS (Ported from ~/.config/kglobalshortcutsrc)
@@ -443,18 +443,11 @@ do
     end
 end
 
--- Workspace 2 & 3: Floating mode + suppress app-requested maximize over Waybar
+-- Workspace 2 & 3: Freeform Floating Desktop (standard floating mode for dev, npm dev & testing)
 hl.windowrulev2('float', 'workspace:2')
 hl.windowrulev2('float', 'workspace:3')
 hl.windowrulev2('suppressevent maximize', 'workspace:2')
 hl.windowrulev2('suppressevent maximize', 'workspace:3')
-
--- Workspace 2 & 3 main windows: Framed bounding box matching Workspace 4 outer gaps
--- (Waybar top reserved = 48px + gaps_out 14px = 62px top offset; 62 + 14 = 76px vertical offset; 14 + 14 = 28px horizontal offset)
-hl.windowrulev2('size 100%-28 100%-76', 'workspace:2, modal:0, initialTitle:negative:^(Test Paper View|Waybar Calendar|Waybar Media Player|Waybar Wi-Fi|File Operation Progress).*')
-hl.windowrulev2('move 14 62',           'workspace:2, modal:0, initialTitle:negative:^(Test Paper View|Waybar Calendar|Waybar Media Player|Waybar Wi-Fi|File Operation Progress).*')
-hl.windowrulev2('size 100%-28 100%-76', 'workspace:3, modal:0, initialTitle:negative:^(Test Paper View|Waybar Calendar|Waybar Media Player|Waybar Wi-Fi|File Operation Progress).*')
-hl.windowrulev2('move 14 62',           'workspace:3, modal:0, initialTitle:negative:^(Test Paper View|Waybar Calendar|Waybar Media Player|Waybar Wi-Fi|File Operation Progress).*')
 
 -- Thunar: File Operation Progress (copying / moving dialog styled like a floating notification)
 hl.windowrulev2('float',                 'class:^(thunar)$, title:^(File Operation Progress.*)$')
