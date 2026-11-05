@@ -121,105 +121,119 @@ A sleek, cohesive, and deeply customized desktop environment on Arch Linux featu
 
 ---
 
-## Installed Software & Recreation Package List
+## Installed Applications & Packages List
 
-To recreate this setup on another Arch Linux system, install the following packages:
+Complete inventory of applications, utilities, and packages used to power this desktop setup.
 
-### 1. Core Window Manager & Desktop Environment
-```bash
-# Hyprland ecosystem, bar, display manager, notifications, menus
-sudo pacman -S hyprland hypridle hyprlock hyprpaper waybar sddm dunst wofi rofi awww quickshell
-```
+### 1. Window Manager, Shell, Bar & Lock Screen
+- **`hyprland`**: Dynamic tiling Wayland compositor.
+- **`hypridle`**: Idle management daemon.
+- **`hyprlock`**: GPU-accelerated screen locker for session lock and login.
+- **`hyprpaper`**: Wallpaper daemon.
+- **`waybar`**: Highly customizable GTK status bar with dynamic Matugen styling.
+- **`wlogout`**: Custom-built Wayland power menu with unified arrow key navigation and priority focus.
+- **`quickshell`**: QML-based desktop shell used for the 3D wallpaper carousel.
+- **`sddm` & `sddm-kcm`**: Display manager configured for direct Hyprlock handoff.
+- **`dunst`**: Lightweight notification daemon with live Matugen color injection.
+- **`wofi`**: Wayland application launcher.
+- **`rofi`**: Application launcher and menu switcher (Wi-Fi menu and fallback wallpaper gallery).
+- **`awww`**: Animated wallpaper daemon.
+- **`xdg-desktop-portal-hyprland` & `xdg-utils`**: Desktop portal integration (screensharing, file pickers).
 
-### 2. Audio, Video & Multimedia
-```bash
-# Audio stack, PipeWire, codecs, media players
-sudo pacman -S pipewire pipewire-alsa alsa-utils pavucontrol pamixer mpv audacity vlc-plugins-all gst-plugins-good gst-plugins-bad gst-plugins-ugly gst-libav
-```
+### 2. Theming, Colors, Icons & Fonts
+- **`matugen`**: Material Design 3 dynamic color engine.
+- **`python-pywal`**: Palette extraction utility.
+- **`papirus-icon-theme`**: Base icon theme (live-recolored to `Papirus-Dynamic` via `matugen-icons-sync`).
+- **`cosmic-icon-theme`**: Modern desktop icon theme.
+- **`ttf-jetbrains-mono-nerd`**: Primary monospace font with Nerd Font glyphs.
+- **`inter-font`**: Clean UI sans-serif font.
+- **`ttf-dm-mono-git`**: Alternative clean monospace font.
+- **`noto-fonts-cjk` & `noto-fonts-extra`**: Multilingual CJK and extended unicode fonts.
+- **`terminus-font`**: Bitmap terminal font.
+- **`cava`**: Console audio visualizer.
+- **`fastfetch`**: Fast, modular system information tool.
+- **`cmatrix` & `tty-clock`**: Terminal aesthetic tools.
 
-### 3. Theming, Fonts & Icons
-```bash
-# Fonts, icon themes, palette extraction
-sudo pacman -S papirus-icon-theme ttf-jetbrains-mono-nerd inter-font noto-fonts-cjk noto-fonts-extra chafa cava fastfetch matugen
-```
+### 3. Audio, Video & Multimedia
+- **`pipewire` & `pipewire-alsa`**: Low-latency multimedia and audio server.
+- **`pavucontrol`**: PulseAudio Volume Control with tailored floating window rules.
+- **`alsa-utils` & `alsa-firmware`**: ALSA sound tools and firmware.
+- **`sof-firmware`**: Sound Open Firmware for Intel/AMD audio hardware.
+- **`pamixer`**: Command-line PulseAudio mixer.
+- **`mpv`**: High performance video player.
+- **`audacity`**: Audio recording and editing software.
+- **`obs-studio`**: Video recording and live streaming suite.
+- **`snapshot`**: Webcam viewer and capture tool.
+- **`yt-dlp`**: Command-line media downloader.
+- **GStreamer & VLC Codecs**: `gst-plugins-good`, `gst-plugins-bad`, `gst-plugins-ugly`, `gst-libav`, `vlc-plugins-all`, `vlc-plugin-ffmpeg`, `vlc-plugin-x264`, `vlc-plugin-x265`.
 
-### 4. File Management & Utilities
-```bash
-# File manager, thumbnails, archives, clipboards, screenshots
-sudo pacman -S thunar thunar-archive-plugin thunar-volman tumbler gvfs-mtp gvfs-smb ark 7zip zip grim slurp wl-clipboard brightnessctl btop htop fzf jq socat input-remapper
-```
+### 4. File Management, Storage & Archives
+- **`thunar`**: Lightweight GTK file manager with custom Matugen accent styles.
+- **`thunar-archive-plugin` & `thunar-volman`**: Archive and removable media plugins for Thunar.
+- **`tumbler`**: D-Bus thumbnail generator service.
+- **Thumbnailers**: `ffmpegthumbnailer`, `ffmpegthumbs`, `kdegraphics-thumbnailers`.
+- **`dolphin`**: KDE advanced file manager.
+- **`ark`, `7zip`, `zip`**: Archive compression and extraction tools.
+- **Filesystems & Storage**: `gvfs-mtp`, `gvfs-smb`, `samba`, `ntfs-3g`, `ntfsprogs`.
 
-### 5. Web, Productivity & Daily Drivers
-```bash
-# Web browsers, text editors, document viewers, development
-sudo pacman -S firefox kate libreoffice-fresh git cmake base-devel nodejs npm uv python-pip wine wine-gecko wine-mono
-```
+### 5. Terminals, CLI Utilities & Hardware Control
+- **`kitty`**: GPU-accelerated terminal with Matugen color auto-reload.
+- **`konsole`**: KDE terminal emulator.
+- **`vim` & `nano`**: Command-line text editors.
+- **`kate`**: Advanced text and code editor.
+- **`brightnessctl`**: Screen brightness control tool.
+- **`grim` & `slurp`**: Wayland screen area grabber and selector.
+- **`wl-clipboard`**: Wayland clipboard utilities (`wl-copy`, `wl-paste`).
+- **`input-remapper`**: Hardware key and mouse remapping daemon.
+- **System CLI Tools**: `fzf`, `jq`, `socat`, `chafa`, `libsixel`, `tree`, `less`, `shellcheck`, `wev`, `wget`, `smartmontools`, `usbutils`, `pacman-contrib`.
 
-### 6. Networking & Bluetooth
-```bash
-# Network & Bluetooth managers
-sudo pacman -S networkmanager network-manager-applet blueman bluez-utils
-```
+### 6. Web, Productivity, Office & Development
+- **`firefox`**: Primary web browser.
+- **`brave-bin`** *(AUR)*: Privacy-oriented browser.
+- **`antigravity-ide`** *(AUR)*: Agentic coding IDE.
+- **`code`**: Visual Studio Code (open-source binary).
+- **`android-studio`** *(AUR)*: Android development IDE.
+- **`obsidian`** *(AUR)*: Markdown knowledge base and note-taking.
+- **`libreoffice-fresh`**: Comprehensive office productivity suite.
+- **`gnome-calendar`**: Calendar application.
+- **Developer Tools**: `git`, `cmake`, `extra-cmake-modules`, `base-devel`, `nodejs`, `npm`, `uv`, `python-pip`, `python-virtualenv`, `python-websockets`.
+- **Windows Compatibility**: `wine`, `wine-gecko`, `wine-mono`.
 
-### 7. AUR Packages (via Yay)
-```bash
-# Proprietary / AUR apps and utilities
-yay -S brave-bin antigravity-ide obsidian discord zoom android-studio rustdesk-bin ttf-dm-mono-git tty-clock
-```
+### 7. Communication, Remote & Gaming
+- **`discord`**: Voice, video, and text communication.
+- **`zoom`** *(AUR)*: Video conferencing.
+- **`rustdesk-bin`** *(AUR)*: Remote desktop access client.
+- **`steam`**: Digital gaming platform.
+- **`qbittorrent`**: BitTorrent client.
+- **`kdeconnect`**: Phone and device synchronization.
+
+### 8. Graphics, Accessibility & Speech
+- **`gimp`**: Advanced image editor.
+- **`pinta`**: Simple drawing and image editing program.
+- **`gwenview`**: Image viewer.
+- **`tesseract-data-eng`**: English OCR engine data.
+- **`espeak-ng`, `mbrola`, `mbrola-voices-us1`, `piper-tts-bin`** *(AUR)*: Text-to-speech engines and voice packages.
+
+### 9. Networking & Bluetooth
+- **`networkmanager` & `network-manager-applet`**: Network connection management and tray icon.
+- **`wpa_supplicant`**: Wi-Fi security protocol support.
+- **`blueman` & `bluez-utils`**: Bluetooth management GUI and CLI tools.
+
+### 10. System, Hardware & Drivers
+- **Kernels**: `linux`, `linux-lts`, `linux-firmware`.
+- **Microcode**: `intel-ucode`.
+- **Graphics Acceleration**: `intel-media-driver`, `libva-intel-driver`, `vulkan-intel`, `vulkan-radeon`, `vulkan-nouveau`, `vulkan-headers`.
+- **Display Drivers**: `xf86-video-amdgpu`, `xf86-video-ati`, `xf86-video-nouveau`.
+- **System Utilities**: `rtkit`, `zram-generator`, `efibootmgr`, `mkinitcpio`, `sudo`, `yay-bin` *(AUR)*.
 
 ---
 
-## Desktop Recreation Guide (Step-by-Step)
-
-If setting up on a new PC:
-
-### Step 1: Clone Dotfiles
-```bash
-git clone git@github.com:vtajaros/hyprland-dot-files-arch.git ~/hyprland-dot-files-arch
-cd ~/hyprland-dot-files-arch
+### Quick Copy: Native Pacman Packages
+```text
+7zip alsa-firmware alsa-utils ark audacity awww base base-devel blueman bluez-utils brightnessctl btop cava chafa cmake cmatrix code cosmic-icon-theme discord dolphin dunst efibootmgr espeak-ng extra-cmake-modules fastfetch ffmpegthumbnailer ffmpegthumbs firefox frameworkintegration5 fzf gimp git gnome-calendar grim gst-libav gst-plugins-bad gst-plugins-good gst-plugins-ugly gvfs-mtp gvfs-smb gwenview htop hypridle hyprland hyprlock hyprpaper intel-media-driver intel-ucode inter-font jq kate kcmutils5 kconfigwidgets5 kdeconnect kdegraphics-thumbnailers kdepim-addons kdepim-runtime kiconthemes5 kitty konsole kwindowsystem5 less libreoffice-fresh libsixel libva-intel-driver linux linux-firmware linux-lts matugen mkinitcpio mpv nano network-manager-applet networkmanager nodejs noto-fonts-cjk noto-fonts-extra npm ntfs-3g ntfsprogs obs-studio pacman-contrib pamixer papirus-icon-theme pavucontrol pinta pipewire-alsa plasma-browser-integration python-pip python-virtualenv python-websockets qbittorrent qt5-declarative qt5-x11extras qt5ct qt6-wayland qt6ct quickshell rofi rtkit samba sddm sddm-kcm shellcheck slurp smartmontools snapshot sof-firmware speech-dispatcher steam sudo terminus-font tesseract-data-eng thunar thunar-archive-plugin thunar-volman tree ttf-jetbrains-mono-nerd tumbler usbutils uv vim vlc-plugin-ffmpeg vlc-plugin-x264 vlc-plugin-x265 vlc-plugins-all vulkan-headers vulkan-intel vulkan-nouveau vulkan-radeon waybar wev wget wine wine-gecko wine-mono wl-clipboard wofi wpa_supplicant xdg-desktop-portal-hyprland xdg-utils xf86-video-amdgpu xf86-video-ati xf86-video-nouveau yt-dlp zip zram-generator
 ```
 
-### Step 2: Copy Configurations & Scripts
-```bash
-# Copy user configs
-cp -r .config/* ~/.config/
-
-# Copy user scripts & set executable
-mkdir -p ~/.local/bin
-cp -r scripts/* ~/.local/bin/
-chmod +x ~/.local/bin/*
-chmod +x ~/.config/waybar/scripts/*.py
-chmod +x ~/.config/quickshell/wallpaper-carousel/*.py
-```
-
-### Step 3: Build & Install Custom Arrow-Nav `wlogout`
-```bash
-cd ~/hyprland-dot-files-arch/src/wlogout
-make
-make install
-# The binary is now installed to ~/.local/bin/wlogout
-```
-
-### Step 4: Configure SDDM & Hyprlock Direct Handoff
-```bash
-# Copy minimal SDDM autologin configuration
-sudo mkdir -p /etc/sddm.conf.d
-sudo cp ~/hyprland-dot-files-arch/etc/sddm.conf.d/zz-session.conf /etc/sddm.conf.d/
-```
-
-### Step 5: Enable System & User Services
-```bash
-# System services
-sudo systemctl enable --now sddm.service
-sudo systemctl enable --now NetworkManager.service
-sudo systemctl enable --now bluetooth.service
-
-# User services (run as normal user inside session)
-systemctl --user enable --now waybar.service
-```
-
-### Step 6: Initial Theme Extraction
-```bash
-# Set an initial wallpaper and trigger Matugen dynamic colors
-~/.local/bin/wallpaper-picker.sh
+### Quick Copy: AUR Packages (Yay)
+```text
+android-studio antigravity-ide brave-bin input-remapper kirigami2 mbrola mbrola-voices-us1 obsidian piper-tts-bin python-pywal rustdesk-bin ttf-dm-mono-git tty-clock yay-bin zoom
 ```
