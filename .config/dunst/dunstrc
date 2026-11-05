@@ -7,10 +7,10 @@
     monitor = 0
     follow = mouse
 
-    width = (280, 420)
+    width = (340, 440)
     height = (0, 220)
     origin = bottom-right
-    offset = (14, 14)
+    offset = (20, 60)
     scale = 0
     notification_limit = 5
 
@@ -23,13 +23,13 @@
 
     indicate_hidden = yes
     transparency = 8
-    separator_height = 2
-    padding = 12
-    horizontal_padding = 14
-    text_icon_padding = 12
-    frame_width = 2
-    frame_color = "#c4bca6"
-    gap_size = 6
+    separator_height = 1
+    padding = 14
+    horizontal_padding = 16
+    text_icon_padding = 14
+    frame_width = 1
+    frame_color = "#524344"
+    gap_size = 8
     separator_color = frame
     sort = yes
 
@@ -55,31 +55,31 @@
     sticky_history = yes
     history_length = 20
 
-    corner_radius = 10
+    corner_radius = 8
 
     mouse_left_click = close_current
     mouse_middle_click = do_action, close_current
     mouse_right_click = close_all
 
 [urgency_low]
-    background = "#121619e6"
-    foreground = "#9c988e"
-    frame_color = "#85867c"
-    highlight = "#bec1ad"
+    background = "#1c1011f0"
+    foreground = "#e0bfc1"
+    frame_color = "#524344"
+    highlight = "#ffb2b9"
     timeout = 5
 
 [urgency_normal]
-    background = "#121619e6"
-    foreground = "#e0dacc"
-    frame_color = "#c4bca6"
-    highlight = "#c4bca6"
+    background = "#1c1011f0"
+    foreground = "#f5ddde"
+    frame_color = "#524344"
+    highlight = "#ffb2b9"
     timeout = 8
 
 [urgency_critical]
-    background = "#1b2126f2"
-    foreground = "#e0dacc"
-    frame_color = "#e0dacc"
-    highlight = "#e0dacc"
+    background = "#2a1c1df5"
+    foreground = "#f5ddde"
+    frame_color = "#cc241d"
+    highlight = "#cc241d"
     timeout = 0
 
 [osd]
