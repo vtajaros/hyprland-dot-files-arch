@@ -319,6 +319,7 @@ hl.bind("SHIFT + XF86AudioLowerVolume",  hl.dsp.exec_cmd("/home/delata/.local/bi
 hl.bind("XF86AudioMute",                 hl.dsp.exec_cmd("/home/delata/.local/bin/osd-notify.sh vol_mute"),   { locked = true })
 hl.bind("XF86AudioMicMute",              hl.dsp.exec_cmd("/home/delata/.local/bin/osd-notify.sh mic_mute"),   { locked = true })
 hl.bind(mainMod .. " + XF86AudioMute",   hl.dsp.exec_cmd("/home/delata/.local/bin/osd-notify.sh mic_mute"),   { locked = true })
+hl.bind(mainMod .. " + F4",              hl.dsp.exec_cmd("/home/delata/.local/bin/osd-notify.sh mic_mute"),   { locked = true })
 
 -- Hardware Toggles: Touchpad, Airplane Mode, Screen Off
 hl.bind("XF86TouchpadToggle",            hl.dsp.exec_cmd("/home/delata/.local/bin/osd-notify.sh touchpad_toggle"), { locked = true })

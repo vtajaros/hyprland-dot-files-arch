@@ -84,7 +84,7 @@ def handle_mic_toggle():
 
 
 def handle_airplane_toggle():
-    """Toggles airplane mode (rfkill wifi) and returns (icon, title, subtitle)."""
+    """Syncs Bluetooth with Wi-Fi state and returns current Airplane Mode status."""
     try:
         raw = subprocess.check_output(["rfkill", "list", "wifi"], text=True, timeout=0.8)
         is_blocked = "Soft blocked: yes" in raw
@@ -92,11 +92,11 @@ def handle_airplane_toggle():
         is_blocked = False
 
     if is_blocked:
-        subprocess.run(["rfkill", "unblock", "all"], check=False)
-        return "󰀝", "Airplane Mode", "Disabled"
-    else:
-        subprocess.run(["rfkill", "block", "all"], check=False)
+        subprocess.run(["rfkill", "block", "bluetooth"], check=False)
         return "󰀝", "Airplane Mode", "Enabled"
+    else:
+        subprocess.run(["rfkill", "unblock", "bluetooth"], check=False)
+        return "󰀝", "Airplane Mode", "Disabled"
 
 
 def handle_touchpad_toggle():
