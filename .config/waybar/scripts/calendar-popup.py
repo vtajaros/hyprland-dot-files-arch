@@ -198,21 +198,24 @@ def main():
         color: @foreground;
         border: 1px solid alpha(@accent, 0.3);
         border-radius: 8px;
-        padding: 0;
+        padding: 4px 6px;
         font-size: 12px;
     }
     calendar.header {
-        background-color: @bg;
+        background-color: transparent;
         color: @accent;
         font-weight: 700;
         border: none;
-        padding: 2px 4px;
+        border-bottom: 1px solid alpha(@accent, 0.25);
+        padding: 4px 6px;
+        margin-bottom: 6px;
         font-size: 13px;
     }
     calendar.button {
         color: @accent;
         background-color: transparent;
-        padding: 2px 4px;
+        border-radius: 4px;
+        padding: 2px 6px;
     }
     calendar.button:hover {
         color: @bg;
@@ -249,6 +252,34 @@ def main():
         color: @accent;
         font-size: 12px;
         font-weight: 700;
+    }
+    .rem-collapse-btn {
+        background-color: transparent;
+        color: alpha(@foreground, 0.60);
+        border: none;
+        padding: 1px 6px;
+        font-size: 11px;
+        border-radius: 4px;
+    }
+    .rem-collapse-btn:hover {
+        color: @accent;
+        background-color: alpha(@accent, 0.15);
+    }
+    .rem-prompt-btn {
+        background-color: alpha(@surface, 0.65);
+        color: alpha(@foreground, 0.85);
+        border: 1px dashed alpha(@accent, 0.40);
+        border-radius: 6px;
+        padding: 6px 10px;
+        font-size: 11.5px;
+        font-weight: 600;
+        margin-top: 4px;
+        transition: all 0.2s ease;
+    }
+    .rem-prompt-btn:hover {
+        background-color: alpha(@accent, 0.18);
+        border-color: @accent;
+        color: @accent;
     }
     .rem-scroll {
         background-color: transparent;
@@ -324,12 +355,13 @@ def main():
     win = Gtk.Window(type=Gtk.WindowType.TOPLEVEL)
     win.set_title("Waybar Calendar")
     win.set_role("waybar-calendar-popup")
-    win.set_default_size(348, 380)
+    win.set_default_size(348, 1)
     win.set_decorated(False)
     win.set_skip_taskbar_hint(True)
     win.set_skip_pager_hint(True)
 
     events = load_events()
+    user_expanded = False
 
     outer = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4)
     outer.get_style_context().add_class("cal-container")
@@ -359,10 +391,20 @@ def main():
     today_btn.get_style_context().add_class("cal-btn")
     today_btn.connect("clicked", on_today_clicked)
     header_box.pack_end(today_btn, False, False, 0)
+
+    # Reminders Toggle Badge in Header
+    rem_badge = Gtk.Button(label="󰥔")
+    rem_badge.get_style_context().add_class("cal-btn")
+    rem_badge.set_tooltip_text("Toggle reminders panel")
+    header_box.pack_end(rem_badge, False, False, 0)
+
     outer.pack_start(header_box, False, False, 0)
 
     # Calendar Grid (pack False, False so it keeps natural height and centered numbers)
     outer.pack_start(cal, False, False, 0)
+
+    # Collapsible Reminders Section Container
+    rem_container = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4)
 
     # Reminders Header Box
     rem_header = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6)
@@ -371,18 +413,23 @@ def main():
     rem_title.get_style_context().add_class("rem-header-title")
     rem_title.set_xalign(0.0)
     rem_header.pack_start(rem_title, True, True, 0)
-    outer.pack_start(rem_header, False, False, 0)
+
+    collapse_btn = Gtk.Button(label="▲")
+    collapse_btn.get_style_context().add_class("rem-collapse-btn")
+    collapse_btn.set_tooltip_text("Collapse reminders")
+    rem_header.pack_end(collapse_btn, False, False, 0)
+    rem_container.pack_start(rem_header, False, False, 0)
 
     # Reminders Scrolled List
     scroll = Gtk.ScrolledWindow()
     scroll.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
-    scroll.set_min_content_height(55)
-    scroll.set_max_content_height(80)
+    scroll.set_min_content_height(45)
+    scroll.set_max_content_height(75)
     scroll.get_style_context().add_class("rem-scroll")
 
     rem_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=3)
     scroll.add(rem_box)
-    outer.pack_start(scroll, True, True, 0)
+    rem_container.pack_start(scroll, False, False, 0)
 
     # Add Reminder Entry & Button
     input_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6)
@@ -394,9 +441,43 @@ def main():
     add_btn = Gtk.Button(label="Add")
     add_btn.get_style_context().add_class("rem-add-btn")
     input_box.pack_end(add_btn, False, False, 0)
-    outer.pack_start(input_box, False, False, 0)
+    rem_container.pack_start(input_box, False, False, 0)
+
+    outer.pack_start(rem_container, False, False, 0)
+
+    # Compact prompt button (shown when selected date has no reminders)
+    prompt_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=0)
+    prompt_btn = Gtk.Button(label="󰥔  + Add reminder")
+    prompt_btn.get_style_context().add_class("rem-prompt-btn")
+    prompt_btn.set_hexpand(True)
+    prompt_box.pack_start(prompt_btn, True, True, 0)
+    outer.pack_start(prompt_box, False, False, 0)
 
     win.add(outer)
+
+    def on_prompt_clicked(_btn):
+        nonlocal user_expanded
+        user_expanded = True
+        refresh_reminders()
+        entry.grab_focus()
+
+    prompt_btn.connect("clicked", on_prompt_clicked)
+
+    def on_collapse_clicked(_btn):
+        nonlocal user_expanded
+        user_expanded = False
+        refresh_reminders()
+
+    collapse_btn.connect("clicked", on_collapse_clicked)
+
+    def on_toggle_badge(_btn):
+        nonlocal user_expanded
+        user_expanded = not user_expanded
+        refresh_reminders()
+        if user_expanded:
+            entry.grab_focus()
+
+    rem_badge.connect("clicked", on_toggle_badge)
 
     def get_selected_date_str():
         year, month_0, day = cal.get_date()
@@ -422,52 +503,65 @@ def main():
         date_disp = d_obj.strftime("%b %d")
         day_reminders = events.get(date_key, [])
         count = len(day_reminders)
-        count_str = f" ({count})" if count > 0 else ""
-        rem_title.set_text(f"󰥔  Reminders — {date_disp}{count_str}")
+
+        if count > 0:
+            rem_badge.set_label(f"󰥔 {count}")
+            rem_title.set_text(f"󰥔  Reminders — {date_disp} ({count})")
+        else:
+            rem_badge.set_label("󰥔 +")
+            rem_title.set_text(f"󰥔  Reminders — {date_disp}")
+
+        prompt_btn.set_label(f"󰥔  + Add reminder for {date_disp}")
 
         for child in rem_box.get_children():
             rem_box.remove(child)
 
-        if not day_reminders:
-            empty_lbl = Gtk.Label(label="No reminders for this date")
-            empty_lbl.get_style_context().add_class("rem-empty")
-            rem_box.pack_start(empty_lbl, False, False, 2)
+        for idx, text in enumerate(day_reminders):
+            row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6)
+            row.get_style_context().add_class("rem-item")
+
+            bul = Gtk.Label(label="•")
+            bul.get_style_context().add_class("rem-bullet")
+            row.pack_start(bul, False, False, 0)
+
+            lbl = Gtk.Label(label=text)
+            lbl.get_style_context().add_class("rem-text")
+            lbl.set_xalign(0.0)
+            lbl.set_line_wrap(True)
+            row.pack_start(lbl, True, True, 0)
+
+            del_btn = Gtk.Button(label="✕")
+            del_btn.get_style_context().add_class("rem-del-btn")
+
+            def make_delete_handler(curr_idx):
+                def on_delete(_btn):
+                    current_date_key, _, _, _ = get_selected_date_str()
+                    rem_list = events.get(current_date_key, [])
+                    if 0 <= curr_idx < len(rem_list):
+                        rem_list.pop(curr_idx)
+                        if not rem_list:
+                            events.pop(current_date_key, None)
+                        save_events(events)
+                        refresh_reminders()
+                        update_calendar_marks()
+                return on_delete
+
+            del_btn.connect("clicked", make_delete_handler(idx))
+            row.pack_end(del_btn, False, False, 0)
+            rem_box.pack_start(row, False, False, 0)
+
+        if count > 0 or user_expanded:
+            prompt_box.hide()
+            rem_container.show_all()
+            if count == 0:
+                scroll.hide()
+            else:
+                scroll.show_all()
         else:
-            for idx, text in enumerate(day_reminders):
-                row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6)
-                row.get_style_context().add_class("rem-item")
+            rem_container.hide()
+            prompt_box.show_all()
 
-                bul = Gtk.Label(label="•")
-                bul.get_style_context().add_class("rem-bullet")
-                row.pack_start(bul, False, False, 0)
-
-                lbl = Gtk.Label(label=text)
-                lbl.get_style_context().add_class("rem-text")
-                lbl.set_xalign(0.0)
-                lbl.set_line_wrap(True)
-                row.pack_start(lbl, True, True, 0)
-
-                del_btn = Gtk.Button(label="✕")
-                del_btn.get_style_context().add_class("rem-del-btn")
-
-                def make_delete_handler(curr_idx):
-                    def on_delete(_btn):
-                        current_date_key, _, _, _ = get_selected_date_str()
-                        rem_list = events.get(current_date_key, [])
-                        if 0 <= curr_idx < len(rem_list):
-                            rem_list.pop(curr_idx)
-                            if not rem_list:
-                                events.pop(current_date_key, None)
-                            save_events(events)
-                            refresh_reminders()
-                            update_calendar_marks()
-                    return on_delete
-
-                del_btn.connect("clicked", make_delete_handler(idx))
-                row.pack_end(del_btn, False, False, 0)
-                rem_box.pack_start(row, False, False, 0)
-
-        rem_box.show_all()
+        win.resize(348, 1)
 
     def on_add_reminder(_widget):
         text = entry.get_text().strip()
@@ -486,18 +580,22 @@ def main():
     add_btn.connect("clicked", on_add_reminder)
 
     def on_day_selected(_cal):
+        nonlocal user_expanded
+        user_expanded = False
         refresh_reminders()
 
-    def on_month_changed(_cal):
-        update_calendar_marks()
+    def on_day_double_clicked(_cal):
+        nonlocal user_expanded
+        user_expanded = True
         refresh_reminders()
+        entry.grab_focus()
 
     cal.connect("day-selected", on_day_selected)
+    cal.connect("day-selected-double-click", on_day_double_clicked)
     cal.connect("month-changed", on_month_changed)
 
     # Initial state
     update_calendar_marks()
-    refresh_reminders()
 
     # Auto-close when clicking outside or focusing another window
     has_gained_focus = False
@@ -536,6 +634,7 @@ def main():
     win.connect("destroy", cleanup)
 
     win.show_all()
+    refresh_reminders()
     Gtk.main()
 
 

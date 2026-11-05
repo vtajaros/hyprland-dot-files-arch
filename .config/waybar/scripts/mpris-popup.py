@@ -833,32 +833,44 @@ class MprisPopup(Gtk.Window):
             min-height: 12px;
             margin: -4px;
         }
+        button.ctrl-btn,
         .ctrl-btn {
-            background-color: alpha(@surface, 0.85);
-            color: alpha(@foreground, 0.90);
-            border: 1px solid alpha(@secondary, 0.22);
+            background-image: none;
+            background-color: alpha(@accent, 0.22);
+            color: @accent;
+            border: 1.5px solid alpha(@accent, 0.50);
             border-radius: 999px;
             min-width: 36px;
             min-height: 36px;
             padding: 0;
+            box-shadow: 0 2px 6px alpha(@bg, 0.4);
             transition: all 0.2s cubic-bezier(0.165, 0.84, 0.44, 1);
         }
+        button.ctrl-btn label,
         .ctrl-btn label {
-            color: alpha(@foreground, 0.90);
+            color: @accent;
             font-size: 16px;
             font-weight: 700;
         }
+        button.ctrl-btn:hover,
         .ctrl-btn:hover {
-            background-color: alpha(@accent, 0.22);
-            border-color: alpha(@accent, 0.55);
+            background-image: none;
+            background-color: alpha(@accent, 0.38);
+            border-color: @accent;
+            box-shadow: 0 2px 10px alpha(@accent, 0.35);
         }
+        button.ctrl-btn:hover label,
         .ctrl-btn:hover label {
             color: @accent;
         }
+        button.ctrl-btn:active,
         .ctrl-btn:active {
-            background-color: alpha(@accent, 0.35);
+            background-image: none;
+            background-color: alpha(@accent, 0.55);
         }
+        button.ctrl-btn-primary,
         .ctrl-btn-primary {
+            background-image: none;
             background-color: @accent;
             color: @bg;
             border: none;
@@ -866,19 +878,24 @@ class MprisPopup(Gtk.Window):
             min-width: 42px;
             min-height: 42px;
             padding: 0;
-            box-shadow: 0 2px 8px alpha(@accent, 0.35);
+            box-shadow: 0 2px 10px alpha(@accent, 0.45);
             transition: all 0.2s cubic-bezier(0.165, 0.84, 0.44, 1);
         }
+        button.ctrl-btn-primary label,
         .ctrl-btn-primary label {
             color: @bg;
-            font-size: 19px;
+            font-size: 20px;
             font-weight: 800;
         }
+        button.ctrl-btn-primary:hover,
         .ctrl-btn-primary:hover {
+            background-image: none;
             background-color: alpha(@accent, 0.88);
-            box-shadow: 0 4px 14px alpha(@accent, 0.50);
+            box-shadow: 0 4px 16px alpha(@accent, 0.60);
         }
+        button.ctrl-btn-primary:active,
         .ctrl-btn-primary:active {
+            background-image: none;
             background-color: alpha(@accent, 0.72);
         }
         """

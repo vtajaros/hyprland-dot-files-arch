@@ -478,10 +478,8 @@ hl.windowrulev2('center',       'title:' .. util_title)
 
 -- Waybar Calendar Popup: float centered directly below the top Waybar clock on all workspaces
 hl.windowrulev2('float',           'class:^(waybar-calendar-popup|calendar-popup\\.py)$')
-hl.windowrulev2('size 348 380',    'class:^(waybar-calendar-popup|calendar-popup\\.py)$')
 hl.windowrulev2('move 50%-174 56', 'class:^(waybar-calendar-popup|calendar-popup\\.py)$')
 hl.windowrulev2('float',           'title:^Waybar Calendar$')
-hl.windowrulev2('size 348 380',    'title:^Waybar Calendar$')
 hl.windowrulev2('move 50%-174 56', 'title:^Waybar Calendar$')
 
 -- Waybar MPRIS Media Player Popup: float below Waybar mpris capsule on the right
