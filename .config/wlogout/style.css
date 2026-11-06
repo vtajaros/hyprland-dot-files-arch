@@ -15,7 +15,7 @@ window {
 
 window#wlogout-backdrop,
 #wlogout-backdrop {
-    background-color: rgba(9, 11, 14, 0.72);
+    background-color: rgba(9, 11, 14, 0.58);
 }
 
 window#wlogout-dialog,

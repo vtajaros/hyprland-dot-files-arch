@@ -677,17 +677,6 @@ static gboolean check_key(GtkWidget *widget, GdkEventKey *event, gpointer data)
     return FALSE;
 }
 
-static gboolean on_backdrop_draw(GtkWidget *widget, cairo_t *cr, gpointer user_data)
-{
-    cairo_save(cr);
-    cairo_set_operator(cr, CAIRO_OPERATOR_SOURCE);
-    // Deep cinematic dark vignette matching the wallpaper picker (#b8090b0e)
-    cairo_set_source_rgba(cr, 9.0 / 255.0, 11.0 / 255.0, 14.0 / 255.0, 0.7215);
-    cairo_paint(cr);
-    cairo_restore(cr);
-    return FALSE;
-}
-
 static gboolean on_dialog_draw(GtkWidget *widget, cairo_t *cr, gpointer user_data)
 {
     cairo_save(cr);
@@ -776,20 +765,12 @@ static void get_monitor(GtkWidget *widget, GdkEventKey *event, gpointer data)
         }
     }
 
-#ifdef LAYERSHELL
-    if (bg_window && active_monitor)
-    {
-        gtk_layer_set_monitor(GTK_WINDOW(bg_window), active_monitor);
-    }
-#endif
-
     for (int i = 0; i < num_of_monitors; i++)
     {
         if (i != primary_monitor)
         {
             gtk_widget_set_name(GTK_WIDGET(window[i]), "wlogout-backdrop");
             set_fullscreen(window[i], i, "wlogout-backdrop", FALSE);
-            g_signal_connect(window[i], "draw", G_CALLBACK(on_backdrop_draw), NULL);
         }
     }
 
@@ -886,7 +867,7 @@ static void load_css()
     GtkCssProvider *fallback_css = gtk_css_provider_new();
     gtk_css_provider_load_from_data(fallback_css,
         "window#wlogout-dialog, #wlogout-dialog { background-color: transparent; }\n"
-        "window#wlogout-backdrop, #wlogout-backdrop { background-color: rgba(18, 20, 20, 0.82); }\n",
+        "window#wlogout-backdrop, #wlogout-backdrop { background-color: rgba(9, 11, 14, 0.58); }\n",
         -1, NULL);
     gtk_style_context_add_provider_for_screen(gdk_screen_get_default(),
                                               GTK_STYLE_PROVIDER(fallback_css),
@@ -947,7 +928,6 @@ int main(int argc, char *argv[])
     bg_window = GTK_WIDGET(active_backdrop);
     gtk_widget_set_name(bg_window, "wlogout-backdrop");
     set_fullscreen(active_backdrop, primary_monitor, "wlogout-backdrop", FALSE);
-    g_signal_connect(bg_window, "draw", G_CALLBACK(on_backdrop_draw), NULL);
 
     GtkWidget *bg_box = gtk_event_box_new();
     gtk_event_box_set_visible_window(GTK_EVENT_BOX(bg_box), FALSE);
