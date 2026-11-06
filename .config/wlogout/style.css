@@ -10,7 +10,17 @@
 }
 
 window {
+    background-color: transparent;
+}
+
+window#wlogout-backdrop,
+#wlogout-backdrop {
     background-color: alpha(@bg, 0.82);
+}
+
+window#wlogout-dialog,
+#wlogout-dialog {
+    background-color: transparent;
 }
 
 button {

@@ -81,14 +81,29 @@ end)
 -- -----------------------------------------------------------------------------
 -- 5. LOOK & FEEL & INPUT
 -- -----------------------------------------------------------------------------
+-- Dynamic theme colors from Matugen (fallback: warm parchment #c4bca6 & sage stone #85867c)
+local themeColorsFile = (os.getenv("HOME") or "/home/delata") .. "/.config/hypr/theme-colors.lua"
+local activeBorderColors = { "rgba(c4bca6ee)", "rgba(85867cee)" }
+local inactiveBorderColor = "rgba(2b3238aa)"
+
+local tf = io.open(themeColorsFile, "r")
+if tf then
+    tf:close()
+    local ok, t = pcall(dofile, themeColorsFile)
+    if ok and type(t) == "table" then
+        if t.active_border then activeBorderColors = t.active_border end
+        if t.inactive_border then inactiveBorderColor = t.inactive_border end
+    end
+end
+
 hl.config({
     general = {
         gaps_in          = 8,
         gaps_out         = 14,
         border_size      = 2,
         col = {
-            active_border   = { colors = { "rgba(c4bca6ee)", "rgba(85867cee)" }, angle = 45 },
-            inactive_border = "rgba(2b3238aa)",
+            active_border   = { colors = activeBorderColors, angle = 45 },
+            inactive_border = inactiveBorderColor,
         },
         resize_on_border = true,
         allow_tearing    = false,
@@ -518,3 +533,16 @@ hl.windowrulev2('move 100%-374 56', 'title:^Waybar Volume Mixer$')
 hl.windowrulev2('float',        'class:^(org\\.pulseaudio\\.pavucontrol|pavucontrol)$')
 hl.windowrulev2('size 960 740', 'class:^(org\\.pulseaudio\\.pavucontrol|pavucontrol)$')
 hl.windowrulev2('center',       'class:^(org\\.pulseaudio\\.pavucontrol|pavucontrol)$')
+
+-- Wallpaper Carousel & Backdrop layer rules:
+-- The black transparent backdrop fades in and out smoothly in place (no drop/slide animation)
+hl.layer_rule({ animation = "fade", match = { namespace = "^wallpaper-backdrop$" } })
+-- The wallpaper selection cards use the drop/slide animation
+hl.layer_rule({ animation = "slide top", match = { namespace = "^wallpaper-carousel$" } })
+
+-- Power Menu (wlogout) & Backdrop layer rules:
+-- The black transparent backdrop fades in and out smoothly in place (no drop/slide animation)
+hl.layer_rule({ animation = "fade", match = { namespace = "^wlogout-backdrop$" } })
+-- The power buttons use the drop/slide animation
+hl.layer_rule({ animation = "slide top", match = { namespace = "^logout_dialog$" } })
+
