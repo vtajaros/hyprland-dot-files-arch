@@ -677,6 +677,26 @@ static gboolean check_key(GtkWidget *widget, GdkEventKey *event, gpointer data)
     return FALSE;
 }
 
+static gboolean on_backdrop_draw(GtkWidget *widget, cairo_t *cr, gpointer user_data)
+{
+    cairo_save(cr);
+    cairo_set_operator(cr, CAIRO_OPERATOR_SOURCE);
+    // Deep cinematic dark vignette matching the wallpaper picker (#b8090b0e)
+    cairo_set_source_rgba(cr, 9.0 / 255.0, 11.0 / 255.0, 14.0 / 255.0, 0.7215);
+    cairo_paint(cr);
+    cairo_restore(cr);
+    return FALSE;
+}
+
+static gboolean on_dialog_draw(GtkWidget *widget, cairo_t *cr, gpointer user_data)
+{
+    cairo_save(cr);
+    cairo_set_operator(cr, CAIRO_OPERATOR_CLEAR);
+    cairo_paint(cr);
+    cairo_restore(cr);
+    return FALSE;
+}
+
 static void set_fullscreen(GtkWindow *win, int monitor, const char *layer_namespace, gboolean keyboard)
 {
     GdkScreen *screen = gtk_widget_get_screen(GTK_WIDGET(win));
@@ -685,7 +705,6 @@ static void set_fullscreen(GtkWindow *win, int monitor, const char *layer_namesp
     {
         gtk_widget_set_visual(GTK_WIDGET(win), visual);
     }
-    gtk_widget_set_app_paintable(GTK_WIDGET(win), TRUE);
 
     if (!layershell && protocol)
     {
@@ -770,6 +789,7 @@ static void get_monitor(GtkWidget *widget, GdkEventKey *event, gpointer data)
         {
             gtk_widget_set_name(GTK_WIDGET(window[i]), "wlogout-backdrop");
             set_fullscreen(window[i], i, "wlogout-backdrop", FALSE);
+            g_signal_connect(window[i], "draw", G_CALLBACK(on_backdrop_draw), NULL);
         }
     }
 
@@ -777,7 +797,7 @@ static void get_monitor(GtkWidget *widget, GdkEventKey *event, gpointer data)
     {
         if (i != primary_monitor)
         {
-            // add event box to exit when clicking the background
+            gtk_event_box_set_visible_window(GTK_EVENT_BOX(box[i]), FALSE);
             gtk_container_add(GTK_CONTAINER(window[i]), box[i]);
             g_signal_connect(box[i], "button-press-event",
                              G_CALLBACK(background_clicked), NULL);
@@ -927,8 +947,10 @@ int main(int argc, char *argv[])
     bg_window = GTK_WIDGET(active_backdrop);
     gtk_widget_set_name(bg_window, "wlogout-backdrop");
     set_fullscreen(active_backdrop, primary_monitor, "wlogout-backdrop", FALSE);
+    g_signal_connect(bg_window, "draw", G_CALLBACK(on_backdrop_draw), NULL);
 
     GtkWidget *bg_box = gtk_event_box_new();
+    gtk_event_box_set_visible_window(GTK_EVENT_BOX(bg_box), FALSE);
     gtk_container_add(GTK_CONTAINER(bg_window), bg_box);
     g_signal_connect(bg_box, "button-press-event",
                      G_CALLBACK(background_clicked), NULL);
@@ -936,6 +958,7 @@ int main(int argc, char *argv[])
     GtkWindow *active_window = GTK_WINDOW(gtk_window_new(GTK_WINDOW_TOPLEVEL));
     gtk_widget_set_name(GTK_WIDGET(active_window), "wlogout-dialog");
     set_fullscreen(active_window, primary_monitor, "logout_dialog", TRUE);
+    g_signal_connect(GTK_WIDGET(active_window), "draw", G_CALLBACK(on_dialog_draw), NULL);
 
     gtk_window = GTK_WIDGET(active_window);
     g_signal_connect(gtk_window, "key_press_event", G_CALLBACK(check_key),
@@ -949,6 +972,7 @@ int main(int argc, char *argv[])
     }
 
     GtkWidget *active_box = gtk_event_box_new();
+    gtk_event_box_set_visible_window(GTK_EVENT_BOX(active_box), FALSE);
     gtk_container_add(GTK_CONTAINER(gtk_window), active_box);
     g_signal_connect(active_box, "button-press-event",
                      G_CALLBACK(background_clicked), NULL);
