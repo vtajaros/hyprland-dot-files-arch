@@ -66,6 +66,10 @@ fi
 
 mkdir -p "$(dirname "$STAMP")"; printf '%s' "$accent" > "$STAMP"
 
-# e) make Thunar pick the new icons up on next launch
-thunar -q 2>/dev/null || true
+# e) notify running GTK apps (like Thunar) to reload the icon theme live without quitting
+xfconf-query -c xsettings -p /Net/IconThemeName -s "Papirus-Dark" 2>/dev/null || true
+gsettings set org.gnome.desktop.interface icon-theme "Papirus-Dark" 2>/dev/null || true
+sleep 0.2
+xfconf-query -c xsettings -p /Net/IconThemeName -s "Papirus-Dynamic" 2>/dev/null || true
+gsettings set org.gnome.desktop.interface icon-theme "Papirus-Dynamic" 2>/dev/null || true
 echo "Papirus-Dynamic: accent $accent  dark $dark  light $light"

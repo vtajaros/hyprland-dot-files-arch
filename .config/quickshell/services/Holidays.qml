@@ -1,0 +1,254 @@
+pragma Singleton
+import QtQuick
+import Quickshell
+import Quickshell.Io
+
+Singleton {
+    id: root
+
+    readonly property string helperPath: Quickshell.env("HOME") + "/.config/quickshell/scripts/calendar-holidays"
+    readonly property string settingsPath: Quickshell.env("HOME") + "/.config/quickshell/data/calendar-settings.json"
+    readonly property string eventsPath: Quickshell.env("HOME") + "/.config/quickshell/data/calendar-events.json"
+    readonly property string plasmaHolidayPath: Quickshell.env("HOME") + "/.config/plasma_calendar_holiday_regions"
+
+    property string currentRegion: "ph_en"
+    property string currentRegionName: "Philippines"
+    property bool autoAddReminders: true
+    property var availableRegions: []
+    property var holidayDays: ({})
+    property int loadedYear: new Date().getFullYear()
+    property string statusMessage: ""
+    property bool busy: false
+    property int revision: 0
+
+    property bool _savingInternally: false
+
+    Component.onCompleted: {
+        loadSettings();
+        fetchRegions();
+        loadHolidaysForYear(loadedYear);
+    }
+
+    function isHoliday(dateKey) {
+        void(root.revision);
+        var list = root.holidayDays[dateKey];
+        return Boolean(list && list.length > 0);
+    }
+
+    function getHolidays(dateKey) {
+        void(root.revision);
+        var list = root.holidayDays[dateKey];
+        return Array.isArray(list) ? list : [];
+    }
+
+    function loadSettings() {
+        var raw = settingsFile.text();
+        if (raw && raw.trim()) {
+            try {
+                var parsed = JSON.parse(raw);
+                if (parsed.region) root.currentRegion = parsed.region;
+                if (parsed.regionName) root.currentRegionName = parsed.regionName;
+                if (typeof parsed.autoAddReminders === "boolean") root.autoAddReminders = parsed.autoAddReminders;
+                return;
+            } catch (e) {
+                console.warn("[Holidays] Failed to parse settings:", e);
+            }
+        }
+
+        // Fallback: Check plasma_calendar_holiday_regions if available
+        var plasmaRaw = plasmaFile.text();
+        if (plasmaRaw && plasmaRaw.indexOf("selectedRegions=") !== -1) {
+            var match = plasmaRaw.match(/selectedRegions=([^\r\n]+)/);
+            if (match && match[1]) {
+                var first = match[1].split(",")[0].trim();
+                if (first) {
+                    root.currentRegion = first;
+                    if (first === "ph_en") root.currentRegionName = "Philippines";
+                }
+            }
+        }
+    }
+
+    function saveSettings() {
+        var data = {
+            region: root.currentRegion,
+            regionName: root.currentRegionName,
+            autoAddReminders: root.autoAddReminders
+        };
+        _savingInternally = true;
+        settingsFile.setText(JSON.stringify(data, null, 2) + "\n");
+        _savingInternally = false;
+    }
+
+    function setRegion(code, name) {
+        if (!code) return;
+        root.currentRegion = code;
+        root.currentRegionName = name || code;
+        saveSettings();
+        loadHolidaysForYear(root.loadedYear);
+        if (root.autoAddReminders) {
+            syncHolidays(root.loadedYear);
+        } else {
+            root.statusMessage = "Region set to " + root.currentRegionName;
+        }
+    }
+
+    function setAutoAddReminders(val) {
+        root.autoAddReminders = val;
+        saveSettings();
+        if (val) {
+            syncHolidays(root.loadedYear);
+        }
+    }
+
+    function fetchRegions() {
+        if (regionsProc.running) return;
+        regionsProc.command = [root.helperPath, "regions"];
+        regionsProc.running = true;
+    }
+
+    function loadHolidaysForYear(year) {
+        if (!year) year = new Date().getFullYear();
+        root.loadedYear = year;
+        if (getProc.running) return;
+        getProc.command = [root.helperPath, "get", root.currentRegion, String(year - 1), String(year + 1)];
+        getProc.running = true;
+    }
+
+    function syncHolidays(year) {
+        if (!year) year = root.loadedYear || new Date().getFullYear();
+        if (syncProc.running) return;
+        root.busy = true;
+        root.statusMessage = "Syncing holidays for " + root.currentRegionName + "…";
+        syncProc.command = [
+            root.helperPath,
+            "sync",
+            root.currentRegion,
+            String(year),
+            String(year + 1),
+            root.eventsPath
+        ];
+        syncProc.running = true;
+    }
+
+    function removeHolidays() {
+        if (removeProc.running) return;
+        root.busy = true;
+        root.statusMessage = "Clearing holiday reminders…";
+        removeProc.command = [root.helperPath, "remove", root.eventsPath];
+        removeProc.running = true;
+    }
+
+    // Process: fetch regions
+    Process {
+        id: regionsProc
+        stdout: StdioCollector {
+            waitForEnd: true
+            onStreamFinished: {
+                var raw = String(text || "").trim();
+                if (!raw) return;
+                try {
+                    var parsed = JSON.parse(raw);
+                    if (Array.isArray(parsed)) {
+                        root.availableRegions = parsed;
+                        // If regionName not set properly, resolve it
+                        for (var i = 0; i < parsed.length; i++) {
+                            if (parsed[i].code === root.currentRegion) {
+                                root.currentRegionName = parsed[i].name;
+                                break;
+                            }
+                        }
+                    }
+                } catch (e) {
+                    console.warn("[Holidays] Failed to parse regions:", e);
+                }
+            }
+        }
+    }
+
+    // Process: get holidays for display
+    Process {
+        id: getProc
+        stdout: StdioCollector {
+            waitForEnd: true
+            onStreamFinished: {
+                var raw = String(text || "").trim();
+                if (!raw) return;
+                try {
+                    var parsed = JSON.parse(raw);
+                    if (parsed && parsed.days) {
+                        root.holidayDays = parsed.days;
+                        root.revision++;
+                    }
+                } catch (e) {
+                    console.warn("[Holidays] Failed to parse holidays json:", e);
+                }
+            }
+        }
+    }
+
+    // Process: sync holidays to reminders file
+    Process {
+        id: syncProc
+        stdout: StdioCollector {
+            waitForEnd: true
+            onStreamFinished: {
+                root.busy = false;
+                var raw = String(text || "").trim();
+                if (!raw) return;
+                try {
+                    var res = JSON.parse(raw);
+                    if (res && res.status === "ok") {
+                        root.statusMessage = "Added " + res.added + " holidays for " + root.currentRegionName;
+                        loadHolidaysForYear(root.loadedYear);
+                    } else {
+                        root.statusMessage = "Sync finished";
+                    }
+                } catch (e) {
+                    root.statusMessage = "Holidays synced successfully";
+                }
+            }
+        }
+    }
+
+    // Process: remove holidays from reminders file
+    Process {
+        id: removeProc
+        stdout: StdioCollector {
+            waitForEnd: true
+            onStreamFinished: {
+                root.busy = false;
+                var raw = String(text || "").trim();
+                if (!raw) return;
+                try {
+                    var res = JSON.parse(raw);
+                    if (res && res.status === "ok") {
+                        root.statusMessage = "Removed " + res.removed + " holiday reminders";
+                    } else {
+                        root.statusMessage = "Cleared holiday reminders";
+                    }
+                } catch (e) {
+                    root.statusMessage = "Cleared holiday reminders";
+                }
+            }
+        }
+    }
+
+    FileView {
+        id: settingsFile
+        path: root.settingsPath
+        watchChanges: true
+        atomicWrites: true
+        onLoaded: {
+            if (!root._savingInternally) {
+                root.loadSettings();
+            }
+        }
+    }
+
+    FileView {
+        id: plasmaFile
+        path: root.plasmaHolidayPath
+        watchChanges: false
+    }
+}

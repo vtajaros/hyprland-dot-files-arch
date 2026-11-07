@@ -4,3 +4,4 @@ PopupPanel 1.0 PopupPanel.qml
 BarIconSlot 1.0 BarIconSlot.qml
 BarTooltip 1.0 BarTooltip.qml
 Marquee 1.0 Marquee.qml
+TrayMenu 1.0 TrayMenu.qml

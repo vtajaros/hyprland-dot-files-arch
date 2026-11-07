@@ -1,3 +1,4 @@
+//@ pragma UseQApplication
 import QtQuick
 import Quickshell
 import Quickshell.Io
@@ -28,10 +29,8 @@ ShellRoot {
         }
     }
 
-    // Native right-side hardware popup cards
-    AudioCard {}
-    BluetoothCard {}
-    NetworkCard {}
+    // Native right-side hardware popup cards (AudioCard, BluetoothCard, NetworkCard)
+    // are instantiated inside Bar.qml directly anchored to their respective bar icon slots.
 
     // IPC bridge referencing the standalone wallpaper-carousel configuration
     // (~/.config/quickshell/wallpaper-carousel/ is invoked via -p ~/.config/quickshell/wallpaper-carousel)
@@ -145,6 +144,31 @@ ShellRoot {
         function remove(dateKey: string, index: int): string {
             Reminders.removeReminder(dateKey, index);
             return JSON.stringify(Reminders.getReminders(dateKey));
+        }
+    }
+
+    IpcHandler {
+        target: "holidays"
+        function status(): string {
+            return JSON.stringify({
+                region: Holidays.currentRegion,
+                regionName: Holidays.currentRegionName,
+                autoAddReminders: Holidays.autoAddReminders,
+                statusMessage: Holidays.statusMessage,
+                holidayDaysCount: Object.keys(Holidays.holidayDays).length
+            });
+        }
+        function setRegion(code: string, name: string): string {
+            Holidays.setRegion(code, name);
+            return status();
+        }
+        function sync(): string {
+            Holidays.syncHolidays(Holidays.loadedYear);
+            return status();
+        }
+        function clear(): string {
+            Holidays.removeHolidays();
+            return status();
         }
     }
 

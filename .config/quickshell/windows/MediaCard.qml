@@ -10,13 +10,15 @@ PopupPanel {
     id: root
 
     panelName: "media"
-    rightAligned: true
-    rightMargin: 14
     topOffset: Metrics.reservedStrip + 8
     cardWidth: 465
     cardHeight: 225
-    cardRadius: 12
+    cardRadius: 10
     cardPadding: 0
+    morphEnabled: true
+    fuseWithBar: true
+    overshoot: 1.06
+    originWidth: (anchorItem && anchorItem.width > 0) ? anchorItem.width : 180
 
     property bool draggingSlider: false
     property real dragValue: 0

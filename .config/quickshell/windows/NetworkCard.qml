@@ -17,8 +17,12 @@ PopupPanel {
     topOffset: Metrics.reservedStrip + 8
     cardWidth: 340
     cardHeight: 380
-    cardRadius: 12
+    cardRadius: 10
     cardPadding: 14
+    morphEnabled: true
+    fuseWithBar: true
+    overshoot: 1.06
+    originWidth: (anchorItem && anchorItem.width > 0) ? anchorItem.width : 180
 
     property string passwordPromptSsid: ""
     property string passwordInputText: ""

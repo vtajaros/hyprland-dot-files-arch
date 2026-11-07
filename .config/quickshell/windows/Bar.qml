@@ -1,5 +1,6 @@
 import QtQuick
 import QtQuick.Layouts
+import QtQuick.Effects
 import Quickshell
 import Quickshell.Wayland
 import "../theme"
@@ -48,6 +49,35 @@ PanelWindow {
         anchorItem: mprisPill
     }
 
+    AudioCard {
+        id: audioPopup
+        barWindow: barWindow
+        anchorItem: audioSlot
+    }
+
+    BluetoothCard {
+        id: bluetoothPopup
+        barWindow: barWindow
+        anchorItem: bluetoothSlot
+    }
+
+    NetworkCard {
+        id: networkPopup
+        barWindow: barWindow
+        anchorItem: networkSlot
+    }
+
+    HksCard {
+        id: hksPopup
+        barWindow: barWindow
+        anchorItem: archSlot
+    }
+
+    TrayMenu {
+        id: trayMenuPopup
+        barWindow: barWindow
+    }
+
     Rectangle {
         id: barSurface
         anchors.fill: parent
@@ -59,6 +89,11 @@ PanelWindow {
         Behavior on color { ColorAnimation { duration: 300 } }
         Behavior on border.color { ColorAnimation { duration: 300 } }
 
+        MouseArea {
+            anchors.fill: parent
+            onClicked: Popups.closeAll()
+        }
+
         // ---------------- Left: distro + workspaces ----------------
         RowLayout {
             id: leftRow
@@ -68,6 +103,7 @@ PanelWindow {
             spacing: 6
 
             Item {
+                id: archSlot
                 // padding: 0 4 0 10
                 implicitWidth: distro.implicitWidth + 10 + 4
                 implicitHeight: distro.implicitHeight
@@ -79,6 +115,12 @@ PanelWindow {
                     font.family: Metrics.fontMain
                     font.pixelSize: 28
                     color: Colors.accent
+                }
+
+                MouseArea {
+                    anchors.fill: parent
+                    cursorShape: Qt.PointingHandCursor
+                    onClicked: Popups.toggle("hks")
                 }
             }
 
@@ -232,28 +274,57 @@ PanelWindow {
                             width: 15
                             height: 15
 
+                            readonly property bool tintable: Tray.isTintable(trayItemDelegate.modelData)
+
                             Image {
+                                id: trayIconImage
                                 anchors.fill: parent
                                 fillMode: Image.PreserveAspectFit
                                 sourceSize.width: Math.round(15 * Screen.devicePixelRatio)
                                 sourceSize.height: Math.round(15 * Screen.devicePixelRatio)
                                 source: Tray.iconSource(trayItemDelegate.modelData)
                                 smooth: true
+                                visible: !trayItemDelegate.tintable
+                            }
+
+                            MultiEffect {
+                                anchors.fill: trayIconImage
+                                source: trayIconImage
+                                visible: trayItemDelegate.tintable
+                                colorization: 1.0
+                                colorizationColor: trayMouseArea.containsMouse ? Colors.alpha(Colors.fg, 0.95) : Colors.accent
                             }
 
                             MouseArea {
+                                id: trayMouseArea
                                 anchors.fill: parent
                                 hoverEnabled: true
                                 acceptedButtons: Qt.LeftButton | Qt.RightButton | Qt.MiddleButton
                                 cursorShape: Qt.PointingHandCursor
-                                onEntered: barTooltip.show(trayItemDelegate, Tray.tooltipFor(trayItemDelegate.modelData))
+                                onEntered: {
+                                    if (Popups.activePopout === null && !trayMenuPopup.open) {
+                                        barTooltip.show(trayItemDelegate, Tray.tooltipFor(trayItemDelegate.modelData));
+                                    }
+                                }
                                 onExited: barTooltip.hide(trayItemDelegate)
                                 onClicked: function(mouse) {
+                                    barTooltip.hideImmediately();
                                     if (mouse.button === Qt.RightButton) {
-                                        var pt = trayItemDelegate.mapToItem(barWindow.contentItem, mouse.x, mouse.y);
-                                        trayItemDelegate.modelData.display(barWindow, Math.round(pt.x), Math.round(pt.y));
+                                        if (trayItemDelegate.modelData.hasMenu || trayItemDelegate.modelData.menu) {
+                                            trayMenuPopup.openMenu(trayItemDelegate, trayItemDelegate.modelData);
+                                        } else {
+                                            var pt = trayItemDelegate.mapToItem(barWindow.contentItem, mouse.x, mouse.y);
+                                            trayItemDelegate.modelData.display(barWindow, Math.round(pt.x), Math.round(pt.y));
+                                        }
                                     } else if (mouse.button === Qt.MiddleButton) {
                                         trayItemDelegate.modelData.secondaryActivate();
+                                    } else if (trayItemDelegate.modelData.onlyMenu) {
+                                        if (trayItemDelegate.modelData.hasMenu || trayItemDelegate.modelData.menu) {
+                                            trayMenuPopup.openMenu(trayItemDelegate, trayItemDelegate.modelData);
+                                        } else {
+                                            var pt = trayItemDelegate.mapToItem(barWindow.contentItem, mouse.x, mouse.y);
+                                            trayItemDelegate.modelData.display(barWindow, Math.round(pt.x), Math.round(pt.y));
+                                        }
                                     } else {
                                         trayItemDelegate.modelData.activate();
                                     }

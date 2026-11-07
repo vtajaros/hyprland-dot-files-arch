@@ -5,3 +5,4 @@ OsdOverlay 1.0 OsdOverlay.qml
 AudioCard 1.0 AudioCard.qml
 BluetoothCard 1.0 BluetoothCard.qml
 NetworkCard 1.0 NetworkCard.qml
+HksCard 1.0 HksCard.qml

@@ -1,10 +1,10 @@
 return {
-    active_border = { "rgba(9fd0c5ee)", "rgba(b7cbc5ee)" },
-    inactive_border = "rgba(282a2aaa)",
-    accent = "#9fd0c5",
-    secondary = "#b7cbc5",
-    surface = "#1e201f",
-    elevated = "#282a2a",
-    background = "#111413",
-    foreground = "#e2e3e1",
+    active_border = { "rgba(ffd556ee)", "rgba(dec482ee)" },
+    inactive_border = "rgba(2e2a1faa)",
+    accent = "#ffd556",
+    secondary = "#dec482",
+    surface = "#231f15",
+    elevated = "#2e2a1f",
+    background = "#17130a",
+    foreground = "#ebe1d1",
 }

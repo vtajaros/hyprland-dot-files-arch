@@ -7,4 +7,5 @@ singleton Network 1.0 Network.qml
 singleton Tray 1.0 Tray.qml
 singleton Media 1.0 Media.qml
 singleton Reminders 1.0 Reminders.qml
+singleton Holidays 1.0 Holidays.qml
 singleton Osd 1.0 Osd.qml

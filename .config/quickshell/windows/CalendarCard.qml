@@ -16,11 +16,10 @@ PopupPanel {
     cardHeight: mainCol.implicitHeight + 20
     cardRadius: 10
     cardPadding: 0
-
-    // Keep exclusive keyboard focus when reminder input is focused so typing works seamlessly
-    WlrLayershell.keyboardFocus: open
-        ? ((reminderInput.activeFocus || !focusPrimed) ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.OnDemand)
-        : WlrKeyboardFocus.None
+    morphEnabled: true
+    fuseWithBar: true
+    overshoot: 1.06
+    originWidth: (anchorItem && anchorItem.width > 0) ? anchorItem.width : 180
 
     property date todayDate: new Date()
     property int viewYear: todayDate.getFullYear()
@@ -29,6 +28,9 @@ PopupPanel {
     property int selectedMonth: todayDate.getMonth()
     property int selectedDay: todayDate.getDate()
     property bool userExpanded: false
+    property bool settingsOpen: false
+
+    onViewYearChanged: Holidays.loadHolidaysForYear(viewYear)
 
     readonly property var monthShortNames: ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
     readonly property var dayHeaders: ["Mo", "Tu", "We", "Th", "Fr", "Sa", "Su"]
@@ -46,9 +48,53 @@ PopupPanel {
         if (open) {
             todayDate = new Date();
         }
+        dateTooltip.hideImmediately();
+    }
+
+    function getDayHoverData(year, month0, day, dateKey) {
+        var rawReminders = Reminders.getReminders(dateKey);
+        var holidayList = Holidays.getHolidays(dateKey);
+
+        var holidays = [];
+        var reminders = [];
+
+        // Add holidays from Holidays service
+        for (var h = 0; h < holidayList.length; h++) {
+            var hName = holidayList[h];
+            if (holidays.indexOf(hName) === -1) {
+                holidays.push(hName);
+            }
+        }
+
+        // Process reminders from Reminders service
+        for (var r = 0; r < rawReminders.length; r++) {
+            var rem = rawReminders[r];
+            if (rem.indexOf("[Holiday] ") === 0) {
+                var nameFromRem = rem.substring(10).trim();
+                if (holidays.indexOf(nameFromRem) === -1) {
+                    holidays.push(nameFromRem);
+                }
+            } else {
+                reminders.push(rem);
+            }
+        }
+
+        if (holidays.length === 0 && reminders.length === 0) {
+            return null;
+        }
+
+        var dateObj = new Date(year, month0, day);
+        var dateLabel = Qt.formatDate(dateObj, "ddd, MMM dd");
+
+        return {
+            dateLabel: dateLabel,
+            holidays: holidays,
+            reminders: reminders
+        };
     }
 
     function jumpToToday() {
+        dateTooltip.hideImmediately();
         var now = new Date();
         todayDate = now;
         viewYear = now.getFullYear();
@@ -57,9 +103,11 @@ PopupPanel {
         selectedMonth = now.getMonth();
         selectedDay = now.getDate();
         userExpanded = false;
+        settingsOpen = false;
     }
 
     function stepMonth(delta) {
+        dateTooltip.hideImmediately();
         var m = viewMonth + delta;
         var y = viewYear;
         while (m < 0) {
@@ -79,6 +127,7 @@ PopupPanel {
     }
 
     function stepYear(delta) {
+        dateTooltip.hideImmediately();
         var y = viewYear + delta;
         viewYear = y;
         var maxDay = new Date(y, viewMonth + 1, 0).getDate();
@@ -257,6 +306,39 @@ PopupPanel {
                         onClicked: root.jumpToToday()
                     }
                 }
+
+                // Settings Button (󰒓)
+                Rectangle {
+                    height: 22
+                    width: 24
+                    radius: 6
+                    color: (root.settingsOpen || settingsMouse.containsMouse) ? Colors.accent : Colors.surface
+                    border.width: 1
+                    border.color: Colors.alpha(Colors.accent, 0.45)
+
+                    Behavior on color { ColorAnimation { duration: 120 } }
+
+                    Text {
+                        anchors.centerIn: parent
+                        text: "\uDB80\uDF93"
+                        font.family: Metrics.fontMain
+                        font.pixelSize: 12
+                        color: (root.settingsOpen || settingsMouse.containsMouse) ? Colors.bg : Colors.accent
+                    }
+
+                    MouseArea {
+                        id: settingsMouse
+                        anchors.fill: parent
+                        hoverEnabled: true
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: {
+                            root.settingsOpen = !root.settingsOpen;
+                            if (root.settingsOpen) {
+                                root.userExpanded = false;
+                            }
+                        }
+                    }
+                }
             }
 
             Rectangle {
@@ -271,6 +353,7 @@ PopupPanel {
         // ---------------- 2. Calendar Container (Month/Year Nav + 6x7 Grid with ISO Week Column) ----------------
         Rectangle {
             Layout.fillWidth: true
+            visible: !root.settingsOpen
             implicitHeight: calInnerCol.implicitHeight + 12
             radius: 8
             color: Colors.surface
@@ -497,6 +580,10 @@ PopupPanel {
                                     void(Reminders.revision);
                                     return Reminders.hasReminders(modelData.dateKey);
                                 }
+                                readonly property bool isHoliday: {
+                                    void(Holidays.revision);
+                                    return Holidays.isHoliday(modelData.dateKey);
+                                }
 
                                 color: isSelected
                                     ? Colors.accent
@@ -506,30 +593,33 @@ PopupPanel {
 
                                 Text {
                                     anchors.centerIn: parent
-                                    anchors.verticalCenterOffset: dayCell.hasEvent ? -2 : 0
+                                    anchors.verticalCenterOffset: (dayCell.hasEvent || dayCell.isHoliday) ? -2 : 0
                                     text: String(dayCell.modelData.day)
                                     font.family: Metrics.fontMain
                                     font.pixelSize: 12
-                                    font.weight: (dayCell.isSelected || dayCell.isToday) ? Font.Bold : Font.Normal
+                                    font.weight: (dayCell.isSelected || dayCell.isToday || dayCell.isHoliday) ? Font.Bold : Font.Normal
                                     font.underline: dayCell.isToday && !dayCell.isSelected
                                     color: {
                                         if (dayCell.isSelected) return Colors.bg;
                                         if (dayCell.isToday) return Colors.accent;
                                         if (!dayCell.modelData.inMonth) return Colors.alpha(Colors.fg, 0.40);
+                                        if (dayCell.isHoliday && !dayCell.hasEvent) return Colors.warning;
                                         return Colors.fg;
                                     }
                                 }
 
                                 // Reminder indicator dot
                                 Rectangle {
-                                    visible: dayCell.hasEvent
+                                    visible: dayCell.hasEvent || dayCell.isHoliday
                                     width: 4
                                     height: 4
                                     radius: 2
                                     anchors.horizontalCenter: parent.horizontalCenter
                                     anchors.bottom: parent.bottom
                                     anchors.bottomMargin: 2
-                                    color: dayCell.isSelected ? Colors.bg : Colors.accent
+                                    color: dayCell.isSelected
+                                        ? Colors.bg
+                                        : (dayCell.hasEvent ? Colors.accent : Colors.warning)
                                 }
 
                                 MouseArea {
@@ -537,7 +627,16 @@ PopupPanel {
                                     anchors.fill: parent
                                     hoverEnabled: true
                                     cursorShape: Qt.PointingHandCursor
+                                    onEntered: {
+                                        if (dayCell.hasEvent || dayCell.isHoliday) {
+                                            dateTooltip.showForDay(dayCell, dayCell.modelData);
+                                        }
+                                    }
+                                    onExited: {
+                                        dateTooltip.hideForDay(dayCell);
+                                    }
                                     onClicked: {
+                                        dateTooltip.hideImmediately();
                                         root.selectedYear = dayCell.modelData.year;
                                         root.selectedMonth = dayCell.modelData.month;
                                         root.selectedDay = dayCell.modelData.day;
@@ -548,6 +647,7 @@ PopupPanel {
                                         root.userExpanded = false;
                                     }
                                     onDoubleClicked: {
+                                        dateTooltip.hideImmediately();
                                         root.userExpanded = true;
                                         Qt.callLater(function() { reminderInput.forceActiveFocus(); });
                                     }
@@ -561,9 +661,10 @@ PopupPanel {
 
         // ---------------- 3A. Collapsed Prompt Button (+ Add reminder for <Date>) ----------------
         Rectangle {
+            id: promptBox
             Layout.fillWidth: true
             Layout.preferredHeight: 28
-            visible: !root.drawerExpanded
+            visible: !root.settingsOpen && !root.drawerExpanded
             radius: 6
             color: promptMouse.containsMouse
                 ? Colors.alpha(Colors.accent, 0.18)
@@ -571,18 +672,26 @@ PopupPanel {
             border.width: 1
             border.color: promptMouse.containsMouse
                 ? Colors.accent
-                : Colors.alpha(Colors.accent, 0.40)
+                : (promptBox.hasHolidayOnDate ? Colors.warning : Colors.alpha(Colors.accent, 0.40))
 
             Behavior on color { ColorAnimation { duration: 150 } }
             Behavior on border.color { ColorAnimation { duration: 150 } }
 
+            readonly property bool hasHolidayOnDate: Holidays.isHoliday(root.selectedDateKey)
+            readonly property var dayHolidays: Holidays.getHolidays(root.selectedDateKey)
+
             Text {
                 anchors.centerIn: parent
-                text: "\uDB81\uDD54  + Add reminder for " + root.selectedDateDisplay
+                text: promptBox.hasHolidayOnDate
+                    ? ("\uDB80\uDCED " + promptBox.dayHolidays[0] + " \u2014 Add reminder")
+                    : ("\uDB81\uDD54  + Add reminder for " + root.selectedDateDisplay)
                 font.family: Metrics.fontMain
-                font.pixelSize: 12
+                font.pixelSize: 11
                 font.weight: Font.DemiBold
-                color: promptMouse.containsMouse ? Colors.accent : Colors.alpha(Colors.fg, 0.85)
+                color: promptMouse.containsMouse ? Colors.accent : (promptBox.hasHolidayOnDate ? Colors.warning : Colors.alpha(Colors.fg, 0.85))
+                elide: Text.ElideRight
+                width: Math.min(implicitWidth, parent.width - 20)
+                horizontalAlignment: Text.AlignHCenter
             }
 
             MouseArea {
@@ -600,7 +709,7 @@ PopupPanel {
         // ---------------- 3B. Expanded Reminder Drawer ----------------
         ColumnLayout {
             Layout.fillWidth: true
-            visible: root.drawerExpanded
+            visible: !root.settingsOpen && root.drawerExpanded
             spacing: 4
 
             Rectangle {
@@ -678,7 +787,10 @@ PopupPanel {
                             radius: 5
                             color: Colors.alpha(Colors.surface, 0.65)
                             border.width: 1
-                            border.color: Colors.alpha(Colors.accent, 0.25)
+                            border.color: isHolidayItem ? Colors.alpha(Colors.warning, 0.4) : Colors.alpha(Colors.accent, 0.25)
+
+                            readonly property bool isHolidayItem: remRow.modelData.indexOf("[Holiday] ") === 0
+                            readonly property string displayText: isHolidayItem ? remRow.modelData.substring(10) : remRow.modelData
 
                             RowLayout {
                                 anchors.fill: parent
@@ -687,20 +799,39 @@ PopupPanel {
                                 spacing: 6
 
                                 Text {
-                                    text: "\u2022"
+                                    text: remRow.isHolidayItem ? "\uDB80\uDCED" : "\u2022"
                                     font.family: Metrics.fontMain
                                     font.pixelSize: 11
-                                    color: Colors.accent
+                                    color: remRow.isHolidayItem ? Colors.warning : Colors.accent
                                 }
 
                                 Text {
                                     id: remItemText
                                     Layout.fillWidth: true
-                                    text: remRow.modelData
+                                    text: remRow.displayText
                                     wrapMode: Text.Wrap
                                     font.family: Metrics.fontMain
                                     font.pixelSize: 11
                                     color: Colors.fg
+                                }
+
+                                Rectangle {
+                                    visible: remRow.isHolidayItem
+                                    Layout.preferredHeight: 16
+                                    Layout.preferredWidth: holidayTag.implicitWidth + 8
+                                    radius: 3
+                                    color: Colors.alpha(Colors.warning, 0.2)
+                                    border.width: 1
+                                    border.color: Colors.alpha(Colors.warning, 0.45)
+                                    Text {
+                                        id: holidayTag
+                                        anchors.centerIn: parent
+                                        text: "Holiday"
+                                        font.family: Metrics.fontMain
+                                        font.pixelSize: 9
+                                        font.weight: Font.DemiBold
+                                        color: Colors.warning
+                                    }
                                 }
 
                                 // Delete button ('✕' turning Colors.critical on hover)
@@ -754,10 +885,11 @@ PopupPanel {
                     TextInput {
                         id: reminderInput
                         anchors.fill: parent
-                        anchors.leftMargin: 6
-                        anchors.rightMargin: 6
+                        leftPadding: 6
+                        rightPadding: 6
                         verticalAlignment: TextInput.AlignVCenter
                         clip: true
+                        selectByMouse: true
                         font.family: Metrics.fontMain
                         font.pixelSize: 11
                         color: Colors.fg
@@ -771,21 +903,14 @@ PopupPanel {
 
                         Text {
                             anchors.fill: parent
+                            leftPadding: 6
+                            rightPadding: 6
                             verticalAlignment: Text.AlignVCenter
                             visible: !reminderInput.text && !reminderInput.activeFocus
                             text: "Add reminder (press Enter)..."
                             font.family: Metrics.fontMain
                             font.pixelSize: 11
                             color: Colors.alpha(Colors.fg, 0.45)
-                        }
-                    }
-
-                    MouseArea {
-                        anchors.fill: parent
-                        cursorShape: Qt.IBeamCursor
-                        onPressed: function(mouse) {
-                            reminderInput.forceActiveFocus();
-                            mouse.accepted = false;
                         }
                     }
                 }
@@ -816,6 +941,622 @@ PopupPanel {
                         hoverEnabled: true
                         cursorShape: Qt.PointingHandCursor
                         onClicked: root.submitReminder()
+                    }
+                }
+            }
+        }
+
+        // ---------------- 4. Holiday Settings View (Shown when settingsOpen is true) ----------------
+        Rectangle {
+            id: settingsContainer
+            Layout.fillWidth: true
+            visible: root.settingsOpen
+            implicitHeight: settingsCol.implicitHeight + 20
+            radius: 8
+            color: Colors.surface
+            border.width: 1
+            border.color: Colors.alpha(Colors.accent, 0.30)
+
+            ColumnLayout {
+                id: settingsCol
+                anchors.left: parent.left
+                anchors.right: parent.right
+                anchors.top: parent.top
+                anchors.margins: 10
+                spacing: 8
+
+                // Header Row
+                RowLayout {
+                    Layout.fillWidth: true
+                    spacing: 6
+
+                    Text {
+                        Layout.fillWidth: true
+                        text: "\uDB80\uDF93  Holiday Settings"
+                        font.family: Metrics.fontMain
+                        font.pixelSize: 12
+                        font.weight: Font.Bold
+                        color: Colors.accent
+                    }
+
+                    Rectangle {
+                        width: 22
+                        height: 20
+                        radius: 4
+                        color: closeSettingsMouse.containsMouse ? Colors.alpha(Colors.accent, 0.15) : "transparent"
+
+                        Text {
+                            anchors.centerIn: parent
+                            text: "\u2715"
+                            font.family: Metrics.fontMain
+                            font.pixelSize: 11
+                            color: closeSettingsMouse.containsMouse ? Colors.accent : Colors.alpha(Colors.fg, 0.60)
+                        }
+
+                        MouseArea {
+                            id: closeSettingsMouse
+                            anchors.fill: parent
+                            hoverEnabled: true
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: root.settingsOpen = false
+                        }
+                    }
+                }
+
+                Rectangle {
+                    Layout.fillWidth: true
+                    height: 1
+                    color: Colors.alpha(Colors.accent, 0.25)
+                }
+
+                // Current Region Card
+                Rectangle {
+                    Layout.fillWidth: true
+                    Layout.preferredHeight: 30
+                    radius: 5
+                    color: Colors.alpha(Colors.bg, 0.65)
+                    border.width: 1
+                    border.color: Colors.alpha(Colors.accent, 0.35)
+
+                    RowLayout {
+                        anchors.fill: parent
+                        anchors.leftMargin: 8
+                        anchors.rightMargin: 8
+                        spacing: 6
+
+                        Text {
+                            text: "\uDB80\uDCED"
+                            font.family: Metrics.fontMain
+                            font.pixelSize: 12
+                            color: Colors.warning
+                        }
+
+                        Text {
+                            Layout.fillWidth: true
+                            text: Holidays.currentRegionName
+                            font.family: Metrics.fontMain
+                            font.pixelSize: 11
+                            font.weight: Font.Bold
+                            color: Colors.fg
+                            elide: Text.ElideRight
+                        }
+
+                        Text {
+                            text: "(" + Holidays.currentRegion + ")"
+                            font.family: Metrics.fontMain
+                            font.pixelSize: 10
+                            color: Colors.alpha(Colors.fg, 0.5)
+                        }
+                    }
+                }
+
+                // Presets Title
+                Text {
+                    text: "Select Country:"
+                    font.family: Metrics.fontMain
+                    font.pixelSize: 10
+                    font.weight: Font.DemiBold
+                    color: Colors.alpha(Colors.fg, 0.70)
+                }
+
+                // Quick Presets Row
+                RowLayout {
+                    id: presetsRow
+                    Layout.fillWidth: true
+                    spacing: 4
+
+                    readonly property var presets: [
+                        { label: "Philippines", code: "ph_en" },
+                        { label: "US", code: "us_en-us" },
+                        { label: "Japan", code: "jp_en-us" },
+                        { label: "UK", code: "gb-eaw_en-gb" }
+                    ]
+
+                    Repeater {
+                        model: presetsRow.presets
+
+                        Rectangle {
+                            id: presetBtn
+                            required property var modelData
+                            Layout.fillWidth: true
+                            Layout.preferredHeight: 24
+                            radius: 4
+                            readonly property bool isSelected: Holidays.currentRegion === modelData.code
+                            color: isSelected
+                                ? Colors.accent
+                                : (pm.containsMouse ? Colors.alpha(Colors.accent, 0.2) : Colors.alpha(Colors.bg, 0.5))
+                            border.width: 1
+                            border.color: isSelected ? Colors.accent : Colors.alpha(Colors.accent, 0.3)
+
+                            Behavior on color { ColorAnimation { duration: 100 } }
+
+                            Text {
+                                anchors.centerIn: parent
+                                text: presetBtn.modelData.label
+                                font.family: Metrics.fontMain
+                                font.pixelSize: 10
+                                font.weight: presetBtn.isSelected ? Font.Bold : Font.Normal
+                                color: presetBtn.isSelected ? Colors.bg : Colors.fg
+                            }
+
+                            MouseArea {
+                                id: pm
+                                anchors.fill: parent
+                                hoverEnabled: true
+                                cursorShape: Qt.PointingHandCursor
+                                onClicked: Holidays.setRegion(presetBtn.modelData.code, presetBtn.modelData.label)
+                            }
+                        }
+                    }
+                }
+
+                // Search Box
+                Rectangle {
+                    Layout.fillWidth: true
+                    Layout.preferredHeight: 26
+                    radius: 5
+                    color: Colors.surface
+                    border.width: 1
+                    border.color: countrySearchInput.activeFocus ? Colors.accent : Colors.alpha(Colors.accent, 0.4)
+
+                    TextInput {
+                        id: countrySearchInput
+                        anchors.fill: parent
+                        leftPadding: 6
+                        rightPadding: 6
+                        verticalAlignment: TextInput.AlignVCenter
+                        clip: true
+                        selectByMouse: true
+                        font.family: Metrics.fontMain
+                        font.pixelSize: 11
+                        color: Colors.fg
+                        selectionColor: Colors.accent
+                        selectedTextColor: Colors.bg
+
+                        Text {
+                            anchors.fill: parent
+                            leftPadding: 6
+                            verticalAlignment: Text.AlignVCenter
+                            visible: !countrySearchInput.text && !countrySearchInput.activeFocus
+                            text: "Search 170+ countries / regions..."
+                            font.family: Metrics.fontMain
+                            font.pixelSize: 11
+                            color: Colors.alpha(Colors.fg, 0.4)
+                        }
+                    }
+                }
+
+                // Filtered Search Results
+                Flickable {
+                    id: searchFlick
+                    Layout.fillWidth: true
+                    Layout.preferredHeight: searchCol.implicitHeight > 0 ? Math.min(76, searchCol.implicitHeight) : 0
+                    visible: countrySearchInput.text.trim().length > 0
+                    contentWidth: width
+                    contentHeight: searchCol.implicitHeight
+                    clip: true
+
+                    ColumnLayout {
+                        id: searchCol
+                        width: parent.width
+                        spacing: 2
+
+                        readonly property var matches: {
+                            var q = countrySearchInput.text.trim().toLowerCase();
+                            if (!q) return [];
+                            var list = Holidays.availableRegions;
+                            var res = [];
+                            for (var i = 0; i < list.length; i++) {
+                                var it = list[i];
+                                if ((it.name && it.name.toLowerCase().indexOf(q) !== -1) ||
+                                    (it.code && it.code.toLowerCase().indexOf(q) !== -1) ||
+                                    (it.countryCode && it.countryCode.toLowerCase().indexOf(q) !== -1)) {
+                                    res.push(it);
+                                    if (res.length >= 6) break;
+                                }
+                            }
+                            return res;
+                        }
+
+                        Repeater {
+                            model: searchCol.matches
+
+                            Rectangle {
+                                id: matchRow
+                                required property var modelData
+                                Layout.fillWidth: true
+                                Layout.preferredHeight: 22
+                                radius: 4
+                                color: rm.containsMouse ? Colors.alpha(Colors.accent, 0.25) : Colors.alpha(Colors.bg, 0.45)
+                                border.width: 1
+                                border.color: Colors.alpha(Colors.accent, 0.2)
+
+                                RowLayout {
+                                    anchors.fill: parent
+                                    anchors.leftMargin: 6
+                                    anchors.rightMargin: 6
+
+                                    Text {
+                                        Layout.fillWidth: true
+                                        text: matchRow.modelData.name + " (" + matchRow.modelData.code + ")"
+                                        font.family: Metrics.fontMain
+                                        font.pixelSize: 10
+                                        color: Colors.fg
+                                        elide: Text.ElideRight
+                                    }
+
+                                    Text {
+                                        text: matchRow.modelData.countryCode
+                                        font.family: Metrics.fontMain
+                                        font.pixelSize: 9
+                                        color: Colors.accent
+                                    }
+                                }
+
+                                MouseArea {
+                                    id: rm
+                                    anchors.fill: parent
+                                    hoverEnabled: true
+                                    cursorShape: Qt.PointingHandCursor
+                                    onClicked: {
+                                        Holidays.setRegion(matchRow.modelData.code, matchRow.modelData.name);
+                                        countrySearchInput.text = "";
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                Rectangle {
+                    Layout.fillWidth: true
+                    height: 1
+                    color: Colors.alpha(Colors.accent, 0.25)
+                }
+
+                // Auto-add toggle
+                RowLayout {
+                    Layout.fillWidth: true
+                    spacing: 8
+
+                    Rectangle {
+                        width: 16
+                        height: 16
+                        radius: 3
+                        color: Holidays.autoAddReminders ? Colors.accent : Colors.surface
+                        border.width: 1
+                        border.color: Colors.accent
+
+                        Text {
+                            anchors.centerIn: parent
+                            text: Holidays.autoAddReminders ? "\u2713" : ""
+                            font.family: Metrics.fontMain
+                            font.pixelSize: 10
+                            font.weight: Font.Bold
+                            color: Colors.bg
+                        }
+
+                        MouseArea {
+                            anchors.fill: parent
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: Holidays.setAutoAddReminders(!Holidays.autoAddReminders)
+                        }
+                    }
+
+                    Text {
+                        Layout.fillWidth: true
+                        text: "Auto-add holidays to reminders"
+                        font.family: Metrics.fontMain
+                        font.pixelSize: 11
+                        color: Colors.fg
+                    }
+                }
+
+                // Action Buttons: [Sync to Reminders] [Clear]
+                RowLayout {
+                    Layout.fillWidth: true
+                    spacing: 6
+
+                    Rectangle {
+                        Layout.fillWidth: true
+                        Layout.preferredHeight: 26
+                        radius: 5
+                        color: syncHolidaysMouse.containsMouse ? Colors.accent : Colors.surface
+                        border.width: 1
+                        border.color: Colors.accent
+
+                        Behavior on color { ColorAnimation { duration: 120 } }
+
+                        Text {
+                            anchors.centerIn: parent
+                            text: "\uDB81\uDD54  Sync to Reminders"
+                            font.family: Metrics.fontMain
+                            font.pixelSize: 11
+                            font.weight: Font.Bold
+                            color: syncHolidaysMouse.containsMouse ? Colors.bg : Colors.accent
+                        }
+
+                        MouseArea {
+                            id: syncHolidaysMouse
+                            anchors.fill: parent
+                            hoverEnabled: true
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: Holidays.syncHolidays(root.viewYear)
+                        }
+                    }
+
+                    Rectangle {
+                        Layout.preferredWidth: 80
+                        Layout.preferredHeight: 26
+                        radius: 5
+                        color: clearHolidaysMouse.containsMouse ? Colors.critical : Colors.surface
+                        border.width: 1
+                        border.color: Colors.alpha(Colors.critical, 0.5)
+
+                        Behavior on color { ColorAnimation { duration: 120 } }
+
+                        Text {
+                            anchors.centerIn: parent
+                            text: "\u2715 Clear"
+                            font.family: Metrics.fontMain
+                            font.pixelSize: 11
+                            font.weight: Font.Bold
+                            color: clearHolidaysMouse.containsMouse ? Colors.bg : Colors.critical
+                        }
+
+                        MouseArea {
+                            id: clearHolidaysMouse
+                            anchors.fill: parent
+                            hoverEnabled: true
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: Holidays.removeHolidays()
+                        }
+                    }
+                }
+
+                // Status Text
+                Text {
+                    Layout.fillWidth: true
+                    visible: Holidays.statusMessage.length > 0
+                    text: Holidays.statusMessage
+                    font.family: Metrics.fontMain
+                    font.pixelSize: 10
+                    font.italic: true
+                    color: Colors.accent
+                    horizontalAlignment: Text.AlignHCenter
+                }
+            }
+        }
+    }
+
+    // ---------------- 5. Date Hover Tooltip (reveals reminders & holidays) ----------------
+    Item {
+        id: dateTooltip
+        z: 100
+        visible: opacity > 0
+        opacity: shown ? 1.0 : 0.0
+        Behavior on opacity { NumberAnimation { duration: 120 } }
+
+        property bool shown: false
+        property Item currentTarget: null
+        property var tooltipData: null
+        property bool warmActive: false
+
+        implicitWidth: Math.max(160, Math.min(270, tooltipInnerCol.implicitWidth + 18))
+        implicitHeight: tooltipInnerCol.implicitHeight + 16
+        width: implicitWidth
+        height: implicitHeight
+
+        Timer {
+            id: tooltipDelayTimer
+            interval: 160
+            onTriggered: {
+                if (dateTooltip.currentTarget) {
+                    dateTooltip.shown = true;
+                }
+            }
+        }
+
+        Timer {
+            id: tooltipWarmTimer
+            interval: 300
+            onTriggered: dateTooltip.warmActive = false
+        }
+
+        function showForDay(target, modelData) {
+            if (root.settingsOpen) return;
+            var data = root.getDayHoverData(modelData.year, modelData.month, modelData.day, modelData.dateKey);
+            if (!data) {
+                hideImmediately();
+                return;
+            }
+            tooltipDelayTimer.stop();
+            tooltipWarmTimer.stop();
+            currentTarget = target;
+            tooltipData = data;
+
+            var pt = target.mapToItem(dateTooltip.parent, 0, 0);
+            var centerX = pt.x + target.width / 2;
+            var w = dateTooltip.implicitWidth;
+            var h = dateTooltip.implicitHeight;
+            dateTooltip.x = Math.max(6, Math.min(dateTooltip.parent.width - w - 6, Math.round(centerX - w / 2)));
+            if (pt.y > h + 10) {
+                dateTooltip.y = Math.round(pt.y - h - 6);
+            } else {
+                dateTooltip.y = Math.round(pt.y + target.height + 6);
+            }
+
+            if (shown || warmActive) {
+                shown = true;
+            } else {
+                tooltipDelayTimer.restart();
+            }
+        }
+
+        function hideForDay(target) {
+            if (target && currentTarget !== target) return;
+            tooltipDelayTimer.stop();
+            if (shown) {
+                warmActive = true;
+                tooltipWarmTimer.restart();
+            }
+            shown = false;
+            currentTarget = null;
+        }
+
+        function hideImmediately() {
+            tooltipDelayTimer.stop();
+            tooltipWarmTimer.stop();
+            warmActive = false;
+            shown = false;
+            currentTarget = null;
+            tooltipData = null;
+        }
+
+        Rectangle {
+            id: tooltipCard
+            anchors.fill: parent
+            radius: 8
+            color: Colors.alpha(Colors.bg, 0.96)
+            border.width: 1
+            border.color: Colors.alpha(Colors.accent, 0.6)
+
+            ColumnLayout {
+                id: tooltipInnerCol
+                anchors.left: parent.left
+                anchors.right: parent.right
+                anchors.top: parent.top
+                anchors.margins: 8
+                spacing: 4
+
+                // Header: Date
+                RowLayout {
+                    Layout.fillWidth: true
+                    spacing: 6
+
+                    Text {
+                        text: "\uDB80\uDCED"
+                        font.family: Metrics.fontMain
+                        font.pixelSize: 11
+                        font.weight: Font.Bold
+                        color: Colors.accent
+                    }
+
+                    Text {
+                        Layout.fillWidth: true
+                        text: dateTooltip.tooltipData ? dateTooltip.tooltipData.dateLabel : ""
+                        font.family: Metrics.fontMain
+                        font.pixelSize: 11
+                        font.weight: Font.Bold
+                        color: Colors.accent
+                        elide: Text.ElideRight
+                    }
+                }
+
+                Rectangle {
+                    Layout.fillWidth: true
+                    height: 1
+                    color: Colors.alpha(Colors.accent, 0.25)
+                }
+
+                // Holidays
+                Repeater {
+                    model: (dateTooltip.tooltipData && dateTooltip.tooltipData.holidays) ? dateTooltip.tooltipData.holidays : []
+
+                    Rectangle {
+                        id: hRow
+                        required property string modelData
+                        Layout.fillWidth: true
+                        implicitHeight: Math.max(22, hRowText.implicitHeight + 6)
+                        radius: 5
+                        color: Colors.alpha(Colors.warning, 0.12)
+                        border.width: 1
+                        border.color: Colors.alpha(Colors.warning, 0.35)
+
+                        RowLayout {
+                            anchors.fill: parent
+                            anchors.leftMargin: 6
+                            anchors.rightMargin: 6
+                            spacing: 6
+
+                            Text {
+                                text: "\uDB80\uDCED"
+                                font.family: Metrics.fontMain
+                                font.pixelSize: 10
+                                color: Colors.warning
+                            }
+
+                            Text {
+                                id: hRowText
+                                Layout.fillWidth: true
+                                text: hRow.modelData
+                                font.family: Metrics.fontMain
+                                font.pixelSize: 10
+                                font.weight: Font.DemiBold
+                                color: Colors.warning
+                                wrapMode: Text.Wrap
+                            }
+                        }
+                    }
+                }
+
+                // Reminders
+                Repeater {
+                    model: (dateTooltip.tooltipData && dateTooltip.tooltipData.reminders) ? dateTooltip.tooltipData.reminders : []
+
+                    Rectangle {
+                        id: rRow
+                        required property string modelData
+                        Layout.fillWidth: true
+                        implicitHeight: Math.max(20, rRowText.implicitHeight + 6)
+                        radius: 5
+                        color: Colors.alpha(Colors.surface, 0.65)
+                        border.width: 1
+                        border.color: Colors.alpha(Colors.accent, 0.25)
+
+                        RowLayout {
+                            anchors.fill: parent
+                            anchors.leftMargin: 6
+                            anchors.rightMargin: 6
+                            spacing: 6
+
+                            Text {
+                                text: "\u2022"
+                                font.family: Metrics.fontMain
+                                font.pixelSize: 11
+                                color: Colors.accent
+                            }
+
+                            Text {
+                                id: rRowText
+                                Layout.fillWidth: true
+                                text: rRow.modelData
+                                font.family: Metrics.fontMain
+                                font.pixelSize: 10
+                                color: Colors.fg
+                                wrapMode: Text.Wrap
+                            }
+                        }
                     }
                 }
             }

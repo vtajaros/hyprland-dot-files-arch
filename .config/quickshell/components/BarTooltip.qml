@@ -1,6 +1,7 @@
 import QtQuick
 import Quickshell
 import "../theme"
+import "../services"
 
 // Shared floating bar tooltip adapted from Omarchy's showTooltip/hideTooltip warm-hover pattern.
 PopupWindow {
@@ -22,15 +23,24 @@ PopupWindow {
     anchor.rect.width: 1
     anchor.rect.height: 1
 
-    visible: shown && text !== "" && targetItem !== null
+    visible: shown && text !== "" && targetItem !== null && Popups.activePopout === null
     color: "transparent"
 
     implicitWidth: tooltipBg.implicitWidth
     implicitHeight: tooltipBg.implicitHeight
 
+    Connections {
+        target: Popups
+        function onActivePopoutChanged() {
+            if (Popups.activePopout !== null) {
+                root.hideImmediately();
+            }
+        }
+    }
+
     function show(target, tooltipText) {
-        if (!target || !tooltipText) {
-            hide(target);
+        if (!target || !tooltipText || Popups.activePopout !== null) {
+            hideImmediately();
             return;
         }
         warmTimer.stop();
@@ -54,12 +64,20 @@ PopupWindow {
         targetItem = null;
     }
 
+    function hideImmediately() {
+        delayTimer.stop();
+        warmTimer.stop();
+        warmActive = false;
+        shown = false;
+        targetItem = null;
+    }
+
     property bool warmActive: false
 
     Timer {
         id: delayTimer
         interval: 250
-        onTriggered: if (root.targetItem && root.text !== "") root.shown = true
+        onTriggered: if (root.targetItem && root.text !== "" && Popups.activePopout === null) root.shown = true
     }
 
     Timer {

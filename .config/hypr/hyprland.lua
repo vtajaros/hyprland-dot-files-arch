@@ -190,9 +190,9 @@ hl.animation({ leaf = "fadeOut",       enabled = true, speed = 1.46, bezier = "a
 hl.animation({ leaf = "fade",          enabled = true, speed = 3.03, bezier = "quick" })
 hl.animation({ leaf = "layers",        enabled = true, speed = 3.81, bezier = "easeOutQuint" })
 hl.animation({ leaf = "layersIn",      enabled = true, speed = 4,    bezier = "easeOutQuint", style = "slide" })
-hl.animation({ leaf = "layersOut",     enabled = true, speed = 1.5,  bezier = "linear",       style = "slide" })
+hl.animation({ leaf = "layersOut",     enabled = true, speed = 8,    bezier = "easeInOutCubic", style = "slide" })
 hl.animation({ leaf = "fadeLayersIn",  enabled = true, speed = 1.79, bezier = "almostLinear" })
-hl.animation({ leaf = "fadeLayersOut", enabled = true, speed = 1.39, bezier = "almostLinear" })
+hl.animation({ leaf = "fadeLayersOut", enabled = true, speed = 7,    bezier = "easeInOutCubic" })
 hl.animation({ leaf = "workspaces",    enabled = true, speed = 4.2,  bezier = "easeOutQuint", style = "slide" })
 
 -- -----------------------------------------------------------------------------
@@ -265,9 +265,9 @@ hl.bind(mainMod .. " + Z",              hl.dsp.layout("togglesplit"))
 hl.bind("ALT + Escape",                 hl.dsp.window.move({ workspace = "special:minimized", silent = true }))
 hl.bind(mainMod .. " + Escape",         hl.dsp.workspace.toggle_special("minimized"))
 hl.bind("ALT + Tab",                    hl.dsp.window.cycle_next())
-hl.bind("ALT + Tab",                    hl.dsp.window.bring_to_top())
+-- HKS-disabled: hl.bind("ALT + Tab",                    hl.dsp.window.bring_to_top())
 hl.bind("ALT + SHIFT + Tab",            hl.dsp.window.cycle_next({ prev = true }))
-hl.bind("ALT + SHIFT + Tab",            hl.dsp.window.bring_to_top())
+-- HKS-disabled: hl.bind("ALT + SHIFT + Tab",            hl.dsp.window.bring_to_top())
 
 -- Directional Focus (KDE Krohnkite Alt+Arrows, Meta+Alt+Arrows, & Vim H/J/K/L)
 for _, mod in ipairs({ "ALT", mainMod .. " + ALT" }) do
@@ -291,7 +291,7 @@ end
 hl.bind(mainMod .. " + SHIFT + H", hl.dsp.window.move({ direction = "left" }))
 hl.bind(mainMod .. " + SHIFT + J", hl.dsp.window.move({ direction = "down" }))
 hl.bind(mainMod .. " + SHIFT + K", hl.dsp.window.move({ direction = "up" }))
-hl.bind(mainMod .. " + SHIFT + L", hl.dsp.window.move({ direction = "right" }))
+-- HKS-disabled: hl.bind(mainMod .. " + SHIFT + L", hl.dsp.window.move({ direction = "right" }))
 
 -- Workspaces (1-10) & Numpad Move to Workspace
 local numpadKeys = {
