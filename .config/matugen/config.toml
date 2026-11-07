@@ -24,4 +24,18 @@ output_path = "~/.config/hypr/hyprlock-colors.conf"
 input_path = "~/.config/matugen/templates/kitty-colors.conf"
 output_path = "~/.config/kitty/current-theme.conf"
 
+[templates.hyprland_lua]
+input_path = "~/.config/matugen/templates/hypr-colors.lua"
+output_path = "~/.config/hypr/theme-colors.lua"
+
+[templates.hyprland_conf]
+input_path = "~/.config/matugen/templates/hypr-colors.conf"
+output_path = "~/.config/hypr/theme-colors.conf"
+
+[templates.quickshell]
+input_path = "~/.config/matugen/templates/quickshell-colors.json"
+output_path = "~/.config/quickshell/theme/colors.json"
+
+
+
 

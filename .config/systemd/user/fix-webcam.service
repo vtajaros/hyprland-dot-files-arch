@@ -1,0 +1,11 @@
+[Unit]
+Description=Fix Webcam Lag, Exposure, and Motion Blur for OBS
+After=default.target sound.target
+
+[Service]
+Type=oneshot
+ExecStart=/home/delata/.local/bin/fix-webcam.sh /dev/video0
+RemainAfterExit=yes
+
+[Install]
+WantedBy=default.target

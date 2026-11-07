@@ -1,69 +1,39 @@
 #!/usr/bin/env bash
 # =============================================================================
-# KDE-Style On-Screen Display (OSD) Indicator (~/.local/bin/osd-notify.sh)
-# Uses wpctl, brightnessctl, and dunstify with x-dunst-stack-tag:osd
+# Quickshell Native OSD Bridge (~/.local/bin/osd-notify.sh)
+# Forwards legacy osd-notify.sh calls directly to Quickshell's in-process OSD IPC
 # =============================================================================
 
 ACTION="${1:-}"
 STEP="${2:-5}"
 
-send_vol_osd() {
-    local sock="/tmp/waybar-volume-popup.sock"
-    if [ -S "$sock" ]; then
-        if echo "UPDATE" | socat - UNIX-CONNECT:"$sock" 2>/dev/null; then
-            return
-        fi
-    fi
-    /home/delata/.config/waybar/scripts/volume-popup.py --osd >/dev/null 2>&1 &
-}
-
-send_toggle_osd() {
-    /home/delata/.config/waybar/scripts/toggle-popup.py "$1" >/dev/null 2>&1 &
-}
-
-send_bri_osd() {
-    local sock="/tmp/waybar-brightness-popup.sock"
-    if [ -S "$sock" ]; then
-        if echo "UPDATE" | socat - UNIX-CONNECT:"$sock" 2>/dev/null; then
-            return
-        fi
-    fi
-    /home/delata/.config/waybar/scripts/brightness-popup.py --osd >/dev/null 2>&1 &
-}
-
 case "$ACTION" in
     vol_up)
-        wpctl set-mute @DEFAULT_AUDIO_SINK@ 0
-        wpctl set-volume -l 1.0 @DEFAULT_AUDIO_SINK@ "${STEP}%+"
-        send_vol_osd
+        exec quickshell ipc call osd volumeUp "$STEP"
         ;;
     vol_down)
-        wpctl set-volume @DEFAULT_AUDIO_SINK@ "${STEP}%-"
-        send_vol_osd
+        exec quickshell ipc call osd volumeDown "$STEP"
         ;;
     vol_mute)
-        wpctl set-mute @DEFAULT_AUDIO_SINK@ toggle
-        send_vol_osd
+        exec quickshell ipc call osd toggleMute
         ;;
     mic_mute)
-        send_toggle_osd mic
+        exec quickshell ipc call osd micMute
         ;;
     airplane_toggle)
-        send_toggle_osd airplane
+        exec quickshell ipc call osd toggle airplane
         ;;
     touchpad_toggle)
-        send_toggle_osd touchpad
+        exec quickshell ipc call osd toggle touchpad
         ;;
     screen_toggle)
-        send_toggle_osd screen
+        exec quickshell ipc call osd toggle screen
         ;;
     bri_up)
-        brightnessctl set "+${STEP}%" >/dev/null
-        send_bri_osd
+        exec quickshell ipc call osd brightnessUp "$STEP"
         ;;
     bri_down)
-        brightnessctl set "${STEP}%-" >/dev/null
-        send_bri_osd
+        exec quickshell ipc call osd brightnessDown "$STEP"
         ;;
     *)
         echo "Usage: $0 {vol_up|vol_down|vol_mute|mic_mute|airplane_toggle|touchpad_toggle|screen_toggle|bri_up|bri_down} [step]" >&2

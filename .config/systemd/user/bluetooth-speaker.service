@@ -1,0 +1,10 @@
+[Unit]
+Description=Auto-connect Bluetooth speaker
+After=graphical-session.target
+
+[Service]
+Type=oneshot
+ExecStart=%h/.local/bin/bt-autoconnect.sh
+
+[Install]
+WantedBy=default.target

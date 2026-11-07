@@ -1,6 +1,6 @@
 # Arch Linux Hyprland Dotfiles
 
-A sleek, cohesive, and deeply customized desktop environment on Arch Linux featuring Hyprland, Waybar, Matugen dynamic theming, Quickshell 3D carousel, custom-patched `wlogout`, Thunar with GTK3/GTK4 accent styling, and interactive GTK3 popups.
+A sleek, cohesive, and deeply customized desktop environment on Arch Linux featuring Hyprland, Quickshell (QtQuick/QML) Desktop Shell, Matugen dynamic theming, Quickshell 3D carousel, custom-patched `wlogout`, Thunar with GTK3/GTK4 accent styling, and Waybar legacy archives.
 
 ---
 
@@ -14,32 +14,30 @@ A sleek, cohesive, and deeply customized desktop environment on Arch Linux featu
   - `Super + Escape`: Toggles the minimized window drawer open/closed.
 - **Window & Layer Rules**:
   - Pavucontrol sized (`960x740`) and centered to prevent stream label and dropdown truncation.
-  - Floating rules and exact positioning for custom Waybar popups (Wi-Fi, Volume, Brightness, Calendar, MPRIS).
+  - Layer rules for Quickshell surfaces (`qs-bar`, `qs-media`, `qs-calendar`, `qs-audio`, `qs-bluetooth`, `qs-network`, `qs-osd`).
   - Layer rules for notification surfaces (`layerrule = animation slide right, notifications` & `layerrule = blur, notifications`).
 - **Dynamic Theming via [Matugen](https://github.com/InioX/matugen)**:
   - Wallpaper colors are automatically extracted into Material Design 3 palettes.
-  - Dynamically updates Waybar, Kitty, Dunst notifications, Rofi, Wofi, Hyprlock, and GTK3/GTK4 apps on the fly.
+  - Dynamically updates Quickshell, Kitty, Dunst notifications, Rofi, Wofi, Hyprlock, and GTK3/GTK4 apps on the fly.
 - **Dynamic Icons Sync (`matugen-icons-sync` & `wlogout-icons-sync`)**:
   - Automatically parses wallpaper accent hex colors and recolors `Papirus-Dynamic` folder icons, Dunst notifications, and `wlogout` power menu icons in real-time without requiring root/sudo privileges.
 
-### 2. Status Bar: Waybar & Interactive GTK3 Popups
-- **Systemd User Management**: Managed via `waybar.service` (`systemctl --user start waybar.service`) with instant reload bound to `Super + Shift + B`.
-- **Distro Capsule**: Clean, branded Arch Linux logo (`distro-icon.py`) embedded into the left capsule.
-- **Workspace Pager**: Gnome/KDE Plasma-inspired rounded rectangle pager with matching typography, proportional padding, and smooth active workspace transitions.
-- **MPRIS Media Capsule & Popup (`mpris-popup.py`)**:
-  - Compact media capsule with auto-scrolling marquee title and intelligent metadata prioritization (`plasma-browser-integration` over raw browser tab titles).
-  - Dynamic transport controls: Previous, Play/Pause, and Next buttons dynamically styled with wallpaper accent colors, accent drop-shadow glow, and translucent pill geometry.
-- **Interactive GTK3 Popups (Replacing clunky menus)**:
-  - **Calendar & Reminders (`calendar-popup.py`)**:
-    - Collapsible drawer design: stays ultra-compact (~320px) on days without reminders.
-    - Single-line compact prompt: `󰥔 + Add reminder for <Date>`.
-    - Double-clicking any date automatically expands the reminder drawer with immediate keyboard focus on the input entry.
-    - Transparent calendar header with proper padding, preventing clipped or chopped day names (`Sun Mon Tue Wed Thu Fri Sat`).
-    - Dynamic window sizing without rigid Hyprland constraints.
-  - **Wi-Fi Manager (`wifi-popup.py`)**: Real-time SSID scanning, signal strength bars, and connection dialog.
-  - **Volume & Brightness (`volume-popup.py`, `brightness-popup.py`)**: Smooth slider controls.
-  - **Socket-Based OSD (`osd-notify.sh`)**: Communicates with volume and brightness popups over UNIX domain sockets (`/tmp/waybar-volume-popup.sock`, `/tmp/waybar-brightness-popup.sock`) for ultra-responsive OSD bar animations.
-  - **Hardware Toggles (`toggle-popup.py`)**: Bottom-right on-screen feedback for Microphone Mute, Touchpad Toggle, Airplane Mode, and Screen Toggle.
+### 2. Primary Desktop Shell: Quickshell (QtQuick/QML)
+- **Systemd User Supervision**: Supervised natively via `quickshell.service` (`systemctl --user start quickshell.service`) with instant restart bound to `Super + Shift + B`.
+- **Primary Top Bar (`Bar.qml`)**:
+  - Floating pill aesthetic (`xywh: 14 8 1508 38` on 1536x960 display) maintaining an exact 46px reserved top workspace strip for tiled clients.
+  - Arch Distro Pill with system info, rounded workspace pager with dynamic active indicators, and hardware status pills (audio, bluetooth, network, battery, clock).
+  - Left-click on status pills toggles native overlay cards; right-click activates external fallback utilities (`pavucontrol`, `blueman-manager`, `nm-connection-editor`).
+- **Native In-Process OSD HUD (`OsdOverlay.qml` & `services/Osd.qml`)**:
+  - LayerShell overlay HUD (`qs-osd`) with smooth progress bars and Nerdfont icons.
+  - Direct hardware keybind control for Volume, Mic Mute, Screen Brightness, Touchpad Toggle, and Airplane Mode with zero process spawn overhead.
+  - `~/.local/bin/osd-notify.sh` forwards external CLI calls straight to `quickshell ipc call osd ...`.
+- **Native Floating Popup Cards**:
+  - **Audio Mixer (`AudioCard.qml`)**: PipeWire-backed output sink switcher, input source switcher, and live per-application audio stream mixer. Bound to `Super + V`.
+  - **Bluetooth Manager (`BluetoothCard.qml`)**: BlueZ adapter power toggle, active discovery/scanning, and connected/paired device management.
+  - **Wi-Fi Network Manager (`NetworkCard.qml`)**: NetworkManager Wi-Fi radio power toggle, live SSID scanning with signal bars, and connection controls.
+  - **Calendar & Reminders (`CalendarCard.qml`)**: Month grid calendar with dynamic today highlight and custom reminder drawer.
+  - **Media Player (`MediaCard.qml`)**: MPRIS controller with hardware-accelerated dual-text linear pixel marquee (38 px/s) and async `ffmpeg` center-crop thumbnail extraction for local `mpv` video/audio files.
 
 ### 3. Desktop Notifications: Dunst & Hyprland Layer Rules
 - **Windows 11 & KDE Plasma 6 Toast Aesthetic**: Clean, modern notification toasts replacing boxy legacy notifications.
@@ -89,28 +87,35 @@ A sleek, cohesive, and deeply customized desktop environment on Arch Linux featu
 │   ├── fastfetch/          # Fastfetch system info layout (config.jsonc)
 │   ├── gtk-3.0/            # GTK3 configuration & custom Thunar accent styles
 │   ├── gtk-4.0/            # GTK4 configuration & dark theme preference
-│   ├── hypr/               # Hyprland (conf & lua), Hypridle, Hyprlock, Hyprpaper
+│   ├── hypr/               # Hyprland (conf & lua), Hypridle, Hyprlock, Hyprpaper, theme colors
 │   ├── kitty/              # Kitty terminal configuration & current theme
-│   ├── matugen/            # Matugen templates & color extraction settings
-│   ├── quickshell/         # Quickshell 3D wallpaper carousel (shell.qml & get-wallpapers.py)
+│   ├── matugen/            # Matugen templates & color extraction settings (Quickshell, Hypr, Kitty)
+│   ├── quickshell/         # Quickshell Desktop Shell (Bar, OSD, Popups, Theme & 3D Carousel)
+│   │   ├── shell.qml       # Main ShellRoot entrypoint & screen variants
+│   │   ├── theme/          # Dynamic theme adapter (Colors.qml, Metrics.qml, colors.json)
+│   │   ├── components/     # UI primitives (Pill, PopupPanel, Marquee, BarIconSlot)
+│   │   ├── windows/        # LayerShell windows (Bar, AudioCard, BluetoothCard, NetworkCard, OSD)
+│   │   ├── services/       # In-process PipeWire, BlueZ, NM, MPRIS, and Hyprland IPC services
+│   │   └── wallpaper-carousel/ # Standalone 3D coverflow wallpaper carousel
 │   ├── rofi/               # Rofi menus (wallpaper switcher, Wi-Fi)
-│   ├── systemd/user/       # Systemd user services (waybar.service)
-│   ├── waybar/             # Waybar layout, style.css, colors.css & interactive GTK3 popups
+│   ├── systemd/user/       # Systemd user services (quickshell.service, fix-webcam.service, etc.)
+│   ├── waybar/             # Waybar legacy configuration archive
 │   ├── wlogout/            # wlogout layout, Sumi Ink style.css & icons
 │   └── wofi/               # Wofi launcher configuration & stylesheet
 ├── etc/
 │   └── sddm.conf.d/        # SDDM minimal direct handoff configuration
 ├── scripts/
 │   ├── bt-autoconnect.sh         # Bluetooth speaker auto-reconnect script
+│   ├── fix-webcam.sh             # Webcam initialization & setup script
 │   ├── link-papirus-dark-folders.sh
 │   ├── matugen-icons-sync        # Live SVG recolorer for Papirus-Dynamic
-│   ├── osd-notify.sh             # UNIX socket OSD volume/brightness & hardware toggles
+│   ├── osd-notify.sh             # Quickshell IPC OSD forwarder
 │   ├── papirus-folders           # Folder recoloring utility
 │   ├── rofi-wifi-menu.sh         # Interactive Wi-Fi selector
 │   ├── setup-sddm-login.sh       # Script to install SDDM minimal autologin config
 │   ├── toggle-input-remapper.sh  # Input-remapper profile toggle
 │   ├── wallpaper-carousel        # Quickshell 3D carousel runner
-│   ├── wallpaper-picker.sh       # Wallpaper switcher engine
+│   ├── wallpaper-picker.sh       # Wallpaper switcher engine (awww + matugen + quickshell sync)
 │   ├── waybar                    # Waybar launch wrapper
 │   └── wlogout-icons-sync        # Live recolorer for wlogout power menu icons
 ├── src/

@@ -67,7 +67,7 @@ hl.on("hyprland.start", function()
     hl.exec_cmd("dbus-update-activation-environment --systemd WAYLAND_DISPLAY XDG_CURRENT_DESKTOP")
     hl.exec_cmd("input-remapper-control --command autoload")
     hl.exec_cmd("/usr/lib/polkit-kde-authentication-agent-1")
-    hl.exec_cmd("systemctl --user start waybar.service")
+    hl.exec_cmd("systemctl --user start quickshell.service")
     hl.exec_cmd("dunst")
     hl.exec_cmd("hypridle")
     hl.exec_cmd("awww-daemon")
@@ -240,8 +240,8 @@ hl.bind(mainMod .. " + R",              hl.dsp.exec_cmd("antigravity"))
 hl.bind(mainMod .. " + F2",             hl.dsp.exec_cmd("obsidian"))
 hl.bind(mainMod .. " + F3",             hl.dsp.exec_cmd("/home/delata/.local/bin/toggle-input-remapper.sh"))
 hl.bind(mainMod .. " + B",              hl.dsp.exec_cmd("blueman-manager"))
-hl.bind(mainMod .. " + SHIFT + B",      hl.dsp.exec_cmd("systemctl --user restart waybar.service"))
-hl.bind(mainMod .. " + V",              hl.dsp.exec_cmd("/home/delata/.config/waybar/scripts/volume-mixer-popup.py"))
+hl.bind(mainMod .. " + SHIFT + B",      hl.dsp.exec_cmd("systemctl --user restart quickshell.service"))
+hl.bind(mainMod .. " + V",              hl.dsp.exec_cmd("quickshell ipc call popups toggle audio"))
 
 -- Screenshots & Recording
 hl.bind("Print",                        hl.dsp.exec_cmd("grim - | wl-copy"))
@@ -328,28 +328,28 @@ hl.bindm(mainMod, 'mouse:273', 'resizewindow')
 -- Do not bind mouse:276 to toggle-input-remapper.sh here, or waking/clicking the side button will toggle the service.
 -- Use SUPER + F3 to toggle input-remapper on/off when needed.
 
--- Audio, Mic, Brightness & Media Hardware Keys (with KDE-style Dunst OSD)
-hl.bind("XF86AudioRaiseVolume",          hl.dsp.exec_cmd("/home/delata/.local/bin/osd-notify.sh vol_up 5"),   { locked = true, repeating = true })
-hl.bind("XF86AudioLowerVolume",          hl.dsp.exec_cmd("/home/delata/.local/bin/osd-notify.sh vol_down 5"), { locked = true, repeating = true })
-hl.bind("SHIFT + XF86AudioRaiseVolume",  hl.dsp.exec_cmd("/home/delata/.local/bin/osd-notify.sh vol_up 1"),   { locked = true, repeating = true })
-hl.bind("SHIFT + XF86AudioLowerVolume",  hl.dsp.exec_cmd("/home/delata/.local/bin/osd-notify.sh vol_down 1"), { locked = true, repeating = true })
-hl.bind("XF86AudioMute",                 hl.dsp.exec_cmd("/home/delata/.local/bin/osd-notify.sh vol_mute"),   { locked = true })
-hl.bind("XF86AudioMicMute",              hl.dsp.exec_cmd("/home/delata/.local/bin/osd-notify.sh mic_mute"),   { locked = true })
-hl.bind(mainMod .. " + XF86AudioMute",   hl.dsp.exec_cmd("/home/delata/.local/bin/osd-notify.sh mic_mute"),   { locked = true })
-hl.bind(mainMod .. " + F4",              hl.dsp.exec_cmd("/home/delata/.local/bin/osd-notify.sh mic_mute"),   { locked = true })
+-- Audio, Mic, Brightness & Media Hardware Keys (with Native Quickshell OSD)
+hl.bind("XF86AudioRaiseVolume",          hl.dsp.exec_cmd("quickshell ipc call osd volumeUp 5"),     { locked = true, repeating = true })
+hl.bind("XF86AudioLowerVolume",          hl.dsp.exec_cmd("quickshell ipc call osd volumeDown 5"),   { locked = true, repeating = true })
+hl.bind("SHIFT + XF86AudioRaiseVolume",  hl.dsp.exec_cmd("quickshell ipc call osd volumeUp 1"),     { locked = true, repeating = true })
+hl.bind("SHIFT + XF86AudioLowerVolume",  hl.dsp.exec_cmd("quickshell ipc call osd volumeDown 1"),   { locked = true, repeating = true })
+hl.bind("XF86AudioMute",                 hl.dsp.exec_cmd("quickshell ipc call osd toggleMute"),     { locked = true })
+hl.bind("XF86AudioMicMute",              hl.dsp.exec_cmd("quickshell ipc call osd micMute"),        { locked = true })
+hl.bind(mainMod .. " + XF86AudioMute",   hl.dsp.exec_cmd("quickshell ipc call osd micMute"),        { locked = true })
+hl.bind(mainMod .. " + F4",              hl.dsp.exec_cmd("quickshell ipc call osd micMute"),        { locked = true })
 
 -- Hardware Toggles: Touchpad, Airplane Mode, Screen Off
-hl.bind("XF86TouchpadToggle",            hl.dsp.exec_cmd("/home/delata/.local/bin/osd-notify.sh touchpad_toggle"), { locked = true })
-hl.bind("XF86TouchpadOff",               hl.dsp.exec_cmd("/home/delata/.local/bin/osd-notify.sh touchpad_toggle"), { locked = true })
-hl.bind("XF86TouchpadOn",                hl.dsp.exec_cmd("/home/delata/.local/bin/osd-notify.sh touchpad_toggle"), { locked = true })
-hl.bind("XF86RFKill",                    hl.dsp.exec_cmd("/home/delata/.local/bin/osd-notify.sh airplane_toggle"), { locked = true })
-hl.bind("XF86WLAN",                      hl.dsp.exec_cmd("/home/delata/.local/bin/osd-notify.sh airplane_toggle"), { locked = true })
-hl.bind("XF86Display",                   hl.dsp.exec_cmd("/home/delata/.local/bin/osd-notify.sh screen_toggle"),   { locked = true })
+hl.bind("XF86TouchpadToggle",            hl.dsp.exec_cmd("quickshell ipc call osd toggle touchpad"), { locked = true })
+hl.bind("XF86TouchpadOff",               hl.dsp.exec_cmd("quickshell ipc call osd toggle touchpad"), { locked = true })
+hl.bind("XF86TouchpadOn",                hl.dsp.exec_cmd("quickshell ipc call osd toggle touchpad"), { locked = true })
+hl.bind("XF86RFKill",                    hl.dsp.exec_cmd("quickshell ipc call osd toggle airplane"), { locked = true })
+hl.bind("XF86WLAN",                      hl.dsp.exec_cmd("quickshell ipc call osd toggle airplane"), { locked = true })
+hl.bind("XF86Display",                   hl.dsp.exec_cmd("quickshell ipc call osd toggle screen"),   { locked = true })
 
-hl.bind("XF86MonBrightnessUp",           hl.dsp.exec_cmd("/home/delata/.local/bin/osd-notify.sh bri_up 5"),   { locked = true, repeating = true })
-hl.bind("XF86MonBrightnessDown",         hl.dsp.exec_cmd("/home/delata/.local/bin/osd-notify.sh bri_down 5"), { locked = true, repeating = true })
-hl.bind("SHIFT + XF86MonBrightnessUp",   hl.dsp.exec_cmd("/home/delata/.local/bin/osd-notify.sh bri_up 1"),   { locked = true, repeating = true })
-hl.bind("SHIFT + XF86MonBrightnessDown", hl.dsp.exec_cmd("/home/delata/.local/bin/osd-notify.sh bri_down 1"), { locked = true, repeating = true })
+hl.bind("XF86MonBrightnessUp",           hl.dsp.exec_cmd("quickshell ipc call osd brightnessUp 5"),   { locked = true, repeating = true })
+hl.bind("XF86MonBrightnessDown",         hl.dsp.exec_cmd("quickshell ipc call osd brightnessDown 5"), { locked = true, repeating = true })
+hl.bind("SHIFT + XF86MonBrightnessUp",   hl.dsp.exec_cmd("quickshell ipc call osd brightnessUp 1"),   { locked = true, repeating = true })
+hl.bind("SHIFT + XF86MonBrightnessDown", hl.dsp.exec_cmd("quickshell ipc call osd brightnessDown 1"), { locked = true, repeating = true })
 hl.bind("XF86KbdBrightnessUp",           hl.dsp.exec_cmd("brightnessctl -d *::kbd_backlight set +10%"), { locked = true, repeating = true })
 hl.bind("XF86KbdBrightnessDown",         hl.dsp.exec_cmd("brightnessctl -d *::kbd_backlight set 10%-"), { locked = true, repeating = true })
 
@@ -545,4 +545,15 @@ hl.layer_rule({ animation = "slide top", match = { namespace = "^wallpaper-carou
 hl.layer_rule({ animation = "fade", match = { namespace = "^wlogout-backdrop$" } })
 -- The power buttons use the drop/slide animation
 hl.layer_rule({ animation = "slide top", match = { namespace = "^logout_dialog$" } })
+
+-- Quickshell Bar & Popup layer rules:
+hl.layer_rule({ blur = true, ignore_alpha = 0.3, match = { namespace = "^qs-bar$" } })
+hl.layer_rule({ blur = true, ignore_alpha = 0.3, animation = "slide top", match = { namespace = "^qs-media$" } })
+hl.layer_rule({ blur = true, ignore_alpha = 0.3, animation = "slide top", match = { namespace = "^qs-calendar$" } })
+hl.layer_rule({ blur = true, ignore_alpha = 0.3, animation = "slide top", match = { namespace = "^qs-audio$" } })
+hl.layer_rule({ blur = true, ignore_alpha = 0.3, animation = "slide top", match = { namespace = "^qs-bluetooth$" } })
+hl.layer_rule({ blur = true, ignore_alpha = 0.3, animation = "slide top", match = { namespace = "^qs-network$" } })
+hl.layer_rule({ blur = true, ignore_alpha = 0.3, match = { namespace = "^qs-osd$" } })
+
+
 

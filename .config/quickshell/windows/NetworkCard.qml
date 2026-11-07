@@ -1,0 +1,487 @@
+import QtQuick
+import QtQuick.Layouts
+import Quickshell
+import "../theme"
+import "../components"
+import "../services"
+
+// Native NetworkManager Wi-Fi Card replacing wifi-popup.py.
+// Built on PopupPanel.qml with Wi-Fi radio toggle, rescan button, nm-connection-editor
+// shortcut, active connection banner, AP list, and inline password prompt.
+PopupPanel {
+    id: root
+
+    panelName: "network"
+    rightAligned: true
+    rightMargin: 14
+    topOffset: Metrics.reservedStrip + 8
+    cardWidth: 340
+    cardHeight: 380
+    cardRadius: 12
+    cardPadding: 14
+
+    property string passwordPromptSsid: ""
+    property string passwordInputText: ""
+
+    onOpenChanged: {
+        if (open) {
+            Network.refresh();
+        } else {
+            passwordPromptSsid = "";
+            passwordInputText = "";
+        }
+    }
+
+    ColumnLayout {
+        anchors.fill: parent
+        spacing: 8
+
+        // ---------------- Header: Title + Scan + Settings + Radio Switch ----------------
+        RowLayout {
+            Layout.fillWidth: true
+            spacing: 6
+
+            Text {
+                text: "󰤨  Wi-Fi Networks"
+                font.family: Metrics.fontMain
+                font.pixelSize: 13
+                font.weight: Font.Bold
+                color: Colors.accent
+                Layout.fillWidth: true
+            }
+
+            // Rescan Button
+            Rectangle {
+                visible: Network.wifiEnabled
+                implicitWidth: rescanLbl.implicitWidth + 14
+                implicitHeight: 24
+                radius: 6
+                color: Network.scanning || rescanMouse.containsMouse ? Colors.accent : Colors.surface
+                border.width: 1
+                border.color: Colors.alpha(Colors.accent, 0.45)
+
+                Behavior on color { ColorAnimation { duration: 120 } }
+
+                Text {
+                    id: rescanLbl
+                    anchors.centerIn: parent
+                    text: Network.scanning ? "󰑐 Scanning…" : "󰑐 Rescan"
+                    font.family: Metrics.fontMain
+                    font.pixelSize: 11
+                    font.weight: Font.DemiBold
+                    color: Network.scanning || rescanMouse.containsMouse ? Colors.bg : Colors.accent
+                }
+
+                MouseArea {
+                    id: rescanMouse
+                    anchors.fill: parent
+                    hoverEnabled: true
+                    cursorShape: Qt.PointingHandCursor
+                    onClicked: Network.rescanWifi()
+                }
+            }
+
+            // Settings (nm-connection-editor) Button
+            Rectangle {
+                implicitWidth: 26
+                implicitHeight: 24
+                radius: 6
+                color: settingsMouse.containsMouse ? Colors.accent : Colors.surface
+                border.width: 1
+                border.color: Colors.alpha(Colors.accent, 0.45)
+
+                Behavior on color { ColorAnimation { duration: 120 } }
+
+                Text {
+                    anchors.centerIn: parent
+                    text: "󰒓"
+                    font.family: Metrics.fontMain
+                    font.pixelSize: 13
+                    color: settingsMouse.containsMouse ? Colors.bg : Colors.accent
+                }
+
+                MouseArea {
+                    id: settingsMouse
+                    anchors.fill: parent
+                    hoverEnabled: true
+                    cursorShape: Qt.PointingHandCursor
+                    onClicked: {
+                        root.close();
+                        Quickshell.execDetached(["nm-connection-editor"]);
+                    }
+                }
+            }
+
+            // Wi-Fi Radio Toggle Switch
+            Rectangle {
+                width: 42
+                height: 22
+                radius: 11
+                color: Network.wifiEnabled ? Colors.accent : Colors.surface
+                border.width: 1
+                border.color: Network.wifiEnabled ? Colors.accent : Colors.alpha(Colors.accent, 0.4)
+
+                Behavior on color { ColorAnimation { duration: 140 } }
+
+                Rectangle {
+                    width: 16
+                    height: 16
+                    radius: 8
+                    anchors.verticalCenter: parent.verticalCenter
+                    x: Network.wifiEnabled ? (parent.width - width - 3) : 3
+                    color: Network.wifiEnabled ? Colors.bg : Colors.alpha(Colors.fg, 0.8)
+
+                    Behavior on x { NumberAnimation { duration: 140; easing.type: Easing.OutCubic } }
+                }
+
+                MouseArea {
+                    anchors.fill: parent
+                    cursorShape: Qt.PointingHandCursor
+                    onClicked: Network.toggleWifiRadio()
+                }
+            }
+        }
+
+        Rectangle {
+            Layout.fillWidth: true
+            height: 1
+            color: Colors.alpha(Colors.accent, 0.35)
+        }
+
+        // ---------------- Active Connection Banner ----------------
+        Rectangle {
+            visible: Network.connected
+            Layout.fillWidth: true
+            implicitHeight: 40
+            radius: 8
+            color: Colors.alpha(Colors.accent, 0.14)
+            border.width: 1
+            border.color: Colors.alpha(Colors.accent, 0.55)
+
+            RowLayout {
+                anchors.fill: parent
+                anchors.leftMargin: 10
+                anchors.rightMargin: 10
+                spacing: 8
+
+                Text {
+                    text: Network.kind === "ethernet" ? "󰈀" : Network.wifiIconFor(Network.signalStrength)
+                    font.family: Metrics.fontMain
+                    font.pixelSize: 16
+                    color: Colors.accent
+                }
+
+                ColumnLayout {
+                    Layout.fillWidth: true
+                    spacing: 0
+
+                    Text {
+                        text: Network.kind === "ethernet"
+                            ? ("Ethernet (" + Network.interfaceName + ")")
+                            : (Network.ssid || "Connected")
+                        font.family: Metrics.fontMain
+                        font.pixelSize: 12
+                        font.weight: Font.Bold
+                        color: Colors.fg
+                        elide: Text.ElideRight
+                        Layout.fillWidth: true
+                    }
+
+                    Text {
+                        text: Network.kind === "ethernet"
+                            ? "Wired Connection"
+                            : ("Connected • " + Network.signalStrength + "% Signal")
+                        font.family: Metrics.fontMain
+                        font.pixelSize: 10
+                        color: Colors.accent
+                    }
+                }
+
+                Rectangle {
+                    visible: Network.kind === "wifi"
+                    implicitWidth: discLbl.implicitWidth + 14
+                    implicitHeight: 22
+                    radius: 5
+                    color: discMouse.containsMouse ? Colors.critical : Colors.alpha(Colors.critical, 0.16)
+                    border.width: 1
+                    border.color: Colors.alpha(Colors.critical, 0.45)
+
+                    Text {
+                        id: discLbl
+                        anchors.centerIn: parent
+                        text: "Disconnect"
+                        font.family: Metrics.fontMain
+                        font.pixelSize: 10
+                        font.weight: Font.Bold
+                        color: discMouse.containsMouse ? Colors.fg : Colors.critical
+                    }
+
+                    MouseArea {
+                        id: discMouse
+                        anchors.fill: parent
+                        hoverEnabled: true
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: Network.disconnectWifi()
+                    }
+                }
+            }
+        }
+
+        // Status / Progress Feedback Line
+        Text {
+            visible: Network.statusMessage !== ""
+            text: Network.statusMessage
+            font.family: Metrics.fontMain
+            font.pixelSize: 11
+            color: Colors.accent
+            elide: Text.ElideRight
+            Layout.fillWidth: true
+        }
+
+        // ---------------- Scrollable Wi-Fi AP List ----------------
+        Flickable {
+            id: netFlick
+            Layout.fillWidth: true
+            Layout.fillHeight: true
+            contentWidth: width
+            contentHeight: netCol.implicitHeight
+            clip: true
+            boundsBehavior: Flickable.StopAtBounds
+
+            ColumnLayout {
+                id: netCol
+                width: netFlick.width
+                spacing: 5
+
+                Text {
+                    visible: !Network.wifiEnabled
+                    text: "Wi-Fi radio is turned off."
+                    font.family: Metrics.fontMain
+                    font.pixelSize: 11
+                    font.italic: true
+                    color: Colors.muted
+                    Layout.alignment: Qt.AlignHCenter
+                    Layout.topMargin: 36
+                }
+
+                Text {
+                    visible: Network.wifiEnabled && Network.networks.length === 0
+                    text: Network.scanning ? "Scanning for Wi-Fi networks…" : "No Wi-Fi networks found."
+                    font.family: Metrics.fontMain
+                    font.pixelSize: 11
+                    font.italic: true
+                    color: Colors.muted
+                    Layout.alignment: Qt.AlignHCenter
+                    Layout.topMargin: 36
+                }
+
+                Repeater {
+                    model: Network.wifiEnabled ? Network.networks : []
+
+                    Rectangle {
+                        id: apCard
+                        required property var modelData
+                        readonly property bool showPwdPrompt: root.passwordPromptSsid === modelData.ssid
+
+                        Layout.fillWidth: true
+                        implicitHeight: apInnerCol.implicitHeight + 14
+                        radius: 8
+                        color: modelData.inUse
+                            ? Colors.alpha(Colors.accent, 0.14)
+                            : (apRowMouse.containsMouse ? Colors.elevated : Colors.surface)
+                        border.width: modelData.inUse || showPwdPrompt ? 1 : 0
+                        border.color: Colors.accent
+
+                        Behavior on color { ColorAnimation { duration: 120 } }
+
+                        ColumnLayout {
+                            id: apInnerCol
+                            anchors.fill: parent
+                            anchors.margins: 7
+                            anchors.leftMargin: 10
+                            anchors.rightMargin: 10
+                            spacing: 6
+
+                            RowLayout {
+                                Layout.fillWidth: true
+                                spacing: 8
+
+                                Text {
+                                    text: apCard.modelData.icon
+                                    font.family: Metrics.fontMain
+                                    font.pixelSize: 15
+                                    color: apCard.modelData.inUse ? Colors.accent : Colors.fg
+                                }
+
+                                Text {
+                                    text: apCard.modelData.ssid
+                                    font.family: Metrics.fontMain
+                                    font.pixelSize: 12
+                                    font.weight: apCard.modelData.inUse ? Font.Bold : Font.DemiBold
+                                    color: Colors.fg
+                                    elide: Text.ElideRight
+                                    Layout.fillWidth: true
+                                }
+
+                                // Saved badge
+                                Rectangle {
+                                    visible: apCard.modelData.saved && !apCard.modelData.inUse
+                                    implicitWidth: savedBadgeLbl.implicitWidth + 10
+                                    implicitHeight: 18
+                                    radius: 4
+                                    color: Colors.alpha(Colors.secondary, 0.25)
+
+                                    Text {
+                                        id: savedBadgeLbl
+                                        anchors.centerIn: parent
+                                        text: "Saved"
+                                        font.family: Metrics.fontMain
+                                        font.pixelSize: 9
+                                        font.weight: Font.DemiBold
+                                        color: Colors.fg
+                                    }
+                                }
+
+                                // Connected / Security Badge
+                                Rectangle {
+                                    implicitWidth: badgeLbl.implicitWidth + 10
+                                    implicitHeight: 18
+                                    radius: 4
+                                    color: apCard.modelData.inUse
+                                        ? Colors.accent
+                                        : Colors.alpha(Colors.accent, 0.18)
+
+                                    Text {
+                                        id: badgeLbl
+                                        anchors.centerIn: parent
+                                        text: apCard.modelData.inUse
+                                            ? "Active"
+                                            : (apCard.modelData.secured ? ("󰌾 " + apCard.modelData.security) : "Open")
+                                        font.family: Metrics.fontMain
+                                        font.pixelSize: 9
+                                        font.weight: Font.Bold
+                                        color: apCard.modelData.inUse ? Colors.bg : Colors.accent
+                                    }
+                                }
+
+                                Text {
+                                    text: apCard.modelData.signal + "%"
+                                    font.family: Metrics.fontMain
+                                    font.pixelSize: 10
+                                    color: Colors.muted
+                                    horizontalAlignment: Text.AlignRight
+                                    Layout.preferredWidth: 28
+                                }
+                            }
+
+                            // Inline Password Entry Form (for unknown secured networks)
+                            RowLayout {
+                                visible: apCard.showPwdPrompt
+                                Layout.fillWidth: true
+                                spacing: 6
+
+                                Rectangle {
+                                    Layout.fillWidth: true
+                                    height: 26
+                                    radius: 6
+                                    color: Colors.bg
+                                    border.width: 1
+                                    border.color: Colors.accent
+
+                                    TextInput {
+                                        id: pwdInput
+                                        anchors.fill: parent
+                                        anchors.leftMargin: 8
+                                        anchors.rightMargin: 8
+                                        verticalAlignment: TextInput.AlignVCenter
+                                        font.family: Metrics.fontMain
+                                        font.pixelSize: 11
+                                        color: Colors.fg
+                                        echoMode: TextInput.Password
+                                        clip: true
+                                        onTextChanged: root.passwordInputText = text
+                                        Keys.onReturnPressed: {
+                                            if (text.trim() !== "") {
+                                                var target = apCard.modelData.ssid;
+                                                var pwd = text.trim();
+                                                root.passwordPromptSsid = "";
+                                                Network.connectToSsid(target, pwd);
+                                            }
+                                        }
+                                        Keys.onEscapePressed: {
+                                            root.passwordPromptSsid = "";
+                                        }
+
+                                        Text {
+                                            visible: pwdInput.text.length === 0
+                                            anchors.verticalCenter: parent.verticalCenter
+                                            text: "Password for " + apCard.modelData.ssid + "…"
+                                            font.family: Metrics.fontMain
+                                            font.pixelSize: 11
+                                            color: Colors.muted
+                                        }
+                                    }
+                                }
+
+                                Rectangle {
+                                    implicitWidth: joinLbl.implicitWidth + 16
+                                    implicitHeight: 26
+                                    radius: 6
+                                    color: Colors.accent
+
+                                    Text {
+                                        id: joinLbl
+                                        anchors.centerIn: parent
+                                        text: "Join"
+                                        font.family: Metrics.fontMain
+                                        font.pixelSize: 11
+                                        font.weight: Font.Bold
+                                        color: Colors.bg
+                                    }
+
+                                    MouseArea {
+                                        anchors.fill: parent
+                                        cursorShape: Qt.PointingHandCursor
+                                        onClicked: {
+                                            var pwd = pwdInput.text.trim();
+                                            if (pwd !== "") {
+                                                var target = apCard.modelData.ssid;
+                                                root.passwordPromptSsid = "";
+                                                Network.connectToSsid(target, pwd);
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        MouseArea {
+                            id: apRowMouse
+                            anchors.top: parent.top
+                            anchors.left: parent.left
+                            anchors.right: parent.right
+                            height: 32
+                            hoverEnabled: true
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: {
+                                if (apCard.modelData.inUse) return;
+                                if (apCard.modelData.saved || !apCard.modelData.secured) {
+                                    root.passwordPromptSsid = "";
+                                    Network.connectToSsid(apCard.modelData.ssid, "");
+                                } else {
+                                    if (root.passwordPromptSsid === apCard.modelData.ssid) {
+                                        root.passwordPromptSsid = "";
+                                    } else {
+                                        root.passwordPromptSsid = apCard.modelData.ssid;
+                                        pwdInput.text = "";
+                                        pwdInput.forceActiveFocus();
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

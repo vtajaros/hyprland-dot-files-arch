@@ -39,6 +39,8 @@ EOF
 
 use_defaults() {
     cp "$DEFAULTS" "$HOME/.config/waybar/colors.css"
+    mkdir -p "$HOME/.config/quickshell/theme"
+    cp "$HOME/.config/matugen/defaults/quickshell-colors.json" "$HOME/.config/quickshell/theme/colors.json" 2>/dev/null || true
     cat > "$ENV_FILE" <<'EOF'
 BG=121619
 SURFACE=1b2126
@@ -61,6 +63,24 @@ $background_rgba = rgba(121619ff)
 $foreground_rgba = rgba(e0daccff)
 $accent_rgba = rgba(c4bca6ee)
 $secondary_rgba = rgba(85867cee)
+EOF
+    cat > "$HOME/.config/hypr/theme-colors.lua" <<'EOF'
+-- Generated fallback defaults (Parchment & Sage)
+return {
+    active_border = { "rgba(c4bca6ee)", "rgba(85867cee)" },
+    inactive_border = "rgba(2b3238aa)",
+    accent = "#c4bca6",
+    secondary = "#85867c",
+    surface = "#1b2126",
+    elevated = "#2b3238",
+    background = "#121619",
+    foreground = "#e0dacc",
+}
+EOF
+    cat > "$HOME/.config/hypr/theme-colors.conf" <<'EOF'
+# Generated fallback defaults (Parchment & Sage)
+$col_active_border = rgba(c4bca6ee) rgba(85867cee) 45deg
+$col_inactive_border = rgba(2b3238aa)
 EOF
     cat > "$HOME/.config/kitty/current-theme.conf" <<'EOF'
 # Generated fallback defaults (Parchment & Sage)
@@ -110,6 +130,22 @@ EOF
 apply_borders() {
     # shellcheck disable=SC1090
     . "$ENV_FILE"
+    cat > "$HOME/.config/hypr/theme-colors.lua" <<EOF
+return {
+    active_border = { "rgba(${ACCENT}ee)", "rgba(${SECONDARY}ee)" },
+    inactive_border = "rgba(${ELEVATED}aa)",
+    accent = "#${ACCENT}",
+    secondary = "#${SECONDARY}",
+    surface = "#${SURFACE}",
+    elevated = "#${ELEVATED}",
+    background = "#${BG}",
+    foreground = "#${FG}",
+}
+EOF
+    cat > "$HOME/.config/hypr/theme-colors.conf" <<EOF
+\$col_active_border = rgba(${ACCENT}ee) rgba(${SECONDARY}ee) 45deg
+\$col_inactive_border = rgba(${ELEVATED}aa)
+EOF
     local lua="hl.config({ general = { col = { active_border = { colors = { \"rgba(${ACCENT}ee)\", \"rgba(${SECONDARY}ee)\" }, angle = 45 }, inactive_border = \"rgba(${ELEVATED}aa)\" } } })"
     hyprctl eval "$lua" >/dev/null 2>&1 \
         || { hyprctl keyword general:col.active_border "rgba(${ACCENT}ee) rgba(${SECONDARY}ee) 45deg" >/dev/null 2>&1
@@ -158,7 +194,6 @@ apply() {
     "$HOME/.local/bin/matugen-icons-sync" >/dev/null 2>&1 &
     "$HOME/.local/bin/wlogout-icons-sync" >/dev/null 2>&1 &
     dunstctl reload >/dev/null 2>&1 || true
-    pkill -SIGUSR2 waybar 2>/dev/null || (/home/delata/.local/bin/waybar &)
     killall -USR1 kitty 2>/dev/null || true
     ln -sfn "$img" "$STATE"
 }

@@ -1,0 +1,640 @@
+pragma Singleton
+import QtQuick
+import Quickshell
+import Quickshell.Io
+import Quickshell.Services.Mpris
+import "."
+
+Singleton {
+    id: root
+
+    // Bind top-level property so Quickshell.Services.Mpris initializes its D-Bus watcher immediately
+    readonly property var rawPlayers: (Mpris.players && Mpris.players.values) ? Mpris.players.values : []
+
+    readonly property string artCacheDir: (Quickshell.env("HOME") || "/home/delata") + "/.cache/quickshell/art"
+    property var resolvedLocalArt: ({})
+    property var failedLocalArt: ({})
+    property string pendingArtSource: ""
+    property string pendingArtCache: ""
+
+    property string manualPlayerKey: ""
+    property bool userPinned: false
+    property var _lastPlayingKeys: ({})
+
+    // Post-seek lockout state (1.2s window so stale position updates never roll back the slider knob)
+    property double _seekingLockoutUntil: 0
+    property double _lockedPosition: 0
+    property double _lastTickMs: 0
+    property real displayPosition: 0
+
+    Component.onCompleted: {
+        Quickshell.execDetached(["mkdir", "-p", root.artCacheDir]);
+    }
+
+    function _playerShortName(p) {
+        if (!p) return "";
+        var dbus = String(p.dbusName || "");
+        var prefix = "org.mpris.MediaPlayer2.";
+        if (dbus.indexOf(prefix) === 0) {
+            return dbus.slice(prefix.length);
+        }
+        return String(p.identity || "").toLowerCase();
+    }
+
+    function _playerBaseName(p) {
+        var shortName = _playerShortName(p);
+        if (!shortName) return "";
+        return shortName.split(".")[0].toLowerCase();
+    }
+
+    function _decodeLocalPath(url) {
+        if (!url) return "";
+        var s = String(url).trim();
+        if (s.indexOf("file://") === 0) {
+            try {
+                return decodeURIComponent(s.slice(7));
+            } catch (e) {
+                return s.slice(7);
+            }
+        }
+        if (s.indexOf("/") === 0) {
+            return s;
+        }
+        return "";
+    }
+
+    function _hashString(str) {
+        var s = String(str || "");
+        var h1 = 0x811c9dc5;
+        for (var i = 0; i < s.length; i++) {
+            h1 ^= s.charCodeAt(i);
+            h1 = Math.imul(h1, 0x01000193) >>> 0;
+        }
+        return ("00000000" + h1.toString(16)).slice(-8);
+    }
+
+    function _cacheFileForLocalPath(localPath) {
+        if (!localPath) return "";
+        var slashIdx = localPath.lastIndexOf("/");
+        var base = slashIdx >= 0 ? localPath.slice(slashIdx + 1) : localPath;
+        var safePrefix = base.replace(/\.[^.]+$/, "").replace(/[^A-Za-z0-9_-]/g, "_").replace(/_+/g, "_").replace(/^_|_$/g, "").slice(0, 24);
+        var hash = _hashString(localPath);
+        return root.artCacheDir + "/" + (safePrefix ? (safePrefix + "_" + hash) : hash) + ".jpg";
+    }
+
+    function _extractYoutubeId(text) {
+        var s = String(text || "");
+        if (!s) return "";
+        var urlMatch = s.match(/(?:youtube\.com\/(?:watch\?.*?v=|shorts\/|embed\/)|youtu\.be\/)([A-Za-z0-9_-]{11})/);
+        if (urlMatch && urlMatch[1]) return urlMatch[1];
+        var bracketMatch = s.match(/\[([A-Za-z0-9_-]{11})\](?:\.[A-Za-z0-9]{2,5})?(?:\s*-\s*mpv)?$/i)
+            || s.match(/\[([A-Za-z0-9_-]{11})\]/);
+        if (bracketMatch && bracketMatch[1]) return bracketMatch[1];
+        return "";
+    }
+
+    function _cleanLocalAndYtdlpMetadata(rawTitle, rawArtist, url) {
+        var t = String(rawTitle || "").trim();
+        var a = String(rawArtist || "").trim();
+
+        // Strip trailing " - mpv" window suffix if present
+        t = t.replace(/\s+-\s+mpv$/i, "").trim();
+
+        // Strip video/audio file extensions (.webm, .mp4, .mkv, .mp3, .flac, .m4a, .opus, .ogg, .wav)
+        t = t.replace(/\.(webm|mp4|mkv|mp3|flac|m4a|opus|ogg|wav|avi|mov)$/i, "").trim();
+
+        // Strip trailing yt-dlp bracketed 11-char ID (e.g. " [dFl9KIX1WpU]")
+        t = t.replace(/\s*\[[A-Za-z0-9_-]{11}\]$/g, "").trim();
+
+        // Strip leading tags like "[MV] ", "[M/V] ", "[Official Video] ", "[Official Music Video] "
+        t = t.replace(/^\[(?:MV|M\/V|Official\s+Music\s+Video|Official\s+Video|Official\s+Audio|Lyric\s+Video|Performance\s+Video|Special\s+Clip)\]\s*/i, "").trim();
+
+        var isGenericArtist = !a || a.toLowerCase().indexOf("local media") === 0;
+        if (isGenericArtist) {
+            if (t.indexOf(" - ") !== -1 && t.toLowerCase().indexOf(" - playlist by ") === -1) {
+                var dashParts = t.split(" - ");
+                a = dashParts[0].trim();
+                t = dashParts.slice(1).join(" - ").trim();
+            } else if (t.indexOf(" _ ") !== -1) {
+                var underParts = t.split(" _ ");
+                a = underParts[0].trim();
+                t = underParts.slice(1).join(" _ ").trim();
+            }
+        }
+
+        return { title: t, artist: a };
+    }
+
+    function _cleanTitleFromUrl(url) {
+        var localPath = _decodeLocalPath(url);
+        if (!localPath) return "";
+        var slashIdx = localPath.lastIndexOf("/");
+        return slashIdx >= 0 ? localPath.slice(slashIdx + 1) : localPath;
+    }
+
+    function _extractTrackMeta(p) {
+        if (!p) {
+            return { title: "", artist: "", album: "", url: "", localPath: "", ytId: "", rawArtUrl: "" };
+        }
+        var meta = p.metadata || {};
+        var url = String(meta["xesam:url"] || "").trim();
+        var rawTitle = String(p.trackTitle || meta["xesam:title"] || "").trim();
+        var rawArtist = String(p.trackArtist || meta["xesam:artist"] || "").trim();
+        var rawAlbum = String(p.trackAlbum || meta["xesam:album"] || "").trim();
+        var rawArtUrl = String(p.trackArtUrl || meta["mpris:artUrl"] || "").trim();
+        var localPath = _decodeLocalPath(url);
+
+        var fileNameStem = _cleanTitleFromUrl(url);
+        if (!rawTitle && fileNameStem) {
+            rawTitle = fileNameStem;
+        }
+
+        // Capture YouTube ID from URL, raw title, or filename before stripping
+        var ytId = _extractYoutubeId(url) || _extractYoutubeId(rawTitle) || _extractYoutubeId(fileNameStem);
+
+        // Clean Spotify web tab titles if artist is empty
+        if (!rawArtist && rawTitle.indexOf(" | Spotify") !== -1) {
+            var clean = rawTitle.replace(" | Spotify", "").trim();
+            if (clean.indexOf(" • ") !== -1) {
+                var bulletParts = clean.split(" • ");
+                rawTitle = bulletParts[0].trim();
+                rawArtist = bulletParts.slice(1).join(" • ").trim();
+            } else if (clean.toLowerCase().indexOf(" - playlist by ") === -1 && clean.indexOf(" - ") !== -1) {
+                var dashParts = clean.split(" - ");
+                rawTitle = dashParts[0].trim();
+                rawArtist = dashParts.slice(1).join(" - ").trim();
+            } else {
+                rawTitle = clean;
+            }
+        }
+
+        // Apply smart yt-dlp & local filename cleanup
+        var cleaned = _cleanLocalAndYtdlpMetadata(rawTitle, rawArtist, url);
+        rawTitle = cleaned.title;
+        rawArtist = cleaned.artist;
+
+        var base = _playerBaseName(p);
+        if (!rawTitle && !rawArtist && base) {
+            rawTitle = formatPlayerName(p);
+        }
+
+        return {
+            title: rawTitle,
+            artist: rawArtist,
+            album: rawAlbum,
+            url: url,
+            localPath: localPath,
+            ytId: ytId,
+            rawArtUrl: rawArtUrl
+        };
+    }
+
+    // Score candidate player matching mpris-marquee.py:
+    // Playing (+1000), Paused (+500), spotify/mpv/vlc (+300), plasma-browser-integration (+250),
+    // firefox/chrome/chromium/brave (+50), has artist (+200), non-trivial title (+50), " - playlist by " (-400).
+    function candidateScore(p) {
+        if (!p) return -9999;
+        var score = 0;
+        if (p.playbackState === MprisPlaybackState.Playing || p.isPlaying) {
+            score += 1000;
+        } else if (p.playbackState === MprisPlaybackState.Paused) {
+            score += 500;
+        }
+
+        var base = _playerBaseName(p);
+        if (base === "spotify" || base === "mpv" || base === "vlc") {
+            score += 300;
+        } else if (base.indexOf("plasma-browser-integration") !== -1) {
+            score += 250;
+        } else if (base === "firefox" || base === "chrome" || base === "chromium" || base === "brave") {
+            score += 50;
+        }
+
+        var meta = _extractTrackMeta(p);
+        if (meta.artist) {
+            score += 200;
+        }
+        var lowerTitle = meta.title.toLowerCase();
+        if (lowerTitle.indexOf(" - playlist by ") !== -1) {
+            score -= 400;
+        } else if (meta.title && lowerTitle !== base) {
+            score += 50;
+        }
+
+        return score;
+    }
+
+    // Deduplicated and scored list of players
+    readonly property var players: {
+        var list = root.rawPlayers || [];
+        if (list.length === 0) return [];
+
+        // 1. Deduplicate bare instance aliases (e.g. discard bare 'vlc' when 'vlc.instanceN' exists)
+        var instanceBases = {};
+        for (var i = 0; i < list.length; i++) {
+            var sn = _playerShortName(list[i]);
+            if (sn.indexOf(".") !== -1) {
+                instanceBases[sn.split(".")[0].toLowerCase()] = true;
+            }
+        }
+        var dedup = [];
+        for (var j = 0; j < list.length; j++) {
+            var p = list[j];
+            var shortName = _playerShortName(p);
+            if (shortName.indexOf(".") === -1 && instanceBases[shortName.toLowerCase()]) {
+                continue;
+            }
+            dedup.push(p);
+        }
+        if (dedup.length === 0) dedup = list.slice();
+
+        // 2. Prefer plasma-browser-integration over raw browser MPRIS so YouTube seeking/position works accurately
+        var hasPbi = false;
+        for (var k = 0; k < dedup.length; k++) {
+            if (_playerBaseName(dedup[k]).indexOf("plasma-browser-integration") !== -1) {
+                hasPbi = true;
+                break;
+            }
+        }
+        if (hasPbi) {
+            var withoutRawBrowsers = [];
+            for (var m = 0; m < dedup.length; m++) {
+                var b = _playerBaseName(dedup[m]);
+                if (b === "firefox" || b === "brave" || b === "chrome" || b === "chromium") {
+                    continue;
+                }
+                withoutRawBrowsers.push(dedup[m]);
+            }
+            if (withoutRawBrowsers.length > 0) {
+                dedup = withoutRawBrowsers;
+            }
+        }
+
+        // 3. Sort by candidateScore descending
+        var sorted = dedup.slice();
+        sorted.sort(function(a, b) {
+            return root.candidateScore(b) - root.candidateScore(a);
+        });
+        return sorted;
+    }
+
+    readonly property int playerCount: players.length
+    readonly property bool hasPlayer: players.length > 0
+
+    // Watch for newly playing players so we automatically switch to a player that transitions to Playing
+    onPlayersChanged: _checkAutoSwitch()
+
+    function _checkAutoSwitch() {
+        var list = root.players;
+        var currentPlaying = {};
+        var newlyPlayingKey = "";
+        for (var i = 0; i < list.length; i++) {
+            var p = list[i];
+            var key = String(p.dbusName || "");
+            var isPl = (p.playbackState === MprisPlaybackState.Playing || p.isPlaying);
+            if (isPl) {
+                currentPlaying[key] = true;
+                if (!root._lastPlayingKeys[key] && !newlyPlayingKey) {
+                    newlyPlayingKey = key;
+                }
+            }
+        }
+        root._lastPlayingKeys = currentPlaying;
+        if (newlyPlayingKey) {
+            root.manualPlayerKey = newlyPlayingKey;
+            root.userPinned = false;
+        }
+    }
+
+    readonly property var activePlayer: {
+        var list = root.players;
+        if (list.length === 0) return null;
+
+        if (root.userPinned && root.manualPlayerKey) {
+            for (var i = 0; i < list.length; i++) {
+                if (String(list[i].dbusName || "") === root.manualPlayerKey) {
+                    return list[i];
+                }
+            }
+        }
+
+        return list[0];
+    }
+
+    onActivePlayerChanged: {
+        _seekingLockoutUntil = 0;
+        _syncPositionFromPlayer(true);
+        _ensureLocalArtwork();
+    }
+
+    function cyclePlayer() {
+        var list = root.players;
+        if (list.length <= 1) return;
+        var cur = root.activePlayer;
+        var idx = -1;
+        for (var i = 0; i < list.length; i++) {
+            if (list[i] === cur) {
+                idx = i;
+                break;
+            }
+        }
+        var nextPlayer = list[(idx + 1) % list.length];
+        root.manualPlayerKey = String(nextPlayer.dbusName || "");
+        root.userPinned = true;
+    }
+
+    function formatPlayerName(p) {
+        var target = p || root.activePlayer;
+        if (!target) return "No Player";
+        var base = _playerBaseName(target);
+        if (base.indexOf("plasma-browser-integration") !== -1) return "Firefox";
+        if (base === "vlc") return "VLC";
+        if (base === "mpv") return "mpv";
+        if (!base) return String(target.identity || "Player");
+        return base.charAt(0).toUpperCase() + base.slice(1);
+    }
+
+    function playerIconFor(p, forBarPill) {
+        var target = p || root.activePlayer;
+        if (!target) return "\uDB80\uDF86"; // 󰎆
+        var isPl = (target.playbackState === MprisPlaybackState.Playing || target.isPlaying);
+        if (forBarPill && !isPl) {
+            return "\uf04c"; //  classic FontAwesome pause icon in bar pill
+        }
+        var base = _playerBaseName(target);
+        var meta = _extractTrackMeta(target);
+        var urlLower = meta.url.toLowerCase();
+        if (urlLower.indexOf("spotify") !== -1 || base.indexOf("spotify") !== -1) return "\uDB81\uDC87"; // 󰓇
+        if (base.indexOf("firefox") !== -1 || base.indexOf("plasma-browser-integration") !== -1) return "\uDB80\uDE39"; // 󰈹
+        if (base.indexOf("mpv") !== -1) return "\uDB81\uDC39"; // 󰐹
+        if (base.indexOf("vlc") !== -1) return "\uDB81\uDD7C"; // 󰕼
+        if (base.indexOf("brave") !== -1) return "\uDB81\uDD9F"; // 󰖟
+        if (base.indexOf("chrome") !== -1 || base.indexOf("chromium") !== -1) return "\uDB80\uDEAF"; // 󰊯
+        return "\uDB80\uDF86"; // 󰎆
+    }
+
+    readonly property bool isPlaying: activePlayer
+        ? (activePlayer.playbackState === MprisPlaybackState.Playing || activePlayer.isPlaying)
+        : false
+
+    readonly property bool isPaused: activePlayer
+        ? (activePlayer.playbackState === MprisPlaybackState.Paused)
+        : false
+
+    readonly property string statusText: {
+        if (!activePlayer) return "Inactive";
+        if (isPlaying) return "Playing";
+        if (isPaused) return "Paused";
+        return "Stopped";
+    }
+
+    readonly property var _activeMeta: _extractTrackMeta(activePlayer)
+    on_ActiveMetaChanged: _ensureLocalArtwork()
+
+    readonly property string title: _activeMeta.title || (activePlayer ? formatPlayerName(activePlayer) : "No media playing")
+    readonly property string artist: _activeMeta.artist
+    readonly property string displayArtist: {
+        if (_activeMeta.artist) return _activeMeta.artist;
+        if (!activePlayer) return "Launch an MPRIS player";
+        var pName = formatPlayerName(activePlayer);
+        if (_activeMeta.url.indexOf("file://") === 0) return "Local Media (" + pName + ")";
+        return pName;
+    }
+    readonly property string album: _activeMeta.album
+    readonly property string pageUrl: _activeMeta.url
+    readonly property string playerName: formatPlayerName(activePlayer)
+    readonly property string playerIcon: playerIconFor(activePlayer, false)
+    readonly property string barIcon: playerIconFor(activePlayer, true)
+
+    readonly property string barText: {
+        if (!activePlayer) return "";
+        if (artist) return title + " \u2014 " + artist;
+        return title;
+    }
+
+    readonly property string switcherLabel: {
+        if (!activePlayer) return "\uDB80\uDF86 No Player";
+        var base = playerIcon + " " + playerName;
+        return playerCount > 1 ? (base + "  \u21C4") : base;
+    }
+
+    // ---------------- Asynchronous Local Artwork Extraction ----------------
+    function _ensureLocalArtwork() {
+        var meta = root._activeMeta;
+        if (!meta || meta.rawArtUrl !== "" || !meta.localPath) return;
+        var localPath = meta.localPath;
+        if (root.resolvedLocalArt[localPath] || root.failedLocalArt[localPath]) return;
+
+        var cachePath = _cacheFileForLocalPath(localPath);
+        if (!cachePath) return;
+
+        if (artExtractProc.running) {
+            if (artExtractProc.srcPath !== localPath) {
+                root.pendingArtSource = localPath;
+                root.pendingArtCache = cachePath;
+            }
+            return;
+        }
+
+        artExtractProc.srcPath = localPath;
+        artExtractProc.cachePath = cachePath;
+        artExtractProc.running = true;
+    }
+
+    Process {
+        id: artExtractProc
+        property string srcPath: ""
+        property string cachePath: ""
+        command: [
+            "bash", "-c",
+            "SRC=\"$1\"; CACHE=\"$2\"; " +
+            "mkdir -p \"$(dirname \"$CACHE\")\"; " +
+            "if [ -s \"$CACHE\" ]; then echo 'OK'; exit 0; fi; " +
+            "case \"${SRC,,}\" in " +
+            "  *.mp3|*.flac|*.m4a|*.ogg|*.opus|*.wav) " +
+            "    ffmpeg -nostdin -loglevel error -y -i \"$SRC\" -an -frames:v 1 -vf 'crop=min(iw\\,ih):min(iw\\,ih),scale=300:300' -c:v mjpeg -q:v 2 \"$CACHE\" 2>/dev/null || true " +
+            "    ;; " +
+            "  *) " +
+            "    ffmpeg -nostdin -loglevel error -y -ss 5 -i \"$SRC\" -an -frames:v 1 -vf 'crop=min(iw\\,ih):min(iw\\,ih),scale=300:300' -c:v mjpeg -q:v 2 \"$CACHE\" 2>/dev/null || true; " +
+            "    if [ ! -s \"$CACHE\" ]; then " +
+            "      ffmpeg -nostdin -loglevel error -y -ss 1 -i \"$SRC\" -an -frames:v 1 -vf 'crop=min(iw\\,ih):min(iw\\,ih),scale=300:300' -c:v mjpeg -q:v 2 \"$CACHE\" 2>/dev/null || true; " +
+            "    fi " +
+            "    ;; " +
+            "esac; " +
+            "if [ -s \"$CACHE\" ]; then echo 'OK'; else rm -f \"$CACHE\"; echo 'FAIL'; fi",
+            "_",
+            artExtractProc.srcPath,
+            artExtractProc.cachePath
+        ]
+        stdout: StdioCollector {
+            waitForEnd: true
+            onStreamFinished: {
+                var out = String(text || "").trim();
+                var sPath = artExtractProc.srcPath;
+                var cPath = artExtractProc.cachePath;
+                if (out.indexOf("OK") !== -1 && sPath && cPath) {
+                    var nextMap = {};
+                    for (var k in root.resolvedLocalArt) nextMap[k] = root.resolvedLocalArt[k];
+                    nextMap[sPath] = "file://" + cPath;
+                    root.resolvedLocalArt = nextMap;
+                } else if (sPath) {
+                    var failMap = {};
+                    for (var fk in root.failedLocalArt) failMap[fk] = root.failedLocalArt[fk];
+                    failMap[sPath] = true;
+                    root.failedLocalArt = failMap;
+                }
+
+                if (root.pendingArtSource !== "" && root.pendingArtCache !== "") {
+                    var nextSrc = root.pendingArtSource;
+                    var nextCache = root.pendingArtCache;
+                    root.pendingArtSource = "";
+                    root.pendingArtCache = "";
+                    artExtractProc.srcPath = nextSrc;
+                    artExtractProc.cachePath = nextCache;
+                    artExtractProc.running = true;
+                }
+            }
+        }
+    }
+
+    // Resolve artwork URL:
+    // Step A: direct player.trackArtUrl if non-empty
+    // Step B/C: extracted local artwork in ~/.cache/quickshell/art/<key>.jpg
+    // Step D: YouTube ID fallback (from URL or yt-dlp [11-char-id] filename/title)
+    readonly property string artUrl: {
+        var meta = _activeMeta;
+        if (meta.rawArtUrl) return meta.rawArtUrl;
+        if (meta.localPath && root.resolvedLocalArt[meta.localPath]) {
+            return root.resolvedLocalArt[meta.localPath];
+        }
+        if (meta.ytId) {
+            return "https://i.ytimg.com/vi/" + meta.ytId + "/hqdefault.jpg";
+        }
+        return "";
+    }
+
+    readonly property real length: {
+        if (!activePlayer) return 0;
+        var len = Number(activePlayer.length || 0);
+        if (len > 0 && isFinite(len)) return len;
+        var meta = activePlayer.metadata || {};
+        var rawMicro = Number(meta["mpris:length"] || 0);
+        if (rawMicro > 0 && isFinite(rawMicro)) return rawMicro / 1000000.0;
+        return 0;
+    }
+
+    readonly property bool canSeek: activePlayer ? Boolean(activePlayer.canSeek || length > 0) : false
+    readonly property real position: displayPosition
+
+    function formatTime(seconds) {
+        if (seconds === undefined || seconds === null || isNaN(seconds) || seconds < 0) {
+            return "--:--";
+        }
+        var total = Math.floor(seconds);
+        var hours = Math.floor(total / 3600);
+        var minutes = Math.floor((total % 3600) / 60);
+        var secs = total % 60;
+        var mm = String(minutes).padStart(2, "0");
+        var ss = String(secs).padStart(2, "0");
+        if (hours > 0) {
+            return hours + ":" + mm + ":" + ss;
+        }
+        return mm + ":" + ss;
+    }
+
+    function _syncPositionFromPlayer(force) {
+        if (!root.activePlayer) {
+            root.displayPosition = 0;
+            return;
+        }
+        var now = Date.now();
+        if (!force && now < root._seekingLockoutUntil) {
+            if (root.isPlaying && root._lastTickMs > 0) {
+                var dt = (now - root._lastTickMs) / 1000.0;
+                if (dt > 0 && dt < 2.5) {
+                    root._lockedPosition += dt;
+                    if (root.length > 0) {
+                        root._lockedPosition = Math.min(root._lockedPosition, root.length);
+                    }
+                    root.displayPosition = root._lockedPosition;
+                }
+            }
+            root._lastTickMs = now;
+            return;
+        }
+        root._lastTickMs = now;
+        var rawPos = Number(root.activePlayer.position || 0);
+        if (!isFinite(rawPos) || rawPos < 0) rawPos = 0;
+        if (root.length > 0) {
+            rawPos = Math.min(rawPos, root.length);
+        }
+        root.displayPosition = rawPos;
+    }
+
+    function seekTo(seconds) {
+        if (!root.activePlayer || !root.canSeek) return;
+        var target = Math.max(0, Number(seconds || 0));
+        if (root.length > 0) {
+            target = Math.min(target, root.length);
+        }
+        var now = Date.now();
+        root._seekingLockoutUntil = now + 1200;
+        root._lockedPosition = target;
+        root._lastTickMs = now;
+        root.displayPosition = target;
+        root.activePlayer.position = target;
+    }
+
+    function togglePlaying() {
+        if (!root.activePlayer) return;
+        root.activePlayer.togglePlaying();
+    }
+
+    function next() {
+        if (!root.activePlayer) return;
+        root.activePlayer.next();
+    }
+
+    function previous() {
+        if (!root.activePlayer) return;
+        root.activePlayer.previous();
+    }
+
+    function stepVolume(delta) {
+        var step = delta > 0 ? 0.05 : -0.05;
+        if (root.activePlayer && root.activePlayer.volumeSupported) {
+            var nextVol = Math.max(0.0, Math.min(1.0, Number(root.activePlayer.volume || 0) + step));
+            root.activePlayer.volume = nextVol;
+        } else {
+            Audio.stepVolume(delta);
+        }
+    }
+
+    // Poll position smoothly while activePlayer exists
+    Timer {
+        interval: 500
+        running: root.hasPlayer
+        repeat: true
+        onTriggered: {
+            root._checkAutoSwitch();
+            root._ensureLocalArtwork();
+            if (root.activePlayer && root.activePlayer.positionSupported) {
+                root.activePlayer.positionChanged();
+            }
+            root._syncPositionFromPlayer(false);
+        }
+    }
+
+    Connections {
+        target: root.activePlayer
+        function onPostTrackChanged() {
+            root._seekingLockoutUntil = 0;
+            root._syncPositionFromPlayer(true);
+            root._ensureLocalArtwork();
+        }
+        function onPlaybackStateChanged() {
+            root._checkAutoSwitch();
+            root._syncPositionFromPlayer(false);
+        }
+    }
+}

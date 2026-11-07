@@ -1,0 +1,234 @@
+import QtQuick
+import Quickshell
+import Quickshell.Io
+import "theme"
+import "windows"
+import "services"
+
+ShellRoot {
+    id: root
+
+    // Instantiate the floating top bar on every connected screen
+    Variants {
+        model: Quickshell.screens
+
+        Bar {
+            required property var modelData
+            screen: modelData
+        }
+    }
+
+    // Instantiate the native OSD overlay on every connected screen
+    Variants {
+        model: Quickshell.screens
+
+        OsdOverlay {
+            required property var modelData
+            screen: modelData
+        }
+    }
+
+    // Native right-side hardware popup cards
+    AudioCard {}
+    BluetoothCard {}
+    NetworkCard {}
+
+    // IPC bridge referencing the standalone wallpaper-carousel configuration
+    // (~/.config/quickshell/wallpaper-carousel/ is invoked via -p ~/.config/quickshell/wallpaper-carousel)
+    IpcHandler {
+        target: "wallpaper"
+        function toggle() {
+            Quickshell.execDetached(["/home/delata/.local/bin/wallpaper-carousel"]);
+        }
+    }
+
+    IpcHandler {
+        target: "theme"
+        function dump(): string {
+            return JSON.stringify({
+                bg: Colors.bg.toString(),
+                surface: Colors.surface.toString(),
+                elevated: Colors.elevated.toString(),
+                fg: Colors.fg.toString(),
+                muted: Colors.muted.toString(),
+                accent: Colors.accent.toString(),
+                secondary: Colors.secondary.toString(),
+                warning: Colors.warning.toString(),
+                critical: Colors.critical.toString()
+            });
+        }
+    }
+
+    IpcHandler {
+        target: "hypr"
+        function state(): string {
+            return JSON.stringify({
+                active: Hyprland.activeWorkspaceId,
+                occupied: Hyprland.occupiedWorkspaces,
+                urgent: Hyprland.urgentWorkspaces
+            });
+        }
+        function cycle(delta: int): void { Hyprland.cycleWorkspace(delta); }
+        function goto(id: int): void { Hyprland.focusWorkspace(id); }
+    }
+
+    IpcHandler {
+        target: "popups"
+        function toggle(name: string): string {
+            var isOpen = Popups.toggle(name);
+            return JSON.stringify({ activeName: Popups.activeName, open: isOpen });
+        }
+        function closeAll(): string {
+            Popups.closeAll();
+            return JSON.stringify({ activeName: Popups.activeName });
+        }
+        function status(): string {
+            return JSON.stringify({ activeName: Popups.activeName });
+        }
+    }
+
+    IpcHandler {
+        target: "media"
+        function status(): string {
+            return JSON.stringify({
+                hasPlayer: Media.hasPlayer,
+                playerCount: Media.playerCount,
+                playerName: Media.playerName,
+                playerIcon: Media.playerIcon,
+                barIcon: Media.barIcon,
+                barText: Media.barText,
+                switcherLabel: Media.switcherLabel,
+                statusText: Media.statusText,
+                isPlaying: Media.isPlaying,
+                isPaused: Media.isPaused,
+                title: Media.title,
+                artist: Media.artist,
+                displayArtist: Media.displayArtist,
+                album: Media.album,
+                artUrl: Media.artUrl,
+                pageUrl: Media.pageUrl,
+                position: Math.round(Media.position),
+                length: Math.round(Media.length),
+                canSeek: Media.canSeek
+            });
+        }
+        function playPause(): string {
+            Media.togglePlaying();
+            return status();
+        }
+        function next(): string {
+            Media.next();
+            return status();
+        }
+        function previous(): string {
+            Media.previous();
+            return status();
+        }
+        function cyclePlayer(): string {
+            Media.cyclePlayer();
+            return status();
+        }
+    }
+
+    IpcHandler {
+        target: "reminders"
+        function dump(): string {
+            return JSON.stringify({
+                dataPath: Reminders.dataPath,
+                events: Reminders.events
+            });
+        }
+        function add(dateKey: string, text: string): string {
+            Reminders.addReminder(dateKey, text);
+            return JSON.stringify(Reminders.getReminders(dateKey));
+        }
+        function remove(dateKey: string, index: int): string {
+            Reminders.removeReminder(dateKey, index);
+            return JSON.stringify(Reminders.getReminders(dateKey));
+        }
+    }
+
+    IpcHandler {
+        target: "hardware"
+        function status(): string {
+            return JSON.stringify({
+                audio: {
+                    sink: Audio.description,
+                    volume: Audio.volume,
+                    muted: Audio.muted,
+                    icon: Audio.icon,
+                    tooltip: Audio.tooltip,
+                    source: Audio.sourceDescription,
+                    sourceVolume: Audio.sourceVolume,
+                    sourceMuted: Audio.sourceMuted,
+                    sinksCount: Audio.sinks.length,
+                    sourcesCount: Audio.sources.length,
+                    streamsCount: Audio.streams.length,
+                    streams: Audio.streams
+                },
+                power: {
+                    present: Power.isPresent,
+                    percentage: Power.percentage,
+                    discharging: Power.discharging,
+                    charging: Power.charging,
+                    fullyCharged: Power.fullyCharged,
+                    chargeThresholdActive: Power.chargeThresholdActive,
+                    visibleInBar: Power.visibleInBar,
+                    warning: Power.isWarning,
+                    critical: Power.isCritical,
+                    label: Power.label,
+                    tooltip: Power.tooltip
+                },
+                bluetooth: {
+                    enabled: Bluetooth.enabled,
+                    discovering: Bluetooth.discovering,
+                    connected: Bluetooth.connected,
+                    state: Bluetooth.state,
+                    devices: Bluetooth.connectedNames,
+                    connectedCount: Bluetooth.connectedList.length,
+                    pairedCount: Bluetooth.pairedList.length,
+                    availableCount: Bluetooth.availableList.length,
+                    icon: Bluetooth.icon,
+                    tooltip: Bluetooth.tooltip
+                },
+                network: {
+                    kind: Network.kind,
+                    wifiEnabled: Network.wifiEnabled,
+                    interfaceName: Network.interfaceName,
+                    ssid: Network.ssid,
+                    signalStrength: Network.signalStrength,
+                    networksCount: Network.networks.length,
+                    icon: Network.icon,
+                    tooltip: Network.tooltip
+                },
+                tray: {
+                    count: Tray.count
+                },
+                popups: {
+                    activeName: Popups.activeName
+                }
+            });
+        }
+        function stepVolume(delta: int): string {
+            Audio.stepVolume(delta);
+            return JSON.stringify({ volume: Audio.volume, muted: Audio.muted });
+        }
+        function toggleMute(): string {
+            Audio.toggleMute();
+            return JSON.stringify({ volume: Audio.volume, muted: Audio.muted });
+        }
+    }
+
+    IpcHandler {
+        target: "osd"
+        function volumeUp(step: int): string { return Osd.volumeUp(step); }
+        function volumeDown(step: int): string { return Osd.volumeDown(step); }
+        function toggleMute(): string { return Osd.toggleMute(); }
+        function micMute(): string { return Osd.micMute(); }
+        function brightnessUp(step: int): string { return Osd.brightnessUp(step); }
+        function brightnessDown(step: int): string { return Osd.brightnessDown(step); }
+        function toggle(kind: string): string { return Osd.toggle(kind); }
+        function status(): string { return Osd.statusJson(); }
+        function hide(): string { Osd.hide(); return Osd.statusJson(); }
+    }
+}

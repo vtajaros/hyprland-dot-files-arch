@@ -6,9 +6,16 @@
 CONFIG_DIR="$HOME/.config/quickshell/wallpaper-carousel"
 JSON_FILE="$CONFIG_DIR/wallpapers.json"
 
-# Toggle: close if already open
-if pgrep -f "quickshell.*wallpaper-carousel" >/dev/null 2>&1; then
-    pkill -f "quickshell.*wallpaper-carousel"
+# Toggle: close if already open (graceful IPC dismissal with fallback)
+if pgrep -f "[q]uickshell.*wallpaper-carousel" >/dev/null 2>&1; then
+    quickshell ipc -p "$CONFIG_DIR" call app close >/dev/null 2>&1
+    for i in {1..7}; do
+        if ! pgrep -f "[q]uickshell.*wallpaper-carousel" >/dev/null 2>&1; then
+            exit 0
+        fi
+        sleep 0.04
+    done
+    pkill -f "[q]uickshell.*wallpaper-carousel" 2>/dev/null || true
     exit 0
 fi
 
@@ -41,4 +48,4 @@ killall -q rofi 2>/dev/null || true
 
 export CURRENT_WALLPAPER="$(readlink -f "$HOME/.cache/current_wallpaper" 2>/dev/null)"
 export QML_XHR_ALLOW_FILE_READ=1
-exec quickshell -c wallpaper-carousel
+exec quickshell -p "$CONFIG_DIR"

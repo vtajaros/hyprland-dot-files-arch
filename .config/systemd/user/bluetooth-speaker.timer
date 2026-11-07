@@ -1,0 +1,9 @@
+[Unit]
+Description=Delay Bluetooth speaker auto-connect
+
+[Timer]
+OnBootSec=20sec
+Unit=bluetooth-speaker.service
+
+[Install]
+WantedBy=timers.target
