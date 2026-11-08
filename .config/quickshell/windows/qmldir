@@ -6,3 +6,4 @@ AudioCard 1.0 AudioCard.qml
 BluetoothCard 1.0 BluetoothCard.qml
 NetworkCard 1.0 NetworkCard.qml
 HksCard 1.0 HksCard.qml
+PowerMenuCard 1.0 PowerMenuCard.qml

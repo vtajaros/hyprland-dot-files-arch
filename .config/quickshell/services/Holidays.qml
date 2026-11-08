@@ -14,6 +14,9 @@ Singleton {
     property string currentRegion: "ph_en"
     property string currentRegionName: "Philippines"
     property bool autoAddReminders: true
+    property bool showWeekNumbers: true
+    property string clockDateFormat: "ddd, MMM dd"
+    property string clockTimeFormat: "24h"
     property var availableRegions: []
     property var holidayDays: ({})
     property int loadedYear: new Date().getFullYear()
@@ -49,6 +52,9 @@ Singleton {
                 if (parsed.region) root.currentRegion = parsed.region;
                 if (parsed.regionName) root.currentRegionName = parsed.regionName;
                 if (typeof parsed.autoAddReminders === "boolean") root.autoAddReminders = parsed.autoAddReminders;
+                if (typeof parsed.showWeekNumbers === "boolean") root.showWeekNumbers = parsed.showWeekNumbers;
+                if (parsed.clockDateFormat !== undefined) root.clockDateFormat = String(parsed.clockDateFormat);
+                if (parsed.clockTimeFormat) root.clockTimeFormat = parsed.clockTimeFormat;
                 return;
             } catch (e) {
                 console.warn("[Holidays] Failed to parse settings:", e);
@@ -73,11 +79,49 @@ Singleton {
         var data = {
             region: root.currentRegion,
             regionName: root.currentRegionName,
-            autoAddReminders: root.autoAddReminders
+            autoAddReminders: root.autoAddReminders,
+            showWeekNumbers: root.showWeekNumbers,
+            clockDateFormat: root.clockDateFormat,
+            clockTimeFormat: root.clockTimeFormat
         };
         _savingInternally = true;
         settingsFile.setText(JSON.stringify(data, null, 2) + "\n");
         _savingInternally = false;
+        revision++;
+    }
+
+    function setShowWeekNumbers(val) {
+        root.showWeekNumbers = Boolean(val);
+        saveSettings();
+    }
+
+    function setClockDateFormat(fmt) {
+        root.clockDateFormat = String(fmt !== undefined ? fmt : "");
+        saveSettings();
+    }
+
+    function setClockTimeFormat(fmt) {
+        root.clockTimeFormat = (fmt === "12h") ? "12h" : "24h";
+        saveSettings();
+    }
+
+    function normalizeDateFormat(fmt) {
+        if (!fmt) return "ddd, MMM dd";
+        var s = String(fmt);
+        s = s.replace(/Y{3,4}/g, "yyyy");
+        s = s.replace(/Y{2}/g, "yy");
+        s = s.replace(/D{4}/g, "dddd");
+        s = s.replace(/D{3}/g, "ddd");
+        s = s.replace(/D{2}/g, "dd");
+        return s;
+    }
+
+    function formatClock(dateObj) {
+        var d = dateObj || new Date();
+        var timeFmt = (root.clockTimeFormat === "12h") ? "hh:mm AP" : "HH:mm";
+        var dateFmt = normalizeDateFormat(root.clockDateFormat).trim();
+        var fullFmt = dateFmt ? (dateFmt + " " + timeFmt) : timeFmt;
+        return Qt.formatDateTime(d, fullFmt);
     }
 
     function setRegion(code, name) {

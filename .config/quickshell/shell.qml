@@ -87,6 +87,28 @@ ShellRoot {
     }
 
     IpcHandler {
+        target: "calendar"
+        function toggleSettings(): string {
+            var target = Popups._panels["calendar"];
+            if (target) {
+                if (!target.open) target.open = true;
+                target.settingsOpen = !target.settingsOpen;
+                return JSON.stringify({ open: target.open, settingsOpen: target.settingsOpen });
+            }
+            return JSON.stringify({ error: "panel not found" });
+        }
+        function setShowWeekNumbers(show: bool): void {
+            Holidays.setShowWeekNumbers(show);
+        }
+        function setTimeFormat(fmt: string): void {
+            Holidays.setClockTimeFormat(fmt);
+        }
+        function setDateFormat(fmt: string): void {
+            Holidays.setClockDateFormat(fmt);
+        }
+    }
+
+    IpcHandler {
         target: "media"
         function status(): string {
             return JSON.stringify({

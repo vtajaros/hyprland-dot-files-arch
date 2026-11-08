@@ -67,8 +67,8 @@ PanelWindow {
         anchorItem: networkSlot
     }
 
-    HksCard {
-        id: hksPopup
+    PowerMenuCard {
+        id: powerPopup
         barWindow: barWindow
         anchorItem: archSlot
     }
@@ -120,7 +120,7 @@ PanelWindow {
                 MouseArea {
                     anchors.fill: parent
                     cursorShape: Qt.PointingHandCursor
-                    onClicked: Popups.toggle("hks")
+                    onClicked: Popups.toggle("power")
                 }
             }
 
@@ -146,7 +146,7 @@ PanelWindow {
             property date now: new Date()
 
             Text {
-                text: Qt.formatDateTime(clockPill.now, "ddd, MMM dd HH:mm")
+                text: Holidays.formatClock(clockPill.now)
                 font.family: Metrics.fontMain
                 font.pixelSize: Metrics.fontSize
                 font.weight: Metrics.fontWeight

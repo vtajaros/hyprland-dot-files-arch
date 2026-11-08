@@ -29,6 +29,7 @@ PopupPanel {
     property int selectedDay: todayDate.getDate()
     property bool userExpanded: false
     property bool settingsOpen: false
+    property string settingsTab: "display"
 
     onViewYearChanged: Holidays.loadHolidaysForYear(viewYear)
 
@@ -228,7 +229,7 @@ PopupPanel {
             Text {
                 anchors.left: parent.left
                 anchors.verticalCenter: parent.verticalCenter
-                text: "\uDB80\uDCED  " + Qt.formatDate(root.todayDate, "ddd, MMM dd yyyy")
+                text: "\uDB80\uDCED  " + Qt.formatDate(root.todayDate, "dddd, MMM dd yyyy")
                 font.family: Metrics.fontMain
                 font.pixelSize: 13
                 font.weight: Font.Bold
@@ -239,43 +240,6 @@ PopupPanel {
                 anchors.right: parent.right
                 anchors.verticalCenter: parent.verticalCenter
                 spacing: 6
-
-                // Reminder Count Badge (󰥔 N or 󰥔 +)
-                Rectangle {
-                    height: 22
-                    width: badgeLabel.implicitWidth + 16
-                    radius: 6
-                    color: badgeMouse.containsMouse ? Colors.accent : Colors.surface
-                    border.width: 1
-                    border.color: Colors.alpha(Colors.accent, 0.45)
-
-                    Behavior on color { ColorAnimation { duration: 120 } }
-
-                    Text {
-                        id: badgeLabel
-                        anchors.centerIn: parent
-                        text: root.selectedReminderCount > 0
-                            ? ("\uDB81\uDD54 " + root.selectedReminderCount)
-                            : "\uDB81\uDD54 +"
-                        font.family: Metrics.fontMain
-                        font.pixelSize: 11
-                        font.weight: Font.DemiBold
-                        color: badgeMouse.containsMouse ? Colors.bg : Colors.accent
-                    }
-
-                    MouseArea {
-                        id: badgeMouse
-                        anchors.fill: parent
-                        hoverEnabled: true
-                        cursorShape: Qt.PointingHandCursor
-                        onClicked: {
-                            root.userExpanded = !root.userExpanded;
-                            if (root.userExpanded) {
-                                Qt.callLater(function() { reminderInput.forceActiveFocus(); });
-                            }
-                        }
-                    }
-                }
 
                 // Today Pill Button
                 Rectangle {
@@ -307,7 +271,7 @@ PopupPanel {
                     }
                 }
 
-                // Settings Button (󰒓)
+                // Settings Button ()
                 Rectangle {
                     height: 22
                     width: 24
@@ -320,7 +284,7 @@ PopupPanel {
 
                     Text {
                         anchors.centerIn: parent
-                        text: "\uDB80\uDF93"
+                        text: "\uf013"
                         font.family: Metrics.fontMain
                         font.pixelSize: 12
                         color: (root.settingsOpen || settingsMouse.containsMouse) ? Colors.bg : Colors.accent
@@ -508,7 +472,8 @@ PopupPanel {
                     spacing: 2
 
                     Text {
-                        Layout.preferredWidth: 30
+                        visible: Holidays.showWeekNumbers
+                        Layout.preferredWidth: Holidays.showWeekNumbers ? 30 : 0
                         horizontalAlignment: Text.AlignHCenter
                         text: "CW"
                         font.family: Metrics.fontMain
@@ -544,7 +509,8 @@ PopupPanel {
 
                         // ISO-8601 Week Number Cell
                         Text {
-                            Layout.preferredWidth: 30
+                            visible: Holidays.showWeekNumbers
+                            Layout.preferredWidth: Holidays.showWeekNumbers ? 30 : 0
                             Layout.preferredHeight: 24
                             horizontalAlignment: Text.AlignHCenter
                             verticalAlignment: Text.AlignVCenter
@@ -946,7 +912,7 @@ PopupPanel {
             }
         }
 
-        // ---------------- 4. Holiday Settings View (Shown when settingsOpen is true) ----------------
+        // ---------------- 4. Calendar Settings View (Shown when settingsOpen is true) ----------------
         Rectangle {
             id: settingsContainer
             Layout.fillWidth: true
@@ -972,7 +938,7 @@ PopupPanel {
 
                     Text {
                         Layout.fillWidth: true
-                        text: "\uDB80\uDF93  Holiday Settings"
+                        text: "\uf013  Calendar Settings"
                         font.family: Metrics.fontMain
                         font.pixelSize: 12
                         font.weight: Font.Bold
@@ -1003,347 +969,683 @@ PopupPanel {
                     }
                 }
 
+                // Tab Switcher Row
+                RowLayout {
+                    Layout.fillWidth: true
+                    spacing: 4
+
+                    Rectangle {
+                        Layout.fillWidth: true
+                        Layout.preferredHeight: 24
+                        radius: 4
+                        readonly property bool isSelected: root.settingsTab === "display"
+                        color: isSelected ? Colors.accent : (displayTabMouse.containsMouse ? Colors.alpha(Colors.accent, 0.2) : Colors.alpha(Colors.bg, 0.5))
+                        border.width: 1
+                        border.color: isSelected ? Colors.accent : Colors.alpha(Colors.accent, 0.3)
+
+                        Behavior on color { ColorAnimation { duration: 100 } }
+
+                        Text {
+                            anchors.centerIn: parent
+                            text: "Display & Clock"
+                            font.family: Metrics.fontMain
+                            font.pixelSize: 10
+                            font.weight: parent.isSelected ? Font.Bold : Font.Normal
+                            color: parent.isSelected ? Colors.bg : Colors.fg
+                        }
+
+                        MouseArea {
+                            id: displayTabMouse
+                            anchors.fill: parent
+                            hoverEnabled: true
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: root.settingsTab = "display"
+                        }
+                    }
+
+                    Rectangle {
+                        Layout.fillWidth: true
+                        Layout.preferredHeight: 24
+                        radius: 4
+                        readonly property bool isSelected: root.settingsTab === "holidays"
+                        color: isSelected ? Colors.accent : (holidaysTabMouse.containsMouse ? Colors.alpha(Colors.accent, 0.2) : Colors.alpha(Colors.bg, 0.5))
+                        border.width: 1
+                        border.color: isSelected ? Colors.accent : Colors.alpha(Colors.accent, 0.3)
+
+                        Behavior on color { ColorAnimation { duration: 100 } }
+
+                        Text {
+                            anchors.centerIn: parent
+                            text: "Holidays"
+                            font.family: Metrics.fontMain
+                            font.pixelSize: 10
+                            font.weight: parent.isSelected ? Font.Bold : Font.Normal
+                            color: parent.isSelected ? Colors.bg : Colors.fg
+                        }
+
+                        MouseArea {
+                            id: holidaysTabMouse
+                            anchors.fill: parent
+                            hoverEnabled: true
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: root.settingsTab = "holidays"
+                        }
+                    }
+                }
+
                 Rectangle {
                     Layout.fillWidth: true
                     height: 1
                     color: Colors.alpha(Colors.accent, 0.25)
                 }
 
-                // Current Region Card
-                Rectangle {
+                // ================= TAB 1: Display & Clock =================
+                ColumnLayout {
                     Layout.fillWidth: true
-                    Layout.preferredHeight: 30
-                    radius: 5
-                    color: Colors.alpha(Colors.bg, 0.65)
-                    border.width: 1
-                    border.color: Colors.alpha(Colors.accent, 0.35)
+                    visible: root.settingsTab === "display"
+                    spacing: 8
+
+                    // 1. Calendar View Options
+                    Text {
+                        text: "CALENDAR DISPLAY"
+                        font.family: Metrics.fontMain
+                        font.pixelSize: 10
+                        font.weight: Font.Bold
+                        color: Colors.accent
+                    }
 
                     RowLayout {
-                        anchors.fill: parent
-                        anchors.leftMargin: 8
-                        anchors.rightMargin: 8
-                        spacing: 6
-
-                        Text {
-                            text: "\uDB80\uDCED"
-                            font.family: Metrics.fontMain
-                            font.pixelSize: 12
-                            color: Colors.warning
-                        }
-
-                        Text {
-                            Layout.fillWidth: true
-                            text: Holidays.currentRegionName
-                            font.family: Metrics.fontMain
-                            font.pixelSize: 11
-                            font.weight: Font.Bold
-                            color: Colors.fg
-                            elide: Text.ElideRight
-                        }
-
-                        Text {
-                            text: "(" + Holidays.currentRegion + ")"
-                            font.family: Metrics.fontMain
-                            font.pixelSize: 10
-                            color: Colors.alpha(Colors.fg, 0.5)
-                        }
-                    }
-                }
-
-                // Presets Title
-                Text {
-                    text: "Select Country:"
-                    font.family: Metrics.fontMain
-                    font.pixelSize: 10
-                    font.weight: Font.DemiBold
-                    color: Colors.alpha(Colors.fg, 0.70)
-                }
-
-                // Quick Presets Row
-                RowLayout {
-                    id: presetsRow
-                    Layout.fillWidth: true
-                    spacing: 4
-
-                    readonly property var presets: [
-                        { label: "Philippines", code: "ph_en" },
-                        { label: "US", code: "us_en-us" },
-                        { label: "Japan", code: "jp_en-us" },
-                        { label: "UK", code: "gb-eaw_en-gb" }
-                    ]
-
-                    Repeater {
-                        model: presetsRow.presets
+                        Layout.fillWidth: true
+                        spacing: 8
 
                         Rectangle {
-                            id: presetBtn
-                            required property var modelData
-                            Layout.fillWidth: true
-                            Layout.preferredHeight: 24
-                            radius: 4
-                            readonly property bool isSelected: Holidays.currentRegion === modelData.code
-                            color: isSelected
-                                ? Colors.accent
-                                : (pm.containsMouse ? Colors.alpha(Colors.accent, 0.2) : Colors.alpha(Colors.bg, 0.5))
+                            width: 16
+                            height: 16
+                            radius: 3
+                            color: Holidays.showWeekNumbers ? Colors.accent : Colors.surface
                             border.width: 1
-                            border.color: isSelected ? Colors.accent : Colors.alpha(Colors.accent, 0.3)
-
-                            Behavior on color { ColorAnimation { duration: 100 } }
+                            border.color: Colors.accent
 
                             Text {
                                 anchors.centerIn: parent
-                                text: presetBtn.modelData.label
+                                text: Holidays.showWeekNumbers ? "\u2713" : ""
                                 font.family: Metrics.fontMain
                                 font.pixelSize: 10
-                                font.weight: presetBtn.isSelected ? Font.Bold : Font.Normal
-                                color: presetBtn.isSelected ? Colors.bg : Colors.fg
+                                font.weight: Font.Bold
+                                color: Colors.bg
                             }
 
                             MouseArea {
-                                id: pm
                                 anchors.fill: parent
-                                hoverEnabled: true
                                 cursorShape: Qt.PointingHandCursor
-                                onClicked: Holidays.setRegion(presetBtn.modelData.code, presetBtn.modelData.label)
+                                onClicked: Holidays.setShowWeekNumbers(!Holidays.showWeekNumbers)
                             }
                         }
-                    }
-                }
-
-                // Search Box
-                Rectangle {
-                    Layout.fillWidth: true
-                    Layout.preferredHeight: 26
-                    radius: 5
-                    color: Colors.surface
-                    border.width: 1
-                    border.color: countrySearchInput.activeFocus ? Colors.accent : Colors.alpha(Colors.accent, 0.4)
-
-                    TextInput {
-                        id: countrySearchInput
-                        anchors.fill: parent
-                        leftPadding: 6
-                        rightPadding: 6
-                        verticalAlignment: TextInput.AlignVCenter
-                        clip: true
-                        selectByMouse: true
-                        font.family: Metrics.fontMain
-                        font.pixelSize: 11
-                        color: Colors.fg
-                        selectionColor: Colors.accent
-                        selectedTextColor: Colors.bg
 
                         Text {
-                            anchors.fill: parent
-                            leftPadding: 6
-                            verticalAlignment: Text.AlignVCenter
-                            visible: !countrySearchInput.text && !countrySearchInput.activeFocus
-                            text: "Search 170+ countries / regions..."
+                            Layout.fillWidth: true
+                            text: "Show week numbers (CW)"
                             font.family: Metrics.fontMain
                             font.pixelSize: 11
-                            color: Colors.alpha(Colors.fg, 0.4)
+                            color: Colors.fg
+
+                            MouseArea {
+                                anchors.fill: parent
+                                cursorShape: Qt.PointingHandCursor
+                                onClicked: Holidays.setShowWeekNumbers(!Holidays.showWeekNumbers)
+                            }
                         }
                     }
-                }
 
-                // Filtered Search Results
-                Flickable {
-                    id: searchFlick
-                    Layout.fillWidth: true
-                    Layout.preferredHeight: searchCol.implicitHeight > 0 ? Math.min(76, searchCol.implicitHeight) : 0
-                    visible: countrySearchInput.text.trim().length > 0
-                    contentWidth: width
-                    contentHeight: searchCol.implicitHeight
-                    clip: true
+                    Rectangle {
+                        Layout.fillWidth: true
+                        height: 1
+                        color: Colors.alpha(Colors.accent, 0.20)
+                    }
 
-                    ColumnLayout {
-                        id: searchCol
-                        width: parent.width
-                        spacing: 2
+                    // 2. Bar Clock Customization
+                    Text {
+                        text: "TOP BAR CLOCK"
+                        font.family: Metrics.fontMain
+                        font.pixelSize: 10
+                        font.weight: Font.Bold
+                        color: Colors.accent
+                    }
 
-                        readonly property var matches: {
-                            var q = countrySearchInput.text.trim().toLowerCase();
-                            if (!q) return [];
-                            var list = Holidays.availableRegions;
-                            var res = [];
-                            for (var i = 0; i < list.length; i++) {
-                                var it = list[i];
-                                if ((it.name && it.name.toLowerCase().indexOf(q) !== -1) ||
-                                    (it.code && it.code.toLowerCase().indexOf(q) !== -1) ||
-                                    (it.countryCode && it.countryCode.toLowerCase().indexOf(q) !== -1)) {
-                                    res.push(it);
-                                    if (res.length >= 6) break;
-                                }
-                            }
-                            return res;
+                    // Time Format Row
+                    RowLayout {
+                        Layout.fillWidth: true
+                        spacing: 6
+
+                        Text {
+                            text: "Time:"
+                            font.family: Metrics.fontMain
+                            font.pixelSize: 10
+                            color: Colors.muted
+                            Layout.preferredWidth: 38
                         }
 
+                        Rectangle {
+                            Layout.fillWidth: true
+                            Layout.preferredHeight: 22
+                            radius: 4
+                            readonly property bool isSelected: Holidays.clockTimeFormat === "24h"
+                            color: isSelected ? Colors.accent : (milMouse.containsMouse ? Colors.alpha(Colors.accent, 0.2) : Colors.alpha(Colors.bg, 0.5))
+                            border.width: 1
+                            border.color: isSelected ? Colors.accent : Colors.alpha(Colors.accent, 0.3)
+
+                            Text {
+                                anchors.centerIn: parent
+                                text: "24h (Military)"
+                                font.family: Metrics.fontMain
+                                font.pixelSize: 10
+                                font.weight: parent.isSelected ? Font.Bold : Font.Normal
+                                color: parent.isSelected ? Colors.bg : Colors.fg
+                            }
+
+                            MouseArea {
+                                id: milMouse
+                                anchors.fill: parent
+                                cursorShape: Qt.PointingHandCursor
+                                onClicked: Holidays.setClockTimeFormat("24h")
+                            }
+                        }
+
+                        Rectangle {
+                            Layout.fillWidth: true
+                            Layout.preferredHeight: 22
+                            radius: 4
+                            readonly property bool isSelected: Holidays.clockTimeFormat === "12h"
+                            color: isSelected ? Colors.accent : (ampmMouse.containsMouse ? Colors.alpha(Colors.accent, 0.2) : Colors.alpha(Colors.bg, 0.5))
+                            border.width: 1
+                            border.color: isSelected ? Colors.accent : Colors.alpha(Colors.accent, 0.3)
+
+                            Text {
+                                anchors.centerIn: parent
+                                text: "12h (AM / PM)"
+                                font.family: Metrics.fontMain
+                                font.pixelSize: 10
+                                font.weight: parent.isSelected ? Font.Bold : Font.Normal
+                                color: parent.isSelected ? Colors.bg : Colors.fg
+                            }
+
+                            MouseArea {
+                                id: ampmMouse
+                                anchors.fill: parent
+                                cursorShape: Qt.PointingHandCursor
+                                onClicked: Holidays.setClockTimeFormat("12h")
+                            }
+                        }
+                    }
+
+                    // Date Format Presets
+                    Text {
+                        text: "Date Presets:"
+                        font.family: Metrics.fontMain
+                        font.pixelSize: 10
+                        color: Colors.muted
+                    }
+
+                    GridLayout {
+                        Layout.fillWidth: true
+                        columns: 2
+                        columnSpacing: 4
+                        rowSpacing: 4
+
+                        readonly property var presets: [
+                            { label: "Sun, Nov 08", fmt: "ddd, MMM dd" },
+                            { label: "Sunday, Nov 08", fmt: "dddd, MMM dd" },
+                            { label: "Nov 08, 2026", fmt: "MMM dd, yyyy" },
+                            { label: "11/08/2026", fmt: "MM/dd/yyyy" }
+                        ]
+
                         Repeater {
-                            model: searchCol.matches
+                            model: parent.presets
 
                             Rectangle {
-                                id: matchRow
+                                id: datePresetBtn
                                 required property var modelData
                                 Layout.fillWidth: true
                                 Layout.preferredHeight: 22
                                 radius: 4
-                                color: rm.containsMouse ? Colors.alpha(Colors.accent, 0.25) : Colors.alpha(Colors.bg, 0.45)
+                                readonly property bool isSelected: Holidays.clockDateFormat === modelData.fmt
+                                color: isSelected ? Colors.accent : (dpm.containsMouse ? Colors.alpha(Colors.accent, 0.2) : Colors.alpha(Colors.bg, 0.5))
                                 border.width: 1
-                                border.color: Colors.alpha(Colors.accent, 0.2)
+                                border.color: isSelected ? Colors.accent : Colors.alpha(Colors.accent, 0.3)
 
-                                RowLayout {
-                                    anchors.fill: parent
-                                    anchors.leftMargin: 6
-                                    anchors.rightMargin: 6
-
-                                    Text {
-                                        Layout.fillWidth: true
-                                        text: matchRow.modelData.name + " (" + matchRow.modelData.code + ")"
-                                        font.family: Metrics.fontMain
-                                        font.pixelSize: 10
-                                        color: Colors.fg
-                                        elide: Text.ElideRight
-                                    }
-
-                                    Text {
-                                        text: matchRow.modelData.countryCode
-                                        font.family: Metrics.fontMain
-                                        font.pixelSize: 9
-                                        color: Colors.accent
-                                    }
+                                Text {
+                                    anchors.centerIn: parent
+                                    text: datePresetBtn.modelData.label
+                                    font.family: Metrics.fontMain
+                                    font.pixelSize: 9
+                                    font.weight: datePresetBtn.isSelected ? Font.Bold : Font.Normal
+                                    color: datePresetBtn.isSelected ? Colors.bg : Colors.fg
                                 }
 
                                 MouseArea {
-                                    id: rm
+                                    id: dpm
                                     anchors.fill: parent
-                                    hoverEnabled: true
                                     cursorShape: Qt.PointingHandCursor
                                     onClicked: {
-                                        Holidays.setRegion(matchRow.modelData.code, matchRow.modelData.name);
-                                        countrySearchInput.text = "";
+                                        Holidays.setClockDateFormat(datePresetBtn.modelData.fmt);
+                                        customFormatInput.text = datePresetBtn.modelData.fmt;
                                     }
                                 }
                             }
                         }
                     }
-                }
 
-                Rectangle {
-                    Layout.fillWidth: true
-                    height: 1
-                    color: Colors.alpha(Colors.accent, 0.25)
-                }
-
-                // Auto-add toggle
-                RowLayout {
-                    Layout.fillWidth: true
-                    spacing: 8
+                    // Custom Date Format input
+                    Text {
+                        text: "Custom format (e.g. MM DDD YYY, YYYY-MM-DD):"
+                        font.family: Metrics.fontMain
+                        font.pixelSize: 9
+                        color: Colors.muted
+                    }
 
                     Rectangle {
-                        width: 16
-                        height: 16
-                        radius: 3
-                        color: Holidays.autoAddReminders ? Colors.accent : Colors.surface
+                        Layout.fillWidth: true
+                        Layout.preferredHeight: 26
+                        radius: 5
+                        color: Colors.surface
                         border.width: 1
-                        border.color: Colors.accent
+                        border.color: customFormatInput.activeFocus ? Colors.accent : Colors.alpha(Colors.accent, 0.4)
+
+                        TextInput {
+                            id: customFormatInput
+                            anchors.fill: parent
+                            leftPadding: 6
+                            rightPadding: 6
+                            verticalAlignment: TextInput.AlignVCenter
+                            clip: true
+                            selectByMouse: true
+                            font.family: Metrics.fontMain
+                            font.pixelSize: 11
+                            color: Colors.fg
+                            selectionColor: Colors.accent
+                            selectedTextColor: Colors.bg
+                            text: Holidays.clockDateFormat
+
+                            onTextEdited: {
+                                Holidays.setClockDateFormat(text);
+                            }
+                        }
+                    }
+
+                    // Live Bar Preview
+                    RowLayout {
+                        Layout.fillWidth: true
+                        spacing: 6
 
                         Text {
-                            anchors.centerIn: parent
-                            text: Holidays.autoAddReminders ? "\u2713" : ""
+                            text: "Preview:"
                             font.family: Metrics.fontMain
                             font.pixelSize: 10
-                            font.weight: Font.Bold
-                            color: Colors.bg
+                            color: Colors.muted
                         }
 
-                        MouseArea {
+                        Rectangle {
+                            Layout.fillWidth: true
+                            Layout.preferredHeight: 24
+                            radius: 6
+                            color: Colors.alpha(Colors.accent, 0.15)
+                            border.width: 1
+                            border.color: Colors.alpha(Colors.accent, 0.40)
+
+                            Text {
+                                anchors.centerIn: parent
+                                text: Holidays.formatClock(root.todayDate)
+                                font.family: Metrics.fontMain
+                                font.pixelSize: 11
+                                font.weight: Font.Bold
+                                color: Colors.accent
+                            }
+                        }
+                    }
+                }
+
+                // ================= TAB 2: Holidays =================
+                ColumnLayout {
+                    Layout.fillWidth: true
+                    visible: root.settingsTab === "holidays"
+                    spacing: 8
+
+                    // Current Region Card
+                    Rectangle {
+                        Layout.fillWidth: true
+                        Layout.preferredHeight: 30
+                        radius: 5
+                        color: Colors.alpha(Colors.bg, 0.65)
+                        border.width: 1
+                        border.color: Colors.alpha(Colors.accent, 0.35)
+
+                        RowLayout {
                             anchors.fill: parent
-                            cursorShape: Qt.PointingHandCursor
-                            onClicked: Holidays.setAutoAddReminders(!Holidays.autoAddReminders)
+                            anchors.leftMargin: 8
+                            anchors.rightMargin: 8
+                            spacing: 6
+
+                            Text {
+                                text: "\uDB80\uDCED"
+                                font.family: Metrics.fontMain
+                                font.pixelSize: 12
+                                color: Colors.warning
+                            }
+
+                            Text {
+                                Layout.fillWidth: true
+                                text: Holidays.currentRegionName
+                                font.family: Metrics.fontMain
+                                font.pixelSize: 11
+                                font.weight: Font.Bold
+                                color: Colors.fg
+                                elide: Text.ElideRight
+                            }
+
+                            Text {
+                                text: "(" + Holidays.currentRegion + ")"
+                                font.family: Metrics.fontMain
+                                font.pixelSize: 10
+                                color: Colors.alpha(Colors.fg, 0.5)
+                            }
                         }
                     }
 
+                    // Presets Title
+                    Text {
+                        text: "Select Country:"
+                        font.family: Metrics.fontMain
+                        font.pixelSize: 10
+                        font.weight: Font.DemiBold
+                        color: Colors.alpha(Colors.fg, 0.70)
+                    }
+
+                    // Quick Presets Row
+                    RowLayout {
+                        id: presetsRow
+                        Layout.fillWidth: true
+                        spacing: 4
+
+                        readonly property var presets: [
+                            { label: "Philippines", code: "ph_en" },
+                            { label: "US", code: "us_en-us" },
+                            { label: "Japan", code: "jp_en-us" },
+                            { label: "UK", code: "gb-eaw_en-gb" }
+                        ]
+
+                        Repeater {
+                            model: presetsRow.presets
+
+                            Rectangle {
+                                id: presetBtn
+                                required property var modelData
+                                Layout.fillWidth: true
+                                Layout.preferredHeight: 24
+                                radius: 4
+                                readonly property bool isSelected: Holidays.currentRegion === modelData.code
+                                color: isSelected
+                                    ? Colors.accent
+                                    : (pm.containsMouse ? Colors.alpha(Colors.accent, 0.2) : Colors.alpha(Colors.bg, 0.5))
+                                border.width: 1
+                                border.color: isSelected ? Colors.accent : Colors.alpha(Colors.accent, 0.3)
+
+                                Behavior on color { ColorAnimation { duration: 100 } }
+
+                                Text {
+                                    anchors.centerIn: parent
+                                    text: presetBtn.modelData.label
+                                    font.family: Metrics.fontMain
+                                    font.pixelSize: 10
+                                    font.weight: presetBtn.isSelected ? Font.Bold : Font.Normal
+                                    color: presetBtn.isSelected ? Colors.bg : Colors.fg
+                                }
+
+                                MouseArea {
+                                    id: pm
+                                    anchors.fill: parent
+                                    hoverEnabled: true
+                                    cursorShape: Qt.PointingHandCursor
+                                    onClicked: Holidays.setRegion(presetBtn.modelData.code, presetBtn.modelData.label)
+                                }
+                            }
+                        }
+                    }
+
+                    // Search Box
+                    Rectangle {
+                        Layout.fillWidth: true
+                        Layout.preferredHeight: 26
+                        radius: 5
+                        color: Colors.surface
+                        border.width: 1
+                        border.color: countrySearchInput.activeFocus ? Colors.accent : Colors.alpha(Colors.accent, 0.4)
+
+                        TextInput {
+                            id: countrySearchInput
+                            anchors.fill: parent
+                            leftPadding: 6
+                            rightPadding: 6
+                            verticalAlignment: TextInput.AlignVCenter
+                            clip: true
+                            selectByMouse: true
+                            font.family: Metrics.fontMain
+                            font.pixelSize: 11
+                            color: Colors.fg
+                            selectionColor: Colors.accent
+                            selectedTextColor: Colors.bg
+
+                            Text {
+                                anchors.fill: parent
+                                leftPadding: 6
+                                verticalAlignment: Text.AlignVCenter
+                                visible: !countrySearchInput.text && !countrySearchInput.activeFocus
+                                text: "Search 170+ countries / regions..."
+                                font.family: Metrics.fontMain
+                                font.pixelSize: 11
+                                color: Colors.alpha(Colors.fg, 0.4)
+                            }
+                        }
+                    }
+
+                    // Filtered Search Results
+                    Flickable {
+                        id: searchFlick
+                        Layout.fillWidth: true
+                        Layout.preferredHeight: searchCol.implicitHeight > 0 ? Math.min(76, searchCol.implicitHeight) : 0
+                        visible: countrySearchInput.text.trim().length > 0
+                        contentWidth: width
+                        contentHeight: searchCol.implicitHeight
+                        clip: true
+
+                        ColumnLayout {
+                            id: searchCol
+                            width: parent.width
+                            spacing: 2
+
+                            readonly property var matches: {
+                                var q = countrySearchInput.text.trim().toLowerCase();
+                                if (!q) return [];
+                                var list = Holidays.availableRegions;
+                                var res = [];
+                                for (var i = 0; i < list.length; i++) {
+                                    var it = list[i];
+                                    if ((it.name && it.name.toLowerCase().indexOf(q) !== -1) ||
+                                        (it.code && it.code.toLowerCase().indexOf(q) !== -1) ||
+                                        (it.countryCode && it.countryCode.toLowerCase().indexOf(q) !== -1)) {
+                                        res.push(it);
+                                        if (res.length >= 6) break;
+                                    }
+                                }
+                                return res;
+                            }
+
+                            Repeater {
+                                model: searchCol.matches
+
+                                Rectangle {
+                                    id: matchRow
+                                    required property var modelData
+                                    Layout.fillWidth: true
+                                    Layout.preferredHeight: 22
+                                    radius: 4
+                                    color: rm.containsMouse ? Colors.alpha(Colors.accent, 0.25) : Colors.alpha(Colors.bg, 0.45)
+                                    border.width: 1
+                                    border.color: Colors.alpha(Colors.accent, 0.2)
+
+                                    RowLayout {
+                                        anchors.fill: parent
+                                        anchors.leftMargin: 6
+                                        anchors.rightMargin: 6
+
+                                        Text {
+                                            Layout.fillWidth: true
+                                            text: matchRow.modelData.name + " (" + matchRow.modelData.code + ")"
+                                            font.family: Metrics.fontMain
+                                            font.pixelSize: 10
+                                            color: Colors.fg
+                                            elide: Text.ElideRight
+                                        }
+
+                                        Text {
+                                            text: matchRow.modelData.countryCode
+                                            font.family: Metrics.fontMain
+                                            font.pixelSize: 9
+                                            color: Colors.accent
+                                        }
+                                    }
+
+                                    MouseArea {
+                                        id: rm
+                                        anchors.fill: parent
+                                        hoverEnabled: true
+                                        cursorShape: Qt.PointingHandCursor
+                                        onClicked: {
+                                            Holidays.setRegion(matchRow.modelData.code, matchRow.modelData.name);
+                                            countrySearchInput.text = "";
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    Rectangle {
+                        Layout.fillWidth: true
+                        height: 1
+                        color: Colors.alpha(Colors.accent, 0.25)
+                    }
+
+                    // Auto-add toggle
+                    RowLayout {
+                        Layout.fillWidth: true
+                        spacing: 8
+
+                        Rectangle {
+                            width: 16
+                            height: 16
+                            radius: 3
+                            color: Holidays.autoAddReminders ? Colors.accent : Colors.surface
+                            border.width: 1
+                            border.color: Colors.accent
+
+                            Text {
+                                anchors.centerIn: parent
+                                text: Holidays.autoAddReminders ? "\u2713" : ""
+                                font.family: Metrics.fontMain
+                                font.pixelSize: 10
+                                font.weight: Font.Bold
+                                color: Colors.bg
+                            }
+
+                            MouseArea {
+                                anchors.fill: parent
+                                cursorShape: Qt.PointingHandCursor
+                                onClicked: Holidays.setAutoAddReminders(!Holidays.autoAddReminders)
+                            }
+                        }
+
+                        Text {
+                            Layout.fillWidth: true
+                            text: "Auto-add holidays to reminders"
+                            font.family: Metrics.fontMain
+                            font.pixelSize: 11
+                            color: Colors.fg
+                        }
+                    }
+
+                    // Action Buttons: [Sync to Reminders] [Clear]
+                    RowLayout {
+                        Layout.fillWidth: true
+                        spacing: 6
+
+                        Rectangle {
+                            Layout.fillWidth: true
+                            Layout.preferredHeight: 26
+                            radius: 5
+                            color: syncHolidaysMouse.containsMouse ? Colors.accent : Colors.surface
+                            border.width: 1
+                            border.color: Colors.accent
+
+                            Behavior on color { ColorAnimation { duration: 120 } }
+
+                            Text {
+                                anchors.centerIn: parent
+                                text: "\uDB81\uDD54  Sync to Reminders"
+                                font.family: Metrics.fontMain
+                                font.pixelSize: 11
+                                font.weight: Font.Bold
+                                color: syncHolidaysMouse.containsMouse ? Colors.bg : Colors.accent
+                            }
+
+                            MouseArea {
+                                id: syncHolidaysMouse
+                                anchors.fill: parent
+                                hoverEnabled: true
+                                cursorShape: Qt.PointingHandCursor
+                                onClicked: Holidays.syncHolidays(root.viewYear)
+                            }
+                        }
+
+                        Rectangle {
+                            Layout.preferredWidth: 80
+                            Layout.preferredHeight: 26
+                            radius: 5
+                            color: clearHolidaysMouse.containsMouse ? Colors.critical : Colors.surface
+                            border.width: 1
+                            border.color: Colors.alpha(Colors.critical, 0.5)
+
+                            Behavior on color { ColorAnimation { duration: 120 } }
+
+                            Text {
+                                anchors.centerIn: parent
+                                text: "\u2715 Clear"
+                                font.family: Metrics.fontMain
+                                font.pixelSize: 11
+                                font.weight: Font.Bold
+                                color: clearHolidaysMouse.containsMouse ? Colors.bg : Colors.critical
+                            }
+
+                            MouseArea {
+                                id: clearHolidaysMouse
+                                anchors.fill: parent
+                                hoverEnabled: true
+                                cursorShape: Qt.PointingHandCursor
+                                onClicked: Holidays.removeHolidays()
+                            }
+                        }
+                    }
+
+                    // Status Text
                     Text {
                         Layout.fillWidth: true
-                        text: "Auto-add holidays to reminders"
+                        visible: Holidays.statusMessage.length > 0
+                        text: Holidays.statusMessage
                         font.family: Metrics.fontMain
-                        font.pixelSize: 11
-                        color: Colors.fg
+                        font.pixelSize: 10
+                        font.italic: true
+                        color: Colors.accent
+                        horizontalAlignment: Text.AlignHCenter
                     }
-                }
-
-                // Action Buttons: [Sync to Reminders] [Clear]
-                RowLayout {
-                    Layout.fillWidth: true
-                    spacing: 6
-
-                    Rectangle {
-                        Layout.fillWidth: true
-                        Layout.preferredHeight: 26
-                        radius: 5
-                        color: syncHolidaysMouse.containsMouse ? Colors.accent : Colors.surface
-                        border.width: 1
-                        border.color: Colors.accent
-
-                        Behavior on color { ColorAnimation { duration: 120 } }
-
-                        Text {
-                            anchors.centerIn: parent
-                            text: "\uDB81\uDD54  Sync to Reminders"
-                            font.family: Metrics.fontMain
-                            font.pixelSize: 11
-                            font.weight: Font.Bold
-                            color: syncHolidaysMouse.containsMouse ? Colors.bg : Colors.accent
-                        }
-
-                        MouseArea {
-                            id: syncHolidaysMouse
-                            anchors.fill: parent
-                            hoverEnabled: true
-                            cursorShape: Qt.PointingHandCursor
-                            onClicked: Holidays.syncHolidays(root.viewYear)
-                        }
-                    }
-
-                    Rectangle {
-                        Layout.preferredWidth: 80
-                        Layout.preferredHeight: 26
-                        radius: 5
-                        color: clearHolidaysMouse.containsMouse ? Colors.critical : Colors.surface
-                        border.width: 1
-                        border.color: Colors.alpha(Colors.critical, 0.5)
-
-                        Behavior on color { ColorAnimation { duration: 120 } }
-
-                        Text {
-                            anchors.centerIn: parent
-                            text: "\u2715 Clear"
-                            font.family: Metrics.fontMain
-                            font.pixelSize: 11
-                            font.weight: Font.Bold
-                            color: clearHolidaysMouse.containsMouse ? Colors.bg : Colors.critical
-                        }
-
-                        MouseArea {
-                            id: clearHolidaysMouse
-                            anchors.fill: parent
-                            hoverEnabled: true
-                            cursorShape: Qt.PointingHandCursor
-                            onClicked: Holidays.removeHolidays()
-                        }
-                    }
-                }
-
-                // Status Text
-                Text {
-                    Layout.fillWidth: true
-                    visible: Holidays.statusMessage.length > 0
-                    text: Holidays.statusMessage
-                    font.family: Metrics.fontMain
-                    font.pixelSize: 10
-                    font.italic: true
-                    color: Colors.accent
-                    horizontalAlignment: Text.AlignHCenter
                 }
             }
         }

@@ -237,8 +237,9 @@ PanelWindow {
 
     readonly property real cardX: {
         var sw = (root.width > 0) ? root.width : 1536;
-        var minX = minSafeX;
-        var maxX = maxSafeX;
+        var minMargin = 14;
+        var minX = fuseWithBar ? minSafeX : minMargin;
+        var maxX = fuseWithBar ? maxSafeX : (sw - minMargin - cardWidth);
 
         if (leftAligned) {
             var lm = (leftMargin > 0) ? leftMargin : 14;

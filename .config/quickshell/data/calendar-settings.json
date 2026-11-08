@@ -1,5 +1,8 @@
 {
   "region": "ph_en",
   "regionName": "Philippines",
-  "autoAddReminders": true
+  "autoAddReminders": true,
+  "showWeekNumbers": false,
+  "clockDateFormat": "ddd, MMM dd",
+  "clockTimeFormat": "24h"
 }
