@@ -76,6 +76,18 @@ PanelWindow {
     readonly property real morphB: Metrics.borderSize
     readonly property real rawFilletR: Math.min(cardRadius, 12)
     readonly property real rawCornerR: cardRadius
+
+    // Ends of the bar's flat bottom edge
+    readonly property real flatLeftX: Metrics.barMargins.left + Metrics.radius
+    readonly property real flatRightX: root.width - Metrics.barMargins.right - Metrics.radius
+
+    // Safe bounds for cardX based on static fillet radius
+    readonly property real minSafeX: flatLeftX + rawFilletR
+    readonly property real maxSafeX: {
+        var maxX = flatRightX - rawFilletR - cardWidth;
+        return (maxX < minSafeX) ? minSafeX : maxX;
+    }
+
     readonly property real morphScale: Math.max(0.0, Math.min(1.0, (cardRect.height - morphB) / Math.max(1.0, rawFilletR + rawCornerR)))
     readonly property real morphFilletR: fillets ? Math.min(cardRect.width * 0.5, rawFilletR * morphScale) : 0
     readonly property real morphCornerR: Math.max(0.0, Math.min(cardRect.width * 0.5 - morphFilletR, Math.min(cardRect.width * 0.5 - morphB, rawCornerR * morphScale)))
@@ -86,8 +98,8 @@ PanelWindow {
     readonly property real morphYb: cardRect.y + cardRect.height - morphB / 2
     readonly property real fillTopY: bridge ? (barBottomY - morphB) : morphYc
 
-    readonly property real morphFilletLeftR: Math.min(morphFilletR, Math.max(0, morphXl - 2))
-    readonly property real morphFilletRightR: Math.min(morphFilletR, Math.max(0, root.width - morphXr - 2))
+    readonly property real morphFilletLeftR: Math.min(morphFilletR, Math.max(0, morphXl - flatLeftX))
+    readonly property real morphFilletRightR: Math.min(morphFilletR, Math.max(0, flatRightX - morphXr))
 
     property real overshoot: 1.21
     property var openCurve: [0.38, overshoot, 0.22, 1.0, 1.0, 1.0]
@@ -183,7 +195,7 @@ PanelWindow {
     color: "transparent"
     exclusionMode: ExclusionMode.Ignore
 
-    WlrLayershell.namespace: "qs-" + panelName
+    WlrLayershell.namespace: "qs-popup-" + panelName
     WlrLayershell.layer: WlrLayer.Overlay
     WlrLayershell.keyboardFocus: open
         ? (focusPrimed ? WlrKeyboardFocus.OnDemand : WlrKeyboardFocus.Exclusive)
@@ -225,9 +237,8 @@ PanelWindow {
 
     readonly property real cardX: {
         var sw = (root.width > 0) ? root.width : 1536;
-        var minMargin = 14;
-        var minX = minMargin;
-        var maxX = sw - minMargin - cardWidth;
+        var minX = minSafeX;
+        var maxX = maxSafeX;
 
         if (leftAligned) {
             var lm = (leftMargin > 0) ? leftMargin : 14;
@@ -238,7 +249,7 @@ PanelWindow {
             return Math.max(minX, Math.min(maxX, sw - rm - cardWidth));
         }
         if (centerOnBar || !anchorItem || !barWindow) {
-            return Math.round((sw - cardWidth) / 2);
+            return Math.max(minX, Math.min(maxX, Math.round((sw - cardWidth) / 2)));
         }
         var ax = liveAnchorX;
         if (ax <= 0) {
@@ -246,7 +257,7 @@ PanelWindow {
             ax = Metrics.barMargins.left + mapped.x + anchorItem.width / 2;
         }
         if (ax <= 0) {
-            return Math.round((sw - cardWidth) / 2);
+            return Math.max(minX, Math.min(maxX, Math.round((sw - cardWidth) / 2)));
         }
         var desiredX = Math.round(ax - cardWidth / 2);
         return Math.max(minX, Math.min(maxX, desiredX));
@@ -266,6 +277,7 @@ PanelWindow {
 
         Shape {
             id: morphShape
+            preferredRendererType: Shape.CurveRenderer
             x: 0
             y: -morphShapeWrapper.y
             width: parent.width
@@ -430,11 +442,6 @@ PanelWindow {
                 opacity: root.morphEnabled
                     ? Math.max(0.0, Math.min(1.0, (root.animProg - root.contentFadeStart) / (root.contentFadeEnd - root.contentFadeStart)))
                     : 1.0
-                transform: Translate {
-                    y: root.morphEnabled
-                        ? (-12 * (1.0 - Math.max(0.0, Math.min(1.0, root.animProg))))
-                        : 0
-                }
 
                 Item {
                     id: cardContent
@@ -443,6 +450,11 @@ PanelWindow {
                     anchors.horizontalCenter: parent.horizontalCenter
                     width: root.cardWidth - 2 * root.cardPadding
                     height: root.cardHeight - 2 * root.cardPadding
+                    transform: Translate {
+                        y: root.morphEnabled
+                            ? (-12 * (1.0 - Math.max(0.0, Math.min(1.0, root.animProg))))
+                            : 0
+                    }
                 }
             }
         }

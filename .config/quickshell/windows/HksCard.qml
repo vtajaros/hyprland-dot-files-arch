@@ -27,16 +27,8 @@ PopupPanel {
         Rectangle {
             width: parent.width
             height: 44
-            radius: 10
+            radius: 0
             color: Colors.surface
-
-            // Square off bottom corners so only top corners of the header are rounded
-            Rectangle {
-                anchors.bottom: parent.bottom
-                width: parent.width
-                height: 10
-                color: Colors.surface
-            }
 
             // Bottom border
             Rectangle {
