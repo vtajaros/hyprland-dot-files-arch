@@ -548,11 +548,8 @@ hl.layer_rule({ animation = "slide top", match = { namespace = "^logout_dialog$"
 
 -- Quickshell Bar & Popup layer rules:
 hl.layer_rule({ blur = true, ignore_alpha = 0.3, match = { namespace = "^qs-bar$" } })
-hl.layer_rule({ blur = true, ignore_alpha = 0.3, animation = "slide top", match = { namespace = "^qs-media$" } })
-hl.layer_rule({ blur = true, ignore_alpha = 0.3, animation = "slide top", match = { namespace = "^qs-calendar$" } })
-hl.layer_rule({ blur = true, ignore_alpha = 0.3, animation = "slide top", match = { namespace = "^qs-audio$" } })
-hl.layer_rule({ blur = true, ignore_alpha = 0.3, animation = "slide top", match = { namespace = "^qs-bluetooth$" } })
-hl.layer_rule({ blur = true, ignore_alpha = 0.3, animation = "slide top", match = { namespace = "^qs-network$" } })
+-- Any new PopupPanel is covered automatically via the qs-popup- namespace prefix
+hl.layer_rule({ blur = true, ignore_alpha = 0.3, no_anim = true, match = { namespace = "^qs-popup-.*$" } })
 hl.layer_rule({ blur = true, ignore_alpha = 0.3, match = { namespace = "^qs-osd$" } })
 
 
