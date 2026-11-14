@@ -95,16 +95,9 @@ PopupPanel {
                 implicitWidth: actionLbl.implicitWidth + 16
                 implicitHeight: 24
                 radius: 6
-                color: {
-                    if (devRow.dev.connected) {
-                        return actionMouse.containsMouse ? Colors.critical : Colors.alpha(Colors.critical, 0.16);
-                    }
-                    return actionMouse.containsMouse ? Colors.accent : Colors.alpha(Colors.accent, 0.16);
-                }
+                color: actionMouse.containsMouse ? Colors.accent : Colors.alpha(Colors.accent, 0.16)
                 border.width: 1
-                border.color: devRow.dev.connected
-                    ? Colors.alpha(Colors.critical, 0.45)
-                    : Colors.alpha(Colors.accent, 0.45)
+                border.color: Colors.alpha(Colors.accent, 0.45)
 
                 Behavior on color { ColorAnimation { duration: 120 } }
 
@@ -115,12 +108,7 @@ PopupPanel {
                     font.family: Metrics.fontMain
                     font.pixelSize: 10
                     font.weight: Font.Bold
-                    color: {
-                        if (devRow.dev.connected) {
-                            return actionMouse.containsMouse ? Colors.fg : Colors.critical;
-                        }
-                        return actionMouse.containsMouse ? Colors.bg : Colors.accent;
-                    }
+                    color: actionMouse.containsMouse ? Colors.bg : Colors.accent
                 }
 
                 MouseArea {

@@ -1,11 +1,11 @@
 {
-  "bg": "#17130a",
-  "surface": "#231f15",
-  "elevated": "#2e2a1f",
-  "fg": "#ebe1d1",
-  "muted": "#d1c5ad",
-  "accent": "#ffd556",
-  "secondary": "#dec482",
+  "bg": "#141318",
+  "surface": "#201f25",
+  "elevated": "#2b292f",
+  "fg": "#e6e1e9",
+  "muted": "#cac4d3",
+  "accent": "#ccbeff",
+  "secondary": "#cbc1eb",
   "warning": "#d79921",
   "critical": "#ffb4ab"
 }

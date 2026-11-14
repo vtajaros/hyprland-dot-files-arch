@@ -78,15 +78,26 @@ PanelWindow {
         barWindow: barWindow
     }
 
+    readonly property bool anyFusedPopupActive: {
+        var list = [powerPopup, calendarPopup, mediaPopup, audioPopup, bluetoothPopup, networkPopup];
+        for (var i = 0; i < list.length; ++i) {
+            var p = list[i];
+            if (p && p.morphEnabled && p.fuseWithBar && (p.open || p.animProg > 0.001))
+                return true;
+        }
+        return false;
+    }
+
     Rectangle {
         id: barSurface
         anchors.fill: parent
-        color: Colors.alpha(Colors.bg, 0.88)
+        color: barWindow.anyFusedPopupActive ? Colors.bg : Colors.alpha(Colors.bg, 0.88)
         border.width: Metrics.borderSize
-        border.color: Colors.alpha(Colors.accent, 0.35)
+        border.color: Colors.border
         radius: Metrics.radius
+        bottomLeftRadius: (powerPopup && (powerPopup.open || powerPopup.animProg > 0.001)) ? 0 : Metrics.radius
 
-        Behavior on color { ColorAnimation { duration: 300 } }
+        Behavior on color { ColorAnimation { duration: 120 } }
         Behavior on border.color { ColorAnimation { duration: 300 } }
 
         MouseArea {
@@ -106,7 +117,7 @@ PanelWindow {
                 id: archSlot
                 // padding: 0 4 0 10
                 implicitWidth: distro.implicitWidth + 10 + 4
-                implicitHeight: distro.implicitHeight
+                Layout.fillHeight: true
                 Text {
                     id: distro
                     x: 10

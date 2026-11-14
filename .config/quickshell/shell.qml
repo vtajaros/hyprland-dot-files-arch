@@ -277,4 +277,15 @@ ShellRoot {
         function status(): string { return Osd.statusJson(); }
         function hide(): string { Osd.hide(); return Osd.statusJson(); }
     }
+
+    // Pre-warm HKS window in the background so clicking the Power Menu gear opens it immediately
+    Timer {
+        id: hksPrewarmTimer
+        interval: 1500
+        running: true
+        repeat: false
+        onTriggered: {
+            Quickshell.execDetached([Quickshell.env("HOME") + "/Shared/Projects/hyprland-keybind-studio/scripts/hks-window", "--daemon"]);
+        }
+    }
 }

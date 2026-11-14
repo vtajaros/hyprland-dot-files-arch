@@ -206,9 +206,11 @@ PopupPanel {
                     implicitWidth: discLbl.implicitWidth + 14
                     implicitHeight: 22
                     radius: 5
-                    color: discMouse.containsMouse ? Colors.critical : Colors.alpha(Colors.critical, 0.16)
+                    color: discMouse.containsMouse ? Colors.accent : Colors.alpha(Colors.accent, 0.16)
                     border.width: 1
-                    border.color: Colors.alpha(Colors.critical, 0.45)
+                    border.color: Colors.alpha(Colors.accent, 0.45)
+
+                    Behavior on color { ColorAnimation { duration: 120 } }
 
                     Text {
                         id: discLbl
@@ -217,7 +219,7 @@ PopupPanel {
                         font.family: Metrics.fontMain
                         font.pixelSize: 10
                         font.weight: Font.Bold
-                        color: discMouse.containsMouse ? Colors.fg : Colors.critical
+                        color: discMouse.containsMouse ? Colors.bg : Colors.accent
                     }
 
                     MouseArea {

@@ -17,6 +17,20 @@ Singleton {
     property color warning: adapter.warning
     property color critical: adapter.critical
 
+    function mix(c1, c2, ratio) {
+        var a = Qt.color(c1);
+        var b = Qt.color(c2);
+        var t = Math.max(0, Math.min(1, ratio));
+        return Qt.rgba(
+            a.r * (1 - t) + b.r * t,
+            a.g * (1 - t) + b.g * t,
+            a.b * (1 - t) + b.b * t,
+            1.0
+        );
+    }
+
+    readonly property color border: mix(bg, accent, 0.38)
+
     function alpha(c, opacity) {
         var col = Qt.color(c);
         return Qt.rgba(col.r, col.g, col.b, opacity);

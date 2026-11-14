@@ -2,7 +2,7 @@ import QtQuick
 import QtQuick.Shapes
 import Quickshell
 import Quickshell.Wayland
-import Quickshell.Hyprland
+import Quickshell.Hyprland as QSH
 import "../theme"
 import "../services"
 
@@ -21,9 +21,9 @@ PanelWindow {
     property bool open: false
     property bool centerOnBar: false
     property bool leftAligned: false
-    property int leftMargin: 14
+    property real leftMargin: 14
     property bool rightAligned: false
-    property int rightMargin: 14
+    property real rightMargin: 14
     property int cardWidth: 348
     property int cardHeight: 220
     property int cardRadius: Metrics.radius
@@ -34,14 +34,32 @@ PanelWindow {
     property bool morphEnabled: false
     property bool fuseWithBar: true
     property bool fillets: true
+    property bool filletLeft: fillets
+    property bool filletRight: fillets
     property bool bridge: true
     property real animProg: 0.0
     property real contentFadeStart: 0.20
     property real contentFadeEnd: 0.85
 
-    readonly property int barBottomY: Metrics.reservedStrip
-    readonly property int effectiveTopOffset: (morphEnabled && fuseWithBar) ? barBottomY : topOffset
-    readonly property real fullHeight: Math.max(1, effectiveTopOffset - barBottomY + cardHeight)
+    readonly property real dpr: {
+        var m = QSH.Hyprland.monitorFor(root.screen) || QSH.Hyprland.focusedMonitor;
+        if (m && m.scale > 0) return m.scale;
+        if (root.devicePixelRatio > 1.0) return root.devicePixelRatio;
+        if (barWindow && barWindow.devicePixelRatio > 1.0) return barWindow.devicePixelRatio;
+        if (root.screen && root.screen.devicePixelRatio > 1.0) return root.screen.devicePixelRatio;
+        return 1.25;
+    }
+    function snapPx(v) { return Math.round(v * dpr) / dpr; }
+
+    readonly property real barLeftX: snapPx(Metrics.barMargins.left)
+    readonly property real barWidth: snapPx(((root.width > 0) ? root.width : 1536) - Metrics.barMargins.left - Metrics.barMargins.right)
+    readonly property real barRightX: barLeftX + barWidth
+    readonly property real barTopY: snapPx(Metrics.barMargins.top)
+    readonly property real barActualHeight: Math.ceil(Metrics.barHeight * dpr) / dpr
+    readonly property real barBottomY: barTopY + barActualHeight
+    readonly property real effectiveTopOffset: (morphEnabled && fuseWithBar) ? barBottomY : topOffset
+    readonly property real snappedCardWidth: snapPx(cardWidth)
+    readonly property real fullHeight: snapPx(Math.max(1, effectiveTopOffset - barBottomY + cardHeight))
 
     property real originWidth: cardWidth * 0.5
     property real closeEndWidth: Math.min((anchorItem && anchorItem.width > 0) ? anchorItem.width * 0.5 : 48, 56)
@@ -49,12 +67,12 @@ PanelWindow {
     Behavior on effectiveOriginWidth { NumberAnimation { duration: 90; easing.type: Easing.OutQuad } }
 
     readonly property real currentWidth: {
-        if (!morphEnabled) return cardWidth;
+        if (!morphEnabled) return snappedCardWidth;
         var p = Math.max(0.0, Math.min(1.0, animProg));
         var pw = root.open ? p : Math.pow(p, 1.65);
-        var w = effectiveOriginWidth + (cardWidth - effectiveOriginWidth) * pw;
+        var w = effectiveOriginWidth + (snappedCardWidth - effectiveOriginWidth) * pw;
         if (animProg > 1.0) {
-            w = Math.min(cardWidth + 12, cardWidth + (cardWidth - effectiveOriginWidth) * (animProg - 1.0) * 0.5);
+            w = Math.min(snappedCardWidth + 12, snappedCardWidth + (snappedCardWidth - effectiveOriginWidth) * (animProg - 1.0) * 0.5);
         }
         return w;
     }
@@ -67,24 +85,29 @@ PanelWindow {
             return;
         }
         var mapped = anchorItem.mapToItem(barWindow.contentItem, 0, 0);
-        liveAnchorX = Metrics.barMargins.left + mapped.x + anchorItem.width / 2;
+        liveAnchorX = barLeftX + mapped.x + anchorItem.width / 2;
     }
 
-    readonly property real currentX: morphEnabled ? (cardX + (cardWidth - currentWidth) / 2) : cardX
+    readonly property real currentX: {
+        if (!morphEnabled) return cardX;
+        if (leftAligned && !(fillets && filletLeft)) return cardX;
+        if (rightAligned && !(fillets && filletRight)) return cardX + snappedCardWidth - currentWidth;
+        return (Math.abs(animProg - 1.0) < 0.0005) ? cardX : (cardX + (snappedCardWidth - currentWidth) / 2);
+    }
     readonly property real currentY: (morphEnabled && fuseWithBar) ? barBottomY : topOffset
 
-    readonly property real morphB: Metrics.borderSize
+    readonly property real morphB: snapPx(Metrics.borderSize)
     readonly property real rawFilletR: Math.min(cardRadius, 12)
     readonly property real rawCornerR: cardRadius
 
     // Ends of the bar's flat bottom edge
-    readonly property real flatLeftX: Metrics.barMargins.left + Metrics.radius
-    readonly property real flatRightX: root.width - Metrics.barMargins.right - Metrics.radius
+    readonly property real flatLeftX: barLeftX + Metrics.radius
+    readonly property real flatRightX: barRightX - Metrics.radius
 
     // Safe bounds for cardX based on static fillet radius
     readonly property real minSafeX: flatLeftX + rawFilletR
     readonly property real maxSafeX: {
-        var maxX = flatRightX - rawFilletR - cardWidth;
+        var maxX = flatRightX - rawFilletR - snappedCardWidth;
         return (maxX < minSafeX) ? minSafeX : maxX;
     }
 
@@ -98,8 +121,8 @@ PanelWindow {
     readonly property real morphYb: cardRect.y + cardRect.height - morphB / 2
     readonly property real fillTopY: bridge ? (barBottomY - morphB) : morphYc
 
-    readonly property real morphFilletLeftR: Math.min(morphFilletR, Math.max(0, morphXl - flatLeftX))
-    readonly property real morphFilletRightR: Math.min(morphFilletR, Math.max(0, flatRightX - morphXr))
+    readonly property real morphFilletLeftR: (fillets && filletLeft) ? Math.min(morphFilletR, Math.max(0, morphXl - flatLeftX)) : 0
+    readonly property real morphFilletRightR: (fillets && filletRight) ? Math.min(morphFilletR, Math.max(0, flatRightX - morphXr)) : 0
 
     property real overshoot: 1.21
     property var openCurve: [0.38, overshoot, 0.22, 1.0, 1.0, 1.0]
@@ -210,12 +233,12 @@ PanelWindow {
 
     mask: Region {
         x: 0
-        y: (root.morphEnabled && root.fuseWithBar) ? (root.barBottomY - Metrics.borderSize - 1) : Metrics.reservedStrip
+        y: (root.morphEnabled && root.fuseWithBar) ? (root.fillTopY - 1) : Metrics.reservedStrip
         width: root.width
         height: Math.max(0, root.height - y)
     }
 
-    HyprlandFocusGrab {
+    QSH.HyprlandFocusGrab {
         active: root.open
         windows: root.barWindow ? [root, root.barWindow] : [root]
         onCleared: root.close()
@@ -237,39 +260,41 @@ PanelWindow {
 
     readonly property real cardX: {
         var sw = (root.width > 0) ? root.width : 1536;
-        var minMargin = 14;
-        var minX = fuseWithBar ? minSafeX : minMargin;
-        var maxX = fuseWithBar ? maxSafeX : (sw - minMargin - cardWidth);
+        var minMargin = barLeftX;
+        var minX = (fuseWithBar && fillets && filletLeft) ? minSafeX : minMargin;
+        var maxX = (fuseWithBar && fillets && filletRight) ? maxSafeX : (barRightX - snappedCardWidth);
 
         if (leftAligned) {
-            var lm = (leftMargin > 0) ? leftMargin : 14;
-            return Math.max(minX, Math.min(maxX, lm));
+            if (!(fillets && filletLeft)) return barLeftX;
+            var lm = (leftMargin > 0) ? snapPx(leftMargin) : barLeftX;
+            return snapPx(Math.max(minX, Math.min(maxX, lm)));
         }
         if (rightAligned) {
-            var rm = (rightMargin > 0) ? rightMargin : 14;
-            return Math.max(minX, Math.min(maxX, sw - rm - cardWidth));
+            if (!(fillets && filletRight)) return barRightX - snappedCardWidth;
+            var rm = (rightMargin > 0) ? snapPx(rightMargin) : (sw - barRightX);
+            return snapPx(Math.max(minX, Math.min(maxX, sw - rm - snappedCardWidth)));
         }
         if (centerOnBar || !anchorItem || !barWindow) {
-            return Math.max(minX, Math.min(maxX, Math.round((sw - cardWidth) / 2)));
+            return snapPx(Math.max(minX, Math.min(maxX, (sw - snappedCardWidth) / 2)));
         }
         var ax = liveAnchorX;
         if (ax <= 0) {
             var mapped = anchorItem.mapToItem(barWindow.contentItem, 0, 0);
-            ax = Metrics.barMargins.left + mapped.x + anchorItem.width / 2;
+            ax = barLeftX + mapped.x + anchorItem.width / 2;
         }
         if (ax <= 0) {
-            return Math.max(minX, Math.min(maxX, Math.round((sw - cardWidth) / 2)));
+            return snapPx(Math.max(minX, Math.min(maxX, (sw - snappedCardWidth) / 2)));
         }
-        var desiredX = Math.round(ax - cardWidth / 2);
-        return Math.max(minX, Math.min(maxX, desiredX));
+        var desiredX = ax - snappedCardWidth / 2;
+        return snapPx(Math.max(minX, Math.min(maxX, desiredX)));
     }
 
-    // Wrapper Item with clip: true prevents any painting above barBottomY - Metrics.borderSize
+    // Wrapper Item with clip: true prevents any painting above fillTopY
     Item {
         id: morphShapeWrapper
         z: 1
         x: 0
-        y: root.barBottomY - Metrics.borderSize
+        y: root.fillTopY
         width: parent.width
         height: Math.max(0, parent.height - y)
         clip: true
@@ -289,18 +314,20 @@ PanelWindow {
                 strokeColor: "transparent"
                 fillColor: Colors.bg
 
-                startX: root.morphXl - root.morphFilletLeftR
+                startX: (root.morphFilletLeftR > 0) ? (root.morphXl - root.morphFilletLeftR) : root.morphXl
                 startY: root.fillTopY
 
-                PathLine { x: root.morphXr + root.morphFilletRightR; y: root.fillTopY }
-                PathLine { x: root.morphXr + root.morphFilletRightR; y: root.morphYc }
+                PathLine {
+                    x: (root.morphFilletRightR > 0) ? (root.morphXr + root.morphFilletRightR) : root.morphXr
+                    y: root.fillTopY
+                }
 
-                // Concave right fillet: to (xr, yc + r) [center (xr + r, yc + r), radius r]
+                // Concave right fillet: from (xr + r, fillTopY) to (xr, yc + r)
                 PathArc {
                     x: root.morphXr
-                    y: root.morphYc + root.morphFilletRightR
-                    radiusX: root.morphFilletRightR
-                    radiusY: root.morphFilletRightR
+                    y: (root.morphFilletRightR > 0) ? (root.morphYc + root.morphFilletRightR) : root.fillTopY
+                    radiusX: (root.morphFilletRightR > 0) ? root.morphFilletRightR : 0
+                    radiusY: (root.morphFilletRightR > 0) ? (root.morphFilletRightR + root.morphB * 0.5) : 0
                     direction: PathArc.Counterclockwise
                 }
 
@@ -326,37 +353,38 @@ PanelWindow {
                     direction: PathArc.Clockwise
                 }
 
-                PathLine { x: root.morphXl; y: root.morphYc + root.morphFilletLeftR }
-
-                // Concave left fillet: to (xl - r, yc) [center (xl - r, yc + r)]
-                PathArc {
-                    x: root.morphXl - root.morphFilletLeftR
-                    y: root.morphYc
-                    radiusX: root.morphFilletLeftR
-                    radiusY: root.morphFilletLeftR
-                    direction: PathArc.Counterclockwise
+                PathLine {
+                    x: root.morphXl
+                    y: (root.morphFilletLeftR > 0) ? (root.morphYc + root.morphFilletLeftR) : root.fillTopY
                 }
 
-                PathLine { x: root.morphXl - root.morphFilletLeftR; y: root.fillTopY }
+                // Concave left fillet: from (xl, yc + r) to (xl - r, fillTopY)
+                PathArc {
+                    x: (root.morphFilletLeftR > 0) ? (root.morphXl - root.morphFilletLeftR) : root.morphXl
+                    y: root.fillTopY
+                    radiusX: (root.morphFilletLeftR > 0) ? root.morphFilletLeftR : 0
+                    radiusY: (root.morphFilletLeftR > 0) ? (root.morphFilletLeftR + root.morphB * 0.5) : 0
+                    direction: PathArc.Counterclockwise
+                }
             }
 
             // STROKE PATH: continuous border matching the bar border color
             ShapePath {
                 fillColor: "transparent"
-                strokeColor: Colors.alpha(Colors.accent, 0.35)
+                strokeColor: Colors.border
                 strokeWidth: root.morphB
                 capStyle: ShapePath.FlatCap
                 joinStyle: ShapePath.RoundJoin
 
-                startX: root.morphXl - root.morphFilletLeftR
-                startY: root.morphYc
+                startX: (root.morphFilletLeftR > 0) ? (root.morphXl - root.morphFilletLeftR) : root.morphXl
+                startY: (root.morphFilletLeftR > 0) ? root.morphYc : root.fillTopY
 
                 // Concave left fillet: to (xl, yc + r)
                 PathArc {
                     x: root.morphXl
-                    y: root.morphYc + root.morphFilletLeftR
-                    radiusX: root.morphFilletLeftR
-                    radiusY: root.morphFilletLeftR
+                    y: (root.morphFilletLeftR > 0) ? (root.morphYc + root.morphFilletLeftR) : root.fillTopY
+                    radiusX: (root.morphFilletLeftR > 0) ? root.morphFilletLeftR : 0
+                    radiusY: (root.morphFilletLeftR > 0) ? root.morphFilletLeftR : 0
                     direction: PathArc.Clockwise
                 }
 
@@ -382,14 +410,17 @@ PanelWindow {
                     direction: PathArc.Counterclockwise
                 }
 
-                PathLine { x: root.morphXr; y: root.morphYc + root.morphFilletRightR }
+                PathLine {
+                    x: root.morphXr
+                    y: (root.morphFilletRightR > 0) ? (root.morphYc + root.morphFilletRightR) : root.fillTopY
+                }
 
                 // Concave right fillet: to (xr + r, yc)
                 PathArc {
-                    x: root.morphXr + root.morphFilletRightR
-                    y: root.morphYc
-                    radiusX: root.morphFilletRightR
-                    radiusY: root.morphFilletRightR
+                    x: (root.morphFilletRightR > 0) ? (root.morphXr + root.morphFilletRightR) : root.morphXr
+                    y: (root.morphFilletRightR > 0) ? root.morphYc : root.fillTopY
+                    radiusX: (root.morphFilletRightR > 0) ? root.morphFilletRightR : 0
+                    radiusY: (root.morphFilletRightR > 0) ? root.morphFilletRightR : 0
                     direction: PathArc.Clockwise
                 }
             }
@@ -410,7 +441,7 @@ PanelWindow {
             radius: root.cardRadius
             color: Colors.bg
             border.width: Metrics.borderSize
-            border.color: Colors.alpha(Colors.accent, 0.6)
+            border.color: Colors.border
             visible: !(root.morphEnabled && root.fuseWithBar)
         }
 
