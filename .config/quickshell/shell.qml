@@ -285,7 +285,7 @@ ShellRoot {
         running: true
         repeat: false
         onTriggered: {
-            Quickshell.execDetached([Quickshell.env("HOME") + "/Shared/Projects/hyprland-keybind-studio/scripts/hks-window", "--daemon"]);
+            Quickshell.execDetached([Quickshell.env("HOME") + "/Shared/Projects/hyprdeck/scripts/hyprdeck-window", "--daemon"]);
         }
     }
 }

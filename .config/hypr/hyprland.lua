@@ -47,7 +47,7 @@ hl.env("SDL_VIDEODRIVER", "wayland")
 hl.env("CLUTTER_BACKEND", "wayland")
 hl.env("ELECTRON_OZONE_PLATFORM_HINT", "auto")
 hl.env("TERMINAL", "kitty")
-hl.env("GTK_THEME", "Adwaita:dark")
+-- hl.env("GTK_THEME", "Adwaita:dark")  -- disabled: HKS Themes page controls GTK
 
 -- Qt / KDE Plasma Dark Theme Integration
 hl.env("QT_QPA_PLATFORMTHEME", "qt6ct")
@@ -99,7 +99,7 @@ end
 hl.config({
     general = {
         gaps_in          = 8,
-        gaps_out         = 14,
+        gaps_out         = 15,
         border_size      = 2,
         col = {
             active_border   = { colors = activeBorderColors, angle = 45 },
@@ -192,7 +192,7 @@ hl.animation({ leaf = "layers",        enabled = true, speed = 3.81, bezier = "e
 hl.animation({ leaf = "layersIn",      enabled = true, speed = 4,    bezier = "easeOutQuint", style = "slide" })
 hl.animation({ leaf = "layersOut",     enabled = true, speed = 8,    bezier = "easeInOutCubic", style = "slide" })
 hl.animation({ leaf = "fadeLayersIn",  enabled = true, speed = 1.79, bezier = "almostLinear" })
-hl.animation({ leaf = "fadeLayersOut", enabled = true, speed = 7,    bezier = "easeInOutCubic" })
+hl.animation({ leaf = "fadeLayersOut", enabled = true, speed = 1.8,  bezier = "almostLinear" })
 hl.animation({ leaf = "workspaces",    enabled = true, speed = 4.2,  bezier = "easeOutQuint", style = "slide" })
 
 -- -----------------------------------------------------------------------------
@@ -228,14 +228,12 @@ end
 
 -- Application Launchers
 hl.bind(mainMod .. " + grave",          hl.dsp.exec_cmd(terminal))
-hl.bind(mainMod .. " + Return",         hl.dsp.exec_cmd(terminal))
-hl.bind(mainMod .. " + SHIFT + Return", hl.dsp.exec_cmd(altTerminal))
 hl.bind("ALT + Space",                  hl.dsp.exec_cmd(menu))
 hl.bind(mainMod .. " + Space",          hl.dsp.exec_cmd(menu))
 hl.bind(mainMod .. " + Q",              hl.dsp.exec_cmd("firefox"))
 hl.bind(mainMod .. " + W",              hl.dsp.exec_cmd("thunar"))
 hl.bind(mainMod .. " + SHIFT + W",      hl.dsp.exec_cmd("/home/delata/.local/bin/wallpaper-carousel"))
-hl.bind(mainMod .. " + E",              hl.dsp.exec_cmd("kate"))
+hl.bind(mainMod .. " + E",              hl.dsp.exec_cmd("gnome-text-editor"))
 hl.bind(mainMod .. " + R",              hl.dsp.exec_cmd("antigravity"))
 hl.bind(mainMod .. " + F2",             hl.dsp.exec_cmd("obsidian"))
 hl.bind(mainMod .. " + F3",             hl.dsp.exec_cmd("/home/delata/.local/bin/toggle-input-remapper.sh"))
@@ -276,10 +274,6 @@ for _, mod in ipairs({ "ALT", mainMod .. " + ALT" }) do
     hl.bind(mod .. " + up",    hl.dsp.focus({ direction = "up" }))
     hl.bind(mod .. " + down",  hl.dsp.focus({ direction = "down" }))
 end
-hl.bind(mainMod .. " + H", hl.dsp.focus({ direction = "left" }))
-hl.bind(mainMod .. " + J", hl.dsp.focus({ direction = "down" }))
-hl.bind(mainMod .. " + K", hl.dsp.focus({ direction = "up" }))
-hl.bind(mainMod .. " + L", hl.dsp.focus({ direction = "right" }))
 
 -- Directional Window Move (KDE Krohnkite Meta+Arrows & Meta+Shift+Arrows/HJKL)
 for _, mod in ipairs({ mainMod, mainMod .. " + SHIFT" }) do
@@ -358,6 +352,9 @@ hl.bind("XF86AudioPause",               hl.dsp.exec_cmd("playerctl play-pause"),
 hl.bind("XF86AudioNext",                hl.dsp.exec_cmd("playerctl next"),                     { locked = true })
 hl.bind("XF86AudioPrev",                hl.dsp.exec_cmd("playerctl previous"),                 { locked = true })
 hl.bind("XF86AudioStop",                hl.dsp.exec_cmd("playerctl stop"),                     { locked = true })
+
+-- HKS: custom binds
+hl.bind(mainMod .. " + S", hl.dsp.exec_cmd("/home/delata/Shared/Projects/hyprdeck/scripts/hyprdeck-settings --open"))
 
 -- -----------------------------------------------------------------------------
 -- 7. WINDOW & WORKSPACE RULES
@@ -540,11 +537,13 @@ hl.layer_rule({ animation = "fade", match = { namespace = "^wallpaper-backdrop$"
 -- The wallpaper selection cards use the drop/slide animation
 hl.layer_rule({ animation = "slide top", match = { namespace = "^wallpaper-carousel$" } })
 
+-- Wofi launcher: smooth fade in/out instead of slow slide
+hl.layer_rule({ animation = "fade", match = { namespace = "^wofi$" } })
+
 -- Power Menu (wlogout) & Backdrop layer rules:
--- The black transparent backdrop fades in and out smoothly in place (no drop/slide animation)
+-- Both backdrop and power buttons fade in and out smoothly in place
 hl.layer_rule({ animation = "fade", match = { namespace = "^wlogout-backdrop$" } })
--- The power buttons use the drop/slide animation
-hl.layer_rule({ animation = "slide top", match = { namespace = "^logout_dialog$" } })
+hl.layer_rule({ animation = "fade", match = { namespace = "^logout_dialog$" } })
 
 -- Quickshell Bar & Popup layer rules:
 hl.layer_rule({ blur = true, ignore_alpha = 0.3, match = { namespace = "^qs-bar$" } })
@@ -554,3 +553,17 @@ hl.layer_rule({ blur = true, ignore_alpha = 0.3, match = { namespace = "^qs-osd$
 
 
 
+
+-- HKS-OVERRIDES-BEGIN
+do
+    local _hks_home = os.getenv("HOME") or ""
+    if _hks_home ~= "" then
+        local _hks_overrides = _hks_home .. "/.config/hypr/hks-overrides.lua"
+        local _hks_f = io.open(_hks_overrides, "r")
+        if _hks_f then
+            _hks_f:close()
+            pcall(dofile, _hks_overrides)
+        end
+    end
+end
+-- HKS-OVERRIDES-END

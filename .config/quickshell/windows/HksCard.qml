@@ -2,7 +2,7 @@ import QtQuick
 import Quickshell
 import "../theme"
 import "../components"
-import "file:/home/delata/Shared/Projects/hyprland-keybind-studio/frontend/pages" as HksPages
+import "file:/home/delata/Shared/Projects/hyprdeck/frontend/pages" as HksPages
 
 PopupPanel {
     id: root

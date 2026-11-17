@@ -28,30 +28,11 @@ PopupPanel {
         anchors.fill: parent
         spacing: 6
 
-        // Header: Arch badge + User/Session Info + Spacer + Settings Gear
+        // Header: User/Session Info + Spacer + Settings Gear
         RowLayout {
             Layout.fillWidth: true
             Layout.preferredHeight: 38
             spacing: 10
-
-            // Arch distro icon badge
-            Rectangle {
-                Layout.alignment: Qt.AlignVCenter
-                width: 34
-                height: 34
-                radius: 8
-                color: Colors.alpha(Colors.accent, 0.14)
-                border.width: 1
-                border.color: Colors.alpha(Colors.accent, 0.28)
-
-                Text {
-                    anchors.centerIn: parent
-                    text: "\uDB82\uDCC7" // Arch logo
-                    font.family: Metrics.fontMain
-                    font.pixelSize: 20
-                    color: Colors.accent
-                }
-            }
 
             ColumnLayout {
                 Layout.alignment: Qt.AlignVCenter
@@ -106,7 +87,7 @@ PopupPanel {
                     cursorShape: Qt.PointingHandCursor
                     onClicked: {
                         root.close();
-                        Quickshell.execDetached([Quickshell.env("HOME") + "/Shared/Projects/hyprland-keybind-studio/scripts/hks-window", "--open"]);
+                        Quickshell.execDetached([Quickshell.env("HOME") + "/Shared/Projects/hyprdeck/scripts/hyprdeck-settings", "--open"]);
                     }
                 }
             }
@@ -137,7 +118,7 @@ PopupPanel {
                     title: "Suspend",
                     subtitle: "Sleep to RAM",
                     isDangerous: false,
-                    accentColor: Colors.secondary,
+                    accentColor: Colors.accent,
                     cmd: ["systemctl", "suspend"]
                 },
                 {
@@ -145,7 +126,7 @@ PopupPanel {
                     title: "Log Out",
                     subtitle: "End Hyprland session",
                     isDangerous: false,
-                    accentColor: Colors.warning,
+                    accentColor: Colors.accent,
                     cmd: ["hyprctl", "dispatch", "exit"]
                 },
                 {
@@ -160,8 +141,8 @@ PopupPanel {
                     icon: "\uDB81\uDC25",
                     title: "Shut Down",
                     subtitle: "Power off system",
-                    isDangerous: true,
-                    accentColor: Colors.critical,
+                    isDangerous: false,
+                    accentColor: Colors.accent,
                     cmd: ["systemctl", "poweroff"]
                 }
             ]

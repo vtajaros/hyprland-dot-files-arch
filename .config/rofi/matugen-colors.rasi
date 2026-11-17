@@ -1,9 +1,9 @@
 * {
-    bg:        #121314;
-    surface:   #1f2021;
-    elevated:  #292a2b;
-    fg:        #e3e2e3;
-    muted:     #c2c7cb;
-    accent:    #b0cada;
-    secondary: #bec8cf;
+    bg:        #17130e;
+    surface:   #241f1a;
+    elevated:  #2e2924;
+    fg:        #ebe1d8;
+    muted:     #d4c4b4;
+    accent:    #f5bc74;
+    secondary: #e0c19f;
 }

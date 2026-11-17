@@ -1,24 +1,25 @@
 # Arch Linux Hyprland Dotfiles
 
-A sleek, cohesive, and deeply customized desktop environment on Arch Linux featuring Hyprland, Quickshell (QtQuick/QML) Desktop Shell, Matugen dynamic theming, Quickshell 3D carousel, custom-patched `wlogout`, Thunar with GTK3/GTK4 accent styling, and Waybar legacy archives.
+A sleek, cohesive, and deeply customized desktop environment on Arch Linux featuring Hyprland (0.57+ Lua & Conf), a native Quickshell (QtQuick/QML) Desktop Shell, Matugen dynamic theming, a 3D Quickshell wallpaper carousel, Hyprdeck settings integration, custom-patched `wlogout`, dynamically themed `wofi`, Thunar with GTK3/GTK4 accent styling, and Waybar legacy archives.
 
 ---
 
 ## Ricing & Customization Highlights
 
 ### 1. Window Manager: Hyprland Core & Dynamic Theming
-- **Dual Configuration**: Fully configured with synchronized `hyprland.conf` and `hyprland.lua`.
-- **Tiling Workspaces**: Workspaces 1-10 configured in standard dynamic tiling mode.
+- **Dual Configuration**: Synchronized `hyprland.lua` (primary Hyprland 0.57+ Lua config) and `hyprland.conf`, with `gaps_in = 8`, `gaps_out = 15`, and 2px dynamic gradient borders.
+- **Tiling Workspaces**: Workspaces 1–10 configured in standard dynamic tiling mode.
 - **Minimized Drawer (Scratchpad)**:
   - `Alt + Escape`: Minimizes the active window silently to `special:minimized`.
   - `Super + Escape`: Toggles the minimized window drawer open/closed.
 - **Window & Layer Rules**:
-  - Pavucontrol sized (`960x740`) and centered to prevent stream label and dropdown truncation.
-  - Layer rules for Quickshell surfaces (`qs-bar`, `qs-media`, `qs-calendar`, `qs-audio`, `qs-bluetooth`, `qs-network`, `qs-osd`).
-  - Layer rules for notification surfaces (`layerrule = animation slide right, notifications` & `layerrule = blur, notifications`).
+  - `pavucontrol` sized (`960x740`) and centered to prevent stream label and dropdown truncation.
+  - Layer rules for Quickshell surfaces (`qs-bar`, `qs-popup-*` with `no_anim` & blur, `qs-osd`).
+  - Smooth fade in/out layer rules for **Wofi** (`^wofi$`) and **wlogout** (`^wlogout-backdrop$`, `^logout_dialog$`) with fast `fadeLayersOut` (`speed = 1.8`, `almostLinear`).
+  - Layer rules for notification surfaces (`animation slide right` & `blur` for `notifications`) and the 3D wallpaper carousel (`fade` for `^wallpaper-backdrop$`, `slide top` for `^wallpaper-carousel$`).
 - **Dynamic Theming via [Matugen](https://github.com/InioX/matugen)**:
   - Wallpaper colors are automatically extracted into Material Design 3 palettes.
-  - Dynamically updates Quickshell, Kitty, Dunst notifications, Rofi, Wofi, Hyprlock, and GTK3/GTK4 apps on the fly.
+  - Dynamically updates Quickshell (`theme/colors.json`), Wofi (`@import` of `waybar/colors.css`), `wlogout`, Kitty (`current-theme.conf`), Dunst notifications, Rofi, Hyprlock, and GTK3/GTK4 apps on the fly.
 - **Dynamic Icons Sync (`matugen-icons-sync` & `wlogout-icons-sync`)**:
   - Automatically parses wallpaper accent hex colors and recolors `Papirus-Dynamic` folder icons, Dunst notifications, and `wlogout` power menu icons in real-time without requiring root/sudo privileges.
 
@@ -26,55 +27,55 @@ A sleek, cohesive, and deeply customized desktop environment on Arch Linux featu
 - **Systemd User Supervision**: Supervised natively via `quickshell.service` (`systemctl --user start quickshell.service`) with instant restart bound to `Super + Shift + B`.
 - **Primary Top Bar (`Bar.qml`)**:
   - Floating pill aesthetic (`xywh: 14 8 1508 38` on 1536x960 display) maintaining an exact 46px reserved top workspace strip for tiled clients.
-  - Arch Distro Pill with system info, rounded workspace pager with dynamic active indicators, and hardware status pills (audio, bluetooth, network, battery, clock).
+  - Arch Distro Pill (toggles the native `PowerMenuCard`), rounded workspace pager with dynamic active indicators, center clock/calendar pill, and hardware status pills (MPRIS marquee, audio, bluetooth, network, battery).
   - Left-click on status pills toggles native overlay cards; right-click activates external fallback utilities (`pavucontrol`, `blueman-manager`, `nm-connection-editor`).
-- **Native In-Process OSD HUD (`OsdOverlay.qml` & `services/Osd.qml`)**:
-  - LayerShell overlay HUD (`qs-osd`) with smooth progress bars and Nerdfont icons.
-  - Direct hardware keybind control for Volume, Mic Mute, Screen Brightness, Touchpad Toggle, and Airplane Mode with zero process spawn overhead.
-  - `~/.local/bin/osd-notify.sh` forwards external CLI calls straight to `quickshell ipc call osd ...`.
+- **Caelestia-Style Morphing Popups (`PopupPanel.qml`)**:
+  - Smooth spring-morphed popup cards fused cleanly with the top bar using antialiased fillets.
 - **Native Floating Popup Cards**:
+  - **Session & Power Menu (`PowerMenuCard.qml`)**: Minimal session header (`Session` + `user • Arch Linux` + Hyprdeck settings gear button) with Lock Screen, Suspend, Log Out, Restart, and Shut Down rows uniformly styled with the active Matugen wallpaper accent color (`Colors.accent`).
   - **Audio Mixer (`AudioCard.qml`)**: PipeWire-backed output sink switcher, input source switcher, and live per-application audio stream mixer. Bound to `Super + V`.
   - **Bluetooth Manager (`BluetoothCard.qml`)**: BlueZ adapter power toggle, active discovery/scanning, and connected/paired device management.
   - **Wi-Fi Network Manager (`NetworkCard.qml`)**: NetworkManager Wi-Fi radio power toggle, live SSID scanning with signal bars, and connection controls.
-  - **Calendar & Reminders (`CalendarCard.qml`)**: Month grid calendar with dynamic today highlight and custom reminder drawer.
+  - **Calendar & Reminders (`CalendarCard.qml`)**: Month grid calendar with dynamic today highlight, customizable clock formats, and reminder drawer.
   - **Media Player (`MediaCard.qml`)**: MPRIS controller with hardware-accelerated dual-text linear pixel marquee (38 px/s) and async `ffmpeg` center-crop thumbnail extraction for local `mpv` video/audio files.
+  - **Hyprdeck Integration (`HksCard.qml`)**: Prewarmed `hyprdeck-window` / `hyprdeck-settings` daemon integration for keybind & theme management.
+- **Native In-Process OSD HUD (`OsdOverlay.qml` & `services/Osd.qml`)**:
+  - LayerShell overlay HUD (`qs-osd`) with smooth progress bars and Nerd Font icons for Volume, Mic Mute, Screen Brightness, Touchpad Toggle, and Airplane Mode with zero process spawn overhead.
+  - `~/.local/bin/osd-notify.sh` forwards external CLI calls straight to `quickshell ipc call osd ...`.
 
-### 3. Desktop Notifications: Dunst & Hyprland Layer Rules
+### 3. Application Launcher: Wofi
+- **Dynamic Matugen Styling**: `~/.config/wofi/style.css` imports `~/.config/waybar/colors.css` so the selected entry highlight, window border, focused input border, and background automatically adapt to the current wallpaper's accent palette.
+- **Clean Fade Animation**: Configured with a `^wofi$` `fade` layer rule in Hyprland instead of the default slide-down exit animation.
+
+### 4. Desktop Notifications: Dunst & Hyprland Layer Rules
 - **Windows 11 & KDE Plasma 6 Toast Aesthetic**: Clean, modern notification toasts replacing boxy legacy notifications.
-- **Flush Screen-Edge Docking**: Positioned at `offset = (0, 60)`, docking directly against the right monitor bezel while elevated 60px above the bottom screen boundary to float cleanly above window tiling borders and bottom docks.
-- **Smooth Swipe Animation**:
-  - Hyprland layer animations configured with `style = "slide"` (`layersIn` and `layersOut`).
-  - Notifications smoothly swipe in from off-screen past the right monitor bezel and swipe back out to the right when dismissed.
-- **Asymmetric Modern Geometry**:
-  - `corners = left` with `corner_radius = 8`: Desktop-facing left side features modern rounded corners, while the right side sits flush against the monitor edge.
-- **Refined Neutral Framing**:
-  - `1px` subtle neutral border (`outline_variant`), dark frosted surface container background, and Hyprland layer blur (`layerrule = blur, notifications`), eliminating cartoonish neon accent outlines.
+- **Flush Screen-Edge Docking**: Positioned at `offset = (0, 60)` against the right monitor bezel while elevated 60px above the bottom screen boundary.
+- **Smooth Swipe Animation**: Hyprland `layersIn`/`layersOut` slide animation swiping smoothly in from and back out past the right monitor edge.
+- **Asymmetric Geometry & Framing**: `corners = left` (`corner_radius = 8`), `1px` neutral border, dark frosted surface background, and Hyprland layer blur.
 
-### 4. 3D Wallpaper Carousel (Quickshell QML)
+### 5. 3D Wallpaper Carousel (Quickshell QML)
 - **Standalone 3D Carousel Launcher** (`wallpaper-carousel` / `shell.qml`):
   - Built with [Quickshell](https://quickshell.outfoxxed.me/) and QtQuick QML for smooth 3D cover-flow transitions.
   - Asynchronous wallpaper scanning (`get-wallpapers.py`) with cache storage in `wallpapers.json`.
-  - Bound to `Super + Shift + W`.
-  - Automatically falls back to Rofi grid gallery (`wallpaper-picker.sh --rofi`) if Quickshell is unavailable.
+  - Bound to `Super + Shift + W`, with automatic fallback to Rofi grid gallery (`wallpaper-picker.sh --rofi`).
 
-### 5. Custom Power Menu (`wlogout`) with Dynamic Icon Theming & Arrow Navigation
+### 6. Custom Power Menu (`wlogout`) with Dynamic Icon Theming & Arrow Navigation
 - **Custom-Patched Binary**: Located in `src/wlogout/` and installed to `~/.local/bin/wlogout`.
 - **Keyboard Arrow Navigation**: Full support for `Left` / `Right` / `Up` / `Down` and `Tab` / `Shift+Tab` with smooth cyclic wrap-around.
 - **Unified Selection Priority Logic**:
-  - Hovering with the mouse immediately selects and highlights the button.
-  - Pressing keyboard arrow keys moves the active selection to the arrow-selected button and strips the highlight from the button under the mouse pointer.
-  - Eliminates the GTK dual-highlight bug (no more two buttons highlighted simultaneously).
-  - Pressing `Return` / `Enter` or `Space` executes the selected button action.
-  - Hotkeys (`l`ock, `e`xit, s`u`spend, `r`eboot, `s`hutdown) and `Escape` remain instantly active.
-- **Dynamic Icon Recoloring (`wlogout-icons-sync`)**:
-  - Pristine SVG templates and dynamic PNG generation automatically tint power menu icons (Lock, Logout, Suspend, Restart, Shutdown) to match the active wallpaper accent color on the fly.
+  - Mouse hover immediately selects/highlights; keyboard arrow keys move selection and clear mouse-pointer highlight to eliminate dual-highlight bugs.
+  - `Return`/`Enter` or `Space` executes the selected action; hotkeys (`l`ock, `e`xit, s`u`spend, `r`eboot, `s`hutdown) and `Escape` remain instant.
+- **Smooth Fade In/Out**: Both `^wlogout-backdrop$` and `^logout_dialog$` use `animation = "fade"` so selecting Shutdown/Restart fades cleanly without a mid-shutdown slide-up artifact.
+- **Dynamic Icon Recoloring (`wlogout-icons-sync`)**: Pristine SVG templates and dynamic PNG generation automatically tint power menu icons to match the active wallpaper accent color.
 
-### 6. Login & Session Lock: Hyprlock & SDDM Handoff
+### 7. Login, Session Lock & Idle: Hyprlock, Hypridle & SDDM
 - **Hyprlock**: Configured as both session lock and primary login screen with live wallpaper blur, large clock, and Matugen accent input ring.
+- **Hypridle**: Dim display after 10 min (`600s`), lock session after 15 min (`900s`), and turn off display (`dpms off`) after 35 min (`2100s`).
 - **SDDM Minimal Handoff**: `etc/sddm.conf.d/zz-session.conf` bypasses bulky greeter themes and hands off authentication directly to Hyprlock.
 
-### 7. Bluetooth Speaker Auto-Connect
-- `scripts/bt-autoconnect.sh` automatically ensures controller power and retries connection to the paired Bluetooth speaker on boot.
+### 8. Terminal & Utilities
+- **Kitty Terminal**: GPU-accelerated terminal with Matugen `current-theme.conf` auto-reload and a custom `select_all.py` kitten mapped to `Ctrl + Shift + A`.
+- **Bluetooth Speaker Auto-Connect**: `scripts/bt-autoconnect.sh` ensures controller power and retries connection to the paired Bluetooth speaker on boot.
 
 ---
 
@@ -87,21 +88,21 @@ A sleek, cohesive, and deeply customized desktop environment on Arch Linux featu
 │   ├── fastfetch/          # Fastfetch system info layout (config.jsonc)
 │   ├── gtk-3.0/            # GTK3 configuration & custom Thunar accent styles
 │   ├── gtk-4.0/            # GTK4 configuration & dark theme preference
-│   ├── hypr/               # Hyprland (conf & lua), Hypridle, Hyprlock, Hyprpaper, theme colors
-│   ├── kitty/              # Kitty terminal configuration & current theme
+│   ├── hypr/               # Hyprland (lua & conf), Hypridle, Hyprlock, Hyprpaper, theme colors
+│   ├── kitty/              # Kitty terminal config, current-theme.conf & select_all.py kitten
 │   ├── matugen/            # Matugen templates & color extraction settings (Quickshell, Hypr, Kitty)
 │   ├── quickshell/         # Quickshell Desktop Shell (Bar, OSD, Popups, Theme & 3D Carousel)
 │   │   ├── shell.qml       # Main ShellRoot entrypoint & screen variants
 │   │   ├── theme/          # Dynamic theme adapter (Colors.qml, Metrics.qml, colors.json)
-│   │   ├── components/     # UI primitives (Pill, PopupPanel, Marquee, BarIconSlot)
-│   │   ├── windows/        # LayerShell windows (Bar, AudioCard, BluetoothCard, NetworkCard, OSD)
-│   │   ├── services/       # In-process PipeWire, BlueZ, NM, MPRIS, and Hyprland IPC services
+│   │   ├── components/     # UI primitives (Pill, PopupPanel, Marquee, BarIconSlot, TrayMenu)
+│   │   ├── windows/        # LayerShell windows (Bar, PowerMenuCard, AudioCard, BluetoothCard, NetworkCard, CalendarCard, MediaCard, HksCard, OsdOverlay)
+│   │   ├── services/       # In-process PipeWire, BlueZ, NM, MPRIS, Power, Reminders, and Hyprland IPC services
 │   │   └── wallpaper-carousel/ # Standalone 3D coverflow wallpaper carousel
 │   ├── rofi/               # Rofi menus (wallpaper switcher, Wi-Fi)
 │   ├── systemd/user/       # Systemd user services (quickshell.service, fix-webcam.service, etc.)
-│   ├── waybar/             # Waybar legacy configuration archive
-│   ├── wlogout/            # wlogout layout, Sumi Ink style.css & icons
-│   └── wofi/               # Wofi launcher configuration & stylesheet
+│   ├── waybar/             # Waybar legacy configuration archive & shared Matugen colors.css
+│   ├── wlogout/            # wlogout layout, style.css & dynamic icons
+│   └── wofi/               # Wofi launcher configuration & dynamic Matugen stylesheet
 ├── etc/
 │   └── sddm.conf.d/        # SDDM minimal direct handoff configuration
 ├── scripts/
@@ -130,18 +131,21 @@ A sleek, cohesive, and deeply customized desktop environment on Arch Linux featu
 
 | Keybinding | Action |
 | :--- | :--- |
-| `Super + Return` | Open Kitty Terminal |
-| `Super + Space` | Open Application Menu (Wofi) |
+| `Super + Grave` | Open Kitty Terminal |
+| `Super + Space` / `Alt + Space` | Open Application Menu (Wofi) |
 | `Super + Q` | Open Firefox Browser |
 | `Super + W` | Open Thunar File Manager |
 | `Super + Shift + W` | Open 3D Wallpaper Carousel (`wallpaper-carousel`) |
-| `Super + E` | Open Kate Text Editor |
+| `Super + E` | Open GNOME Text Editor (`gnome-text-editor`) |
 | `Super + R` | Open Antigravity IDE |
 | `Super + F2` | Open Obsidian Notes |
 | `Super + B` | Open Bluetooth Manager (`blueman-manager`) |
-| `Super + Shift + B` | Restart Waybar Service (`systemctl --user restart waybar.service`) |
+| `Super + Shift + B` | Restart Quickshell Service (`systemctl --user restart quickshell.service`) |
+| `Super + V` | Toggle Audio Mixer Card (`quickshell ipc call popups toggle audio`) |
+| `Super + Shift + L` | Lock Screen (`hyprlock`) |
 | `Super + Shift + P` / `Ctrl + Alt + Del` | Open Custom Power Menu (`wlogout -b 5`) |
 | `Super + Shift + S` / `Print` | Screenshot Area to Clipboard (`grim + slurp + wl-copy`) |
+| `Super + Shift + R` | Region Screenshot (`spectacle -r`) |
 | `Alt + Escape` | Minimize active window to drawer (`special:minimized`) |
 | `Super + Escape` | Toggle minimized window drawer |
 | `Alt + Tab` | Cycle between windows |
@@ -155,16 +159,16 @@ A sleek, cohesive, and deeply customized desktop environment on Arch Linux featu
 Complete inventory of applications, utilities, and packages used to power this desktop setup.
 
 ### 1. Window Manager, Shell, Bar & Lock Screen
-- **`hyprland`**: Dynamic tiling Wayland compositor.
+- **`hyprland`**: Dynamic tiling Wayland compositor (configured with native `hyprland.lua` & `hyprland.conf`).
 - **`hypridle`**: Idle management daemon.
 - **`hyprlock`**: GPU-accelerated screen locker for session lock and login.
 - **`hyprpaper`**: Wallpaper daemon.
-- **`waybar`**: Highly customizable GTK status bar with dynamic Matugen styling.
+- **`quickshell`**: QML-based desktop shell powering the primary top bar, morphing popup cards, OSD HUD, and 3D wallpaper carousel.
 - **`wlogout`**: Custom-built Wayland power menu with unified arrow key navigation and priority focus.
-- **`quickshell`**: QML-based desktop shell used for the 3D wallpaper carousel.
+- **`waybar`**: Legacy GTK status bar archive (also exports shared Matugen `colors.css` used by Wofi and `wlogout`).
 - **`sddm` & `sddm-kcm`**: Display manager configured for direct Hyprlock handoff.
 - **`dunst`**: Lightweight notification daemon with live Matugen color injection.
-- **`wofi`**: Wayland application launcher.
+- **`wofi`**: Wayland application launcher with dynamic Matugen accent highlighting.
 - **`rofi`**: Application launcher and menu switcher (Wi-Fi menu and fallback wallpaper gallery).
 - **`awww`**: Animated wallpaper daemon.
 - **`xdg-desktop-portal-hyprland` & `xdg-utils`**: Desktop portal integration (screensharing, file pickers).
@@ -206,7 +210,7 @@ Complete inventory of applications, utilities, and packages used to power this d
 - **Filesystems & Storage**: `gvfs-mtp`, `gvfs-smb`, `samba`, `ntfs-3g`, `ntfsprogs`.
 
 ### 5. Terminals, CLI Utilities & Hardware Control
-- **`kitty`**: GPU-accelerated terminal with Matugen color auto-reload.
+- **`kitty`**: GPU-accelerated terminal with Matugen color auto-reload and `select_all.py` kitten.
 - **`konsole`**: KDE terminal emulator.
 - **`vim` & `nano`**: Command-line text editors.
 - **`kate`**: Advanced text and code editor.
