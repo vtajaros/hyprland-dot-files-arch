@@ -1,0 +1,355 @@
+#!/usr/bin/env bash
+# =============================================================================
+# System Lifecycle Sound Manager (~/.local/bin/system-sound)
+# Plays minimalist audio cues for Hyprland startup, login, logout, shutdown,
+# and restart using PipeWire (pw-play) with graceful fallbacks.
+# =============================================================================
+set -u
+
+CONFIG_FILE="${SOUNDS_CONF:-${XDG_CONFIG_HOME:-$HOME/.config}/sounds/sounds.conf}"
+RUNTIME_DIR="${XDG_RUNTIME_DIR:-/tmp}"
+AUDIO_LOCK="${RUNTIME_DIR}/system-sound.lock"
+STARTUP_TS_FILE="${RUNTIME_DIR}/system-sound-startup.ts"
+
+# Defaults (overridden by ~/.config/sounds/sounds.conf)
+SOUNDS_ENABLED="true"
+SOUND_VOLUME="0.55"
+SOUND_PLAYER="auto"
+ENABLE_STARTUP="true"
+ENABLE_LOGIN="true"
+ENABLE_LOGOUT="true"
+ENABLE_SHUTDOWN="true"
+ENABLE_RESTART="true"
+SOUND_STARTUP="$HOME/.config/sounds/system/startup.wav"
+SOUND_LOGIN="$HOME/.config/sounds/system/login.wav"
+SOUND_LOGOUT="$HOME/.config/sounds/system/logout.wav"
+SOUND_SHUTDOWN="$HOME/.config/sounds/system/shutdown.wav"
+SOUND_RESTART="$HOME/.config/sounds/system/restart.wav"
+
+expand_path() {
+    local p="$1"
+    p="${p/#\~/$HOME}"
+    p="${p//\$HOME/$HOME}"
+    printf '%s' "$p"
+}
+
+is_true() {
+    case "${1,,}" in
+        true|1|yes|on) return 0 ;;
+        *) return 1 ;;
+    esac
+}
+
+load_config() {
+    [ -r "$CONFIG_FILE" ] || return 0
+    local line key val
+    while IFS= read -r line || [ -n "$line" ]; do
+        # Trim leading whitespace and skip comments/empty lines
+        line="${line#"${line%%[![:space:]]*}"}"
+        [[ -z "$line" || "$line" == \#* ]] && continue
+        [[ "$line" == *=* ]] || continue
+
+        key="${line%%=*}"
+        val="${line#*=}"
+        key="${key%"${key##*[![:space:]]}"}"
+        val="${val#"${val%%[![:space:]]*}"}"
+        val="${val%"${val##*[![:space:]]}"}"
+
+        # Strip matching surrounding single or double quotes
+        if [[ "$val" =~ ^\"(.*)\"$ ]]; then
+            val="${BASH_REMATCH[1]}"
+        elif [[ "$val" =~ ^\'(.*)\'$ ]]; then
+            val="${BASH_REMATCH[1]}"
+        fi
+
+        case "$key" in
+            SOUNDS_ENABLED)  SOUNDS_ENABLED="$val" ;;
+            SOUND_VOLUME)    SOUND_VOLUME="$val" ;;
+            SOUND_PLAYER)    SOUND_PLAYER="$val" ;;
+            ENABLE_STARTUP)  ENABLE_STARTUP="$val" ;;
+            ENABLE_LOGIN)    ENABLE_LOGIN="$val" ;;
+            ENABLE_LOGOUT)   ENABLE_LOGOUT="$val" ;;
+            ENABLE_SHUTDOWN) ENABLE_SHUTDOWN="$val" ;;
+            ENABLE_RESTART)  ENABLE_RESTART="$val" ;;
+            SOUND_STARTUP)   SOUND_STARTUP="$val" ;;
+            SOUND_LOGIN)     SOUND_LOGIN="$val" ;;
+            SOUND_LOGOUT)    SOUND_LOGOUT="$val" ;;
+            SOUND_SHUTDOWN)  SOUND_SHUTDOWN="$val" ;;
+            SOUND_RESTART)   SOUND_RESTART="$val" ;;
+        esac
+    done < "$CONFIG_FILE"
+
+    SOUND_STARTUP="$(expand_path "$SOUND_STARTUP")"
+    SOUND_LOGIN="$(expand_path "$SOUND_LOGIN")"
+    SOUND_LOGOUT="$(expand_path "$SOUND_LOGOUT")"
+    SOUND_SHUTDOWN="$(expand_path "$SOUND_SHUTDOWN")"
+    SOUND_RESTART="$(expand_path "$SOUND_RESTART")"
+}
+
+clamp_volume() {
+    awk -v v="$1" 'BEGIN {
+        if (v + 0 != v) v = 0.55;
+        if (v < 0.0) v = 0.0;
+        if (v > 1.0) v = 1.0;
+        printf "%.3f", v;
+    }'
+}
+
+resolve_player() {
+    local pref="${SOUND_PLAYER,,}"
+    if [ "$pref" != "auto" ] && [ -n "$pref" ]; then
+        if command -v "$pref" >/dev/null 2>&1; then
+            printf '%s' "$pref"
+            return 0
+        fi
+        printf 'system-sound: preferred player "%s" not found, falling back\n' "$pref" >&2
+    fi
+
+    local cand
+    for cand in pw-play paplay mpv; do
+        if command -v "$cand" >/dev/null 2>&1; then
+            printf '%s' "$cand"
+            return 0
+        fi
+    done
+    return 1
+}
+
+event_enabled() {
+    case "$1" in
+        startup)  is_true "$ENABLE_STARTUP" ;;
+        login)    is_true "$ENABLE_LOGIN" ;;
+        logout)   is_true "$ENABLE_LOGOUT" ;;
+        shutdown) is_true "$ENABLE_SHUTDOWN" ;;
+        restart)  is_true "$ENABLE_RESTART" ;;
+        *) return 1 ;;
+    esac
+}
+
+event_file() {
+    case "$1" in
+        startup)  printf '%s' "$SOUND_STARTUP" ;;
+        login)    printf '%s' "$SOUND_LOGIN" ;;
+        logout)   printf '%s' "$SOUND_LOGOUT" ;;
+        shutdown) printf '%s' "$SOUND_SHUTDOWN" ;;
+        restart)  printf '%s' "$SOUND_RESTART" ;;
+        *) return 1 ;;
+    esac
+}
+
+play_event() {
+    local event="${1:-}"
+    if ! is_true "$SOUNDS_ENABLED"; then
+        return 0
+    fi
+    if ! event_enabled "$event"; then
+        return 0
+    fi
+
+    local file
+    file="$(event_file "$event")" || return 0
+    if [ -z "$file" ] || [ ! -r "$file" ]; then
+        printf 'system-sound: missing or unreadable audio file for "%s": %s\n' "$event" "${file:-<unset>}" >&2
+        return 0
+    fi
+
+    local vol
+    vol="$(clamp_volume "$SOUND_VOLUME")"
+    if awk -v v="$vol" 'BEGIN { exit !(v <= 0.0) }'; then
+        return 0
+    fi
+
+    local player
+    if ! player="$(resolve_player)"; then
+        printf 'system-sound: no audio player found (pw-play, paplay, mpv)\n' >&2
+        return 0
+    fi
+
+    # Serialize playback so two lifecycle cues never overlap
+    (
+        if command -v flock >/dev/null 2>&1; then
+            exec 9>"$AUDIO_LOCK"
+            flock -w 2 9 || exit 0
+        fi
+
+        case "$player" in
+            pw-play)
+                timeout 5s pw-play --volume="$vol" "$file" >/dev/null 2>&1 || true
+                ;;
+            paplay)
+                local pa_vol
+                pa_vol="$(awk -v v="$vol" 'BEGIN { printf "%d", (v * 65536) + 0.5 }')"
+                timeout 5s paplay --volume="$pa_vol" "$file" >/dev/null 2>&1 || true
+                ;;
+            mpv)
+                local mpv_vol
+                mpv_vol="$(awk -v v="$vol" 'BEGIN { printf "%d", (v * 100) + 0.5 }')"
+                timeout 5s mpv --no-video --really-quiet --no-config --volume="$mpv_vol" "$file" >/dev/null 2>&1 || true
+                ;;
+        esac
+    ) || true
+
+    return 0
+}
+
+audio_sink_ready() {
+    if command -v wpctl >/dev/null 2>&1; then
+        wpctl inspect @DEFAULT_AUDIO_SINK@ >/dev/null 2>&1 && return 0
+    fi
+    if command -v pactl >/dev/null 2>&1; then
+        local sink
+        sink="$(pactl get-default-sink 2>/dev/null || true)"
+        [ -n "$sink" ] && [ "$sink" != "@DEFAULT_SINK@" ] && return 0
+    fi
+    return 1
+}
+
+cmd_startup() {
+    local sig="${HYPRLAND_INSTANCE_SIGNATURE:-default}"
+    local stamp="${RUNTIME_DIR}/system-sound-startup-${sig}.stamp"
+
+    # Guard against Hyprland config reloads replaying startup
+    if [ -e "$stamp" ]; then
+        return 0
+    fi
+    : > "$stamp" 2>/dev/null || true
+
+    is_true "$SOUNDS_ENABLED" && event_enabled startup || return 0
+
+    # Wait up to 10s for PipeWire/WirePlumber default sink
+    local i
+    for ((i = 0; i < 40; i++)); do
+        if audio_sink_ready; then
+            break
+        fi
+        sleep 0.25
+    done
+
+    # Wait briefly for Quickshell top bar service if configured
+    if systemctl --user cat quickshell.service >/dev/null 2>&1; then
+        for ((i = 0; i < 20; i++)); do
+            if systemctl --user is-active --quiet quickshell.service; then
+                break
+            fi
+            sleep 0.25
+        done
+    fi
+
+    date +%s > "$STARTUP_TS_FILE" 2>/dev/null || true
+    play_event startup
+}
+
+cmd_login_lock() {
+    # Initial boot lockscreen wrapper: runs hyprlock normally and plays the
+    # login cue once when the user unlocks into their desktop session.
+    # If hyprlock is unavailable, startup already covers session start, so skip
+    # duplicate login playback.
+    command -v hyprlock >/dev/null 2>&1 || return 0
+
+    if ! pidof hyprlock >/dev/null 2>&1; then
+        hyprlock || return 0
+    else
+        return 0
+    fi
+
+    local sig="${HYPRLAND_INSTANCE_SIGNATURE:-default}"
+    local login_stamp="${RUNTIME_DIR}/system-sound-login-${sig}.stamp"
+    if [ -e "$login_stamp" ]; then
+        return 0
+    fi
+    : > "$login_stamp" 2>/dev/null || true
+
+    # Avoid back-to-back clash if unlocked immediately after startup
+    if [ -r "$STARTUP_TS_FILE" ]; then
+        local now prev
+        now="$(date +%s)"
+        prev="$(cat "$STARTUP_TS_FILE" 2>/dev/null || echo 0)"
+        if [ $((now - prev)) -lt 1 ]; then
+            sleep 0.2
+        fi
+    fi
+
+    play_event login
+}
+
+cmd_status() {
+    local player sink_status="not ready"
+    player="$(resolve_player 2>/dev/null || echo none)"
+    if audio_sink_ready; then
+        if command -v pactl >/dev/null 2>&1; then
+            sink_status="ready ($(pactl get-default-sink 2>/dev/null || echo unknown))"
+        else
+            sink_status="ready"
+        fi
+    fi
+
+    printf 'Config file    : %s\n' "$CONFIG_FILE"
+    printf 'Sounds enabled : %s\n' "$SOUNDS_ENABLED"
+    printf 'Master volume  : %s\n' "$(clamp_volume "$SOUND_VOLUME")"
+    printf 'Audio player   : %s (configured: %s)\n' "$player" "$SOUND_PLAYER"
+    printf 'Default sink   : %s\n' "$sink_status"
+    printf 'Events:\n'
+    local ev f state exists
+    for ev in startup login logout shutdown restart; do
+        f="$(event_file "$ev")"
+        if event_enabled "$ev"; then state="enabled"; else state="disabled"; fi
+        if [ -r "$f" ]; then exists="ok"; else exists="MISSING"; fi
+        printf '  %-8s [%-8s] [%s] %s\n' "$ev" "$state" "$exists" "$f"
+    done
+}
+
+usage() {
+    cat << 'EOF'
+Usage: system-sound <command> [args]
+
+Commands:
+  play <event>   Play sound for event (startup|login|logout|shutdown|restart)
+  startup        Wait for audio + desktop readiness, then play startup once per session
+  login-lock     Run hyprlock for initial session login and play login sound on unlock
+  test [event]   Play one event or cycle through all 5 events
+  status         Display configuration, audio backend, and asset verification
+EOF
+}
+
+main() {
+    load_config
+    local cmd="${1:-}"
+    case "$cmd" in
+        play)
+            [ -n "${2:-}" ] || { usage >&2; exit 2; }
+            play_event "$2"
+            ;;
+        startup)
+            cmd_startup
+            ;;
+        login-lock)
+            cmd_login_lock
+            ;;
+        test)
+            if [ -n "${2:-}" ]; then
+                printf 'Playing: %s\n' "$2"
+                play_event "$2"
+            else
+                local ev
+                for ev in startup login logout shutdown restart; do
+                    printf 'Playing: %s\n' "$ev"
+                    play_event "$ev"
+                    sleep 0.25
+                done
+            fi
+            ;;
+        status)
+            cmd_status
+            ;;
+        -h|--help|help|"")
+            usage
+            ;;
+        *)
+            printf 'system-sound: unknown command "%s"\n' "$cmd" >&2
+            usage >&2
+            exit 2
+            ;;
+    esac
+}
+
+main "$@"

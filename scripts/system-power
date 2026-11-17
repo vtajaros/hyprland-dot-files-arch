@@ -1,0 +1,86 @@
+#!/usr/bin/env bash
+# =============================================================================
+# System Power & Session Lifecycle Wrapper (~/.local/bin/system-power)
+# Plays the corresponding lifecycle sound synchronously before executing logout,
+# reboot, or poweroff. Audio errors never block power actions.
+# =============================================================================
+set -u
+
+DRY_RUN="false"
+ACTION=""
+LOCK_FILE="${XDG_RUNTIME_DIR:-/tmp}/system-power.lock"
+
+usage() {
+    cat << 'EOF'
+Usage: system-power [--dry-run] <logout|reboot|restart|poweroff|shutdown>
+EOF
+}
+
+while [ $# -gt 0 ]; do
+    case "$1" in
+        --dry-run)
+            DRY_RUN="true"
+            shift
+            ;;
+        -h|--help)
+            usage
+            exit 0
+            ;;
+        logout|reboot|restart|poweroff|shutdown)
+            ACTION="$1"
+            shift
+            ;;
+        *)
+            printf 'system-power: unknown argument "%s"\n' "$1" >&2
+            usage >&2
+            exit 2
+            ;;
+    esac
+done
+
+[ -n "$ACTION" ] || { usage >&2; exit 2; }
+
+# Debounce rapid repeated clicks on power controls
+if command -v flock >/dev/null 2>&1; then
+    exec 8>"$LOCK_FILE"
+    if ! flock -n 8; then
+        exit 0
+    fi
+fi
+
+SOUND_HELPER="${HOME}/.local/bin/system-sound"
+play_cue() {
+    local event="$1"
+    if [ -x "$SOUND_HELPER" ]; then
+        "$SOUND_HELPER" play "$event" || true
+    elif command -v system-sound >/dev/null 2>&1; then
+        system-sound play "$event" || true
+    fi
+}
+
+case "$ACTION" in
+    logout)
+        play_cue logout
+        if [ "$DRY_RUN" = "true" ]; then
+            printf "[dry-run] Would execute: hyprctl dispatch 'hl.dsp.exit()'\n"
+        else
+            exec hyprctl dispatch 'hl.dsp.exit()'
+        fi
+        ;;
+    reboot|restart)
+        play_cue restart
+        if [ "$DRY_RUN" = "true" ]; then
+            printf '[dry-run] Would execute: systemctl reboot\n'
+        else
+            exec systemctl reboot
+        fi
+        ;;
+    poweroff|shutdown)
+        play_cue shutdown
+        if [ "$DRY_RUN" = "true" ]; then
+            printf '[dry-run] Would execute: systemctl poweroff\n'
+        else
+            exec systemctl poweroff
+        fi
+        ;;
+esac

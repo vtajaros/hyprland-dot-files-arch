@@ -77,6 +77,14 @@ A sleek, cohesive, and deeply customized desktop environment on Arch Linux featu
 - **Kitty Terminal**: GPU-accelerated terminal with Matugen `current-theme.conf` auto-reload and a custom `select_all.py` kitten mapped to `Ctrl + Shift + A`.
 - **Bluetooth Speaker Auto-Connect**: `scripts/bt-autoconnect.sh` ensures controller power and retries connection to the paired Bluetooth speaker on boot.
 
+### 9. Minimalist System Lifecycle Sound Effects
+- **Original Synthesized WAV Assets** (`.config/sounds/system/`): Subtle, cohesive 48 kHz stereo chimes for `startup`, `login`, `logout`, `shutdown`, and `restart` generated via `.config/sounds/generate-system-sounds.py`.
+- **Centralized Playback (`scripts/system-sound` & `scripts/system-power`)**: Uses native PipeWire (`pw-play`, with `paplay`/`mpv` fallbacks) and `flock` serialization.
+  - `startup` waits for PipeWire's default audio sink and `quickshell.service` readiness (single-shot per `HYPRLAND_INSTANCE_SIGNATURE`).
+  - `login` wraps the initial boot `hyprlock` screen via `system-sound login-lock`, playing once upon session unlock without duplicate playback.
+  - `logout`, `restart`, and `shutdown` play synchronously before `hyprctl dispatch 'hl.dsp.exit()'`, `systemctl reboot`, or `systemctl poweroff` in both Quickshell `PowerMenuCard.qml` and `wlogout`.
+- **Customization (`.config/sounds/sounds.conf`)**: Configure master toggle (`SOUNDS_ENABLED`), master volume (`SOUND_VOLUME`), preferred player, per-event toggles, and custom audio paths. See [`.config/sounds/README.md`](.config/sounds/README.md) for troubleshooting.
+
 ---
 
 ## Directory Structure
@@ -99,6 +107,7 @@ A sleek, cohesive, and deeply customized desktop environment on Arch Linux featu
 │   │   ├── services/       # In-process PipeWire, BlueZ, NM, MPRIS, Power, Reminders, and Hyprland IPC services
 │   │   └── wallpaper-carousel/ # Standalone 3D coverflow wallpaper carousel
 │   ├── rofi/               # Rofi menus (wallpaper switcher, Wi-Fi)
+│   ├── sounds/             # System lifecycle WAV assets, sounds.conf & generator script
 │   ├── systemd/user/       # Systemd user services (quickshell.service, fix-webcam.service, etc.)
 │   ├── waybar/             # Waybar legacy configuration archive & shared Matugen colors.css
 │   ├── wlogout/            # wlogout layout, style.css & dynamic icons
@@ -114,6 +123,8 @@ A sleek, cohesive, and deeply customized desktop environment on Arch Linux featu
 │   ├── papirus-folders           # Folder recoloring utility
 │   ├── rofi-wifi-menu.sh         # Interactive Wi-Fi selector
 │   ├── setup-sddm-login.sh       # Script to install SDDM minimal autologin config
+│   ├── system-power              # Synchronous power-action wrapper with lifecycle audio cues
+│   ├── system-sound              # Centralized PipeWire lifecycle sound manager
 │   ├── toggle-input-remapper.sh  # Input-remapper profile toggle
 │   ├── wallpaper-carousel        # Quickshell 3D carousel runner
 │   ├── wallpaper-picker.sh       # Wallpaper switcher engine (awww + matugen + quickshell sync)
@@ -124,6 +135,16 @@ A sleek, cohesive, and deeply customized desktop environment on Arch Linux featu
 ├── .gitignore
 └── README.md
 ```
+
+---
+
+## Companion Repository: Hyprdeck
+
+The Hyprland keybind cheat-sheet and system settings suite (**Hyprdeck**) is maintained in a separate repository and is intentionally not bundled here:
+
+- **Hyprdeck**: [https://github.com/vtajaros/hyprdeck](https://github.com/vtajaros/hyprdeck)
+
+To replicate the full desktop experience on a fresh Arch + Hyprland install (including the Quickshell `HksCard` keybind viewer and the settings gear button in `PowerMenuCard`), clone and install **Hyprdeck** separately alongside these dotfiles.
 
 ---
 

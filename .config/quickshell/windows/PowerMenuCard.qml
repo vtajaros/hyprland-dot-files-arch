@@ -127,7 +127,7 @@ PopupPanel {
                     subtitle: "End Hyprland session",
                     isDangerous: false,
                     accentColor: Colors.accent,
-                    cmd: ["hyprctl", "dispatch", "exit"]
+                    cmd: ["/home/delata/.local/bin/system-power", "logout"]
                 },
                 {
                     icon: "\uDB81\uDC50",
@@ -135,7 +135,7 @@ PopupPanel {
                     subtitle: "Reboot computer",
                     isDangerous: false,
                     accentColor: Colors.accent,
-                    cmd: ["systemctl", "reboot"]
+                    cmd: ["/home/delata/.local/bin/system-power", "reboot"]
                 },
                 {
                     icon: "\uDB81\uDC25",
@@ -143,7 +143,7 @@ PopupPanel {
                     subtitle: "Power off system",
                     isDangerous: false,
                     accentColor: Colors.accent,
-                    cmd: ["systemctl", "poweroff"]
+                    cmd: ["/home/delata/.local/bin/system-power", "poweroff"]
                 }
             ]
 

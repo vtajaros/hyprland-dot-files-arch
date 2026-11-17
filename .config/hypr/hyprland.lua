@@ -75,7 +75,8 @@ hl.on("hyprland.start", function()
     -- hl.exec_cmd("nm-applet --indicator")  -- Tray icon removed to prevent duplicate with native Waybar network module
     -- hl.exec_cmd("blueman-applet")  -- Tray icon removed to prevent duplicate with native Waybar bluetooth module
     hl.exec_cmd("/home/delata/.local/bin/bt-autoconnect.sh")
-    hl.exec_cmd("hyprlock")
+    hl.exec_cmd("/home/delata/.local/bin/system-sound startup")
+    hl.exec_cmd("/home/delata/.local/bin/system-sound login-lock")
 end)
 
 -- -----------------------------------------------------------------------------
