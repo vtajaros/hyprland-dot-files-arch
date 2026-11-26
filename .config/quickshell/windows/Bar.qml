@@ -304,10 +304,10 @@ PanelWindow {
                             MultiEffect {
                                 anchors.fill: trayIconImage
                                 source: trayIconImage
-                                // Symbolic/cutout icons get full accent tint; full-color/solid icons get desaturated + subtly tinted so they remain legible.
-                                saturation: trayItemDelegate.tintable ? 0.0 : -1.0
-                                contrast: trayItemDelegate.tintable ? 0.0 : 0.08
-                                colorization: trayItemDelegate.tintable ? 1.0 : 0.55
+                                // Full colorization aligns all tray icons to the wallpaper accent; keep saturation at 0 so colorization isn't stripped.
+                                saturation: 0.0
+                                contrast: trayItemDelegate.tintable ? 0.0 : 0.15
+                                colorization: 1.0
                                 colorizationColor: trayMouseArea.containsMouse ? Colors.alpha(Colors.fg, 0.95) : Colors.accent
                             }
 
