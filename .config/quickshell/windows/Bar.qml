@@ -264,7 +264,7 @@ PanelWindow {
                 }
             }
 
-            // 5. SystemTray (15px icons, 6px spacing, Omarchy physical-DPI rendering)
+            // 5. SystemTray (15px symbolic / 12px full-bleed icons, 6px spacing, Omarchy physical-DPI rendering)
             Item {
                 id: trayContainer
                 visible: Tray.count > 0
@@ -286,23 +286,28 @@ PanelWindow {
                             height: 15
 
                             readonly property bool tintable: Tray.isTintable(trayItemDelegate.modelData)
+                            readonly property int iconSize: Tray.iconSize(trayItemDelegate.modelData)
 
                             Image {
                                 id: trayIconImage
-                                anchors.fill: parent
+                                width: trayItemDelegate.iconSize
+                                height: trayItemDelegate.iconSize
+                                anchors.centerIn: parent
                                 fillMode: Image.PreserveAspectFit
-                                sourceSize.width: Math.round(15 * Screen.devicePixelRatio)
-                                sourceSize.height: Math.round(15 * Screen.devicePixelRatio)
+                                sourceSize.width: Math.round(trayItemDelegate.iconSize * Screen.devicePixelRatio)
+                                sourceSize.height: Math.round(trayItemDelegate.iconSize * Screen.devicePixelRatio)
                                 source: Tray.iconSource(trayItemDelegate.modelData)
                                 smooth: true
-                                visible: !trayItemDelegate.tintable
+                                visible: false
                             }
 
                             MultiEffect {
                                 anchors.fill: trayIconImage
                                 source: trayIconImage
-                                visible: trayItemDelegate.tintable
-                                colorization: 1.0
+                                // Symbolic/cutout icons get full accent tint; full-color/solid icons get desaturated + subtly tinted so they remain legible.
+                                saturation: trayItemDelegate.tintable ? 0.0 : -1.0
+                                contrast: trayItemDelegate.tintable ? 0.0 : 0.08
+                                colorization: trayItemDelegate.tintable ? 1.0 : 0.55
                                 colorizationColor: trayMouseArea.containsMouse ? Colors.alpha(Colors.fg, 0.95) : Colors.accent
                             }
 
