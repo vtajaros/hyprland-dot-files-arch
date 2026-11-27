@@ -1,6 +1,6 @@
 # Arch Linux Hyprland Dotfiles
 
-A sleek, cohesive, and deeply customized desktop environment on Arch Linux featuring Hyprland (0.57+ Lua & Conf), a native Quickshell (QtQuick/QML) Desktop Shell, Matugen dynamic theming, a 3D Quickshell wallpaper carousel, Hyprdeck settings integration, custom-patched `wlogout`, dynamically themed Walker + Elephant Spotlight launcher, Dolphin with KDE/Matugen theming & `Papirus-Dynamic` icons, dynamic Firefox (`pywalfox`) & Brave (`Use GTK`) theming, `hypr-spectacle` screenshots/recording/OCR, and Waybar legacy archives.
+A sleek, cohesive, and deeply customized desktop environment on Arch Linux featuring Hyprland (0.57+ Lua & Conf), a native Quickshell (QtQuick/QML) Desktop Shell, Matugen dynamic theming, a 3D Quickshell wallpaper carousel, Hyprdeck settings integration, custom-patched `wlogout`, a true-stereo PipeWire Cava audio visualizer, dynamically themed Walker + Elephant Spotlight launcher, Dolphin with KDE/Matugen theming, JetBrains Mono fonts & `Papirus-Dynamic` icons, dynamic Firefox (`pywalfox`) & Brave (`Use GTK`) theming, `hypr-spectacle` screenshots/recording/OCR, and Waybar legacy archives.
 
 ---
 
@@ -26,23 +26,29 @@ A sleek, cohesive, and deeply customized desktop environment on Arch Linux featu
   - **Dynamic Browser Theming**: `matugen-browser-sync` exports `~/.cache/wal/colors.json` and runs `pywalfox update` for **Firefox**, while **Brave** uses `Use GTK` themed via explicit Matugen surface/headerbar/accent rules in `.config/gtk-3.0/gtk.css`.
 - **Dynamic Icons Sync (`matugen-icons-sync` & `wlogout-icons-sync`)**:
   - Automatically parses wallpaper accent hex colors and recolors `Papirus-Dynamic` folder icons (including Papirus-white `*/places/*.svg` variants such as `inode-directory.svg` used by Dolphin), invalidates `~/.cache/icon-cache.kcache`, emits KDE `IconChanged` D-Bus signals, and updates Dunst and `wlogout` icons in real-time without root privileges.
+  - **Lean Inheritance Chain**: `.local/share/icons/Papirus-Dynamic/index.theme` uses `Inherits=Papirus-Dark,hicolor` (Papirus-Dark already pulls in `breeze-dark`). Inheriting both `Papirus-Dark` *and* `Papirus` made GTK4/libadwaita apps parse two ~300k-file themes on every launch; trimming it cut GNOME Text Editor / Loupe cold start from ~1.2 s to ~0.7 s.
 
 ### 2. Primary Desktop Shell: Quickshell (QtQuick/QML)
 - **Systemd User Supervision**: Supervised natively via `quickshell.service` (`systemctl --user start quickshell.service`) with instant restart bound to `Super + Shift + B`.
 - **Primary Top Bar (`Bar.qml`)**:
   - Floating pill aesthetic (`xywh: 14 8 1508 38` on 1536x960 display) maintaining an exact 46px reserved top workspace strip for tiled clients.
   - Arch Distro Pill (toggles the native `PowerMenuCard`), rounded workspace pager with dynamic active indicators, center clock/calendar pill, hardware status pills (MPRIS marquee, audio, bluetooth, network, battery), and monochrome-override system tray (`Tray.qml` + `assets/tray/zoom-tray.svg`).
+  - **Media Source Icons**: The MPRIS marquee shows a Spotify (`nf-md-spotify`) or YouTube (`nf-md-youtube`) glyph when playback comes from Spotify Web / YouTube in the browser, instead of the generic browser icon.
+  - **Top Bar Audio Visualizer**: Optional Cava waveform behind the bar (`components/AudioVisualizer.qml`) with `Full`, `Left`, `Right`, or `Split` zones (Split keeps the waveform clear of the center clock), independent Left/Right side settings, and amplitude invert.
   - Left-click on status pills toggles native overlay cards; right-click activates external fallback utilities (`pavucontrol`, `blueman-manager`, `nm-connection-editor`).
 - **Caelestia-Style Morphing Popups (`PopupPanel.qml` & `TrayMenu.qml`)**:
   - Smooth spring-morphed popup cards and fused morphing system tray menus (`TrayMenu.qml`) seamlessly attached to the top bar using antialiased fillets.
 - **Native Floating Popup Cards**:
-  - **Session & Power Menu (`PowerMenuCard.qml`)**: Minimal session header (`Session` + `user • Arch Linux` + Hyprdeck settings gear button) with Lock Screen, Suspend, Log Out, Restart, and Shut Down rows uniformly styled with the active Matugen wallpaper accent color (`Colors.accent`).
+  - **Session & Power Menu (`PowerMenuCard.qml`)**: Compact `228×332` card with a `user • Arch Linux` header + Hyprdeck settings gear button and Lock Screen, Suspend, Log Out, Restart, and Shut Down rows uniformly styled with the active Matugen wallpaper accent color (`Colors.accent`).
   - **Audio Mixer (`AudioCard.qml`)**: PipeWire-backed output sink switcher, input source switcher, and live per-application audio stream mixer. Bound to `Super + V`.
   - **Bluetooth Manager (`BluetoothCard.qml`)**: BlueZ adapter power toggle, active discovery/scanning, and connected/paired device management.
   - **Wi-Fi Network Manager (`NetworkCard.qml`)**: NetworkManager Wi-Fi radio power toggle, live SSID scanning with signal bars, and connection controls.
   - **Calendar & Reminders (`CalendarCard.qml`)**: Month grid calendar with dynamic today highlight, customizable clock formats, and reminder drawer.
   - **Media Player (`MediaCard.qml`)**: MPRIS controller with hardware-accelerated dual-text linear pixel marquee (38 px/s) and async `ffmpeg` center-crop thumbnail extraction for local `mpv` video/audio files.
+    - **Album Art Refresh**: `scripts/fetch-album-art.py` detects stale `plasma-browser-integration` artwork (e.g. Spotify Web keeping the previous album cover) and falls back to Deezer → iTunes cover lookups; images load with `cache: false` so track changes always refresh.
+    - **Visualizer Settings Drawer**: Framed settings panel with `Player | Top Bar | Audio` tabs — styles (`Wave`, `Bars`, `Mirror`, `Peaks`, `LED`, `Line`), anchor (`Bot`/`Top`/`Mid`), zones, channel mode (`Stereo`, `Mono`, `Left Only`, `Right Only`), bar count, opacity, invert, reverse, trigger (`Media Only` / `All Audio`), response (`Smooth` / `Snappy`), gain, and live L/R levels. Settings persist to `data/cava-settings.json`.
   - **Hyprdeck Integration (`HksCard.qml`)**: Prewarmed `hyprdeck-window` / `hyprdeck-settings` daemon integration for keybind & theme management.
+- **Stereo Cava Service (`services/Cava.qml`)**: Single shared PipeWire `cava` process feeding independent left/right channel values to both the player card and the top bar.
 - **Native In-Process OSD HUD (`OsdOverlay.qml` & `services/Osd.qml`)**:
   - LayerShell overlay HUD (`qs-osd`) with smooth progress bars and Nerd Font icons for Volume, Mic Mute, Screen Brightness, Touchpad Toggle, and Airplane Mode with zero process spawn overhead.
   - `~/.local/bin/osd-notify.sh` forwards external CLI calls straight to `quickshell ipc call osd ...`.
@@ -113,18 +119,21 @@ A sleek, cohesive, and deeply customized desktop environment on Arch Linux featu
 │   │   ├── shell.qml       # Main ShellRoot entrypoint & screen variants
 │   │   ├── assets/         # Monochrome system tray icon overrides (zoom-tray.svg)
 │   │   ├── theme/          # Dynamic theme adapter (Colors.qml, Metrics.qml, colors.json)
-│   │   ├── components/     # UI primitives (Pill, PopupPanel, Marquee, BarIconSlot, TrayMenu)
+│   │   ├── components/     # UI primitives (Pill, PopupPanel, Marquee, BarIconSlot, TrayMenu, AudioVisualizer)
 │   │   ├── windows/        # LayerShell windows (Bar, PowerMenuCard, AudioCard, BluetoothCard, NetworkCard, CalendarCard, MediaCard, HksCard, OsdOverlay)
-│   │   ├── services/       # In-process PipeWire, BlueZ, NM, MPRIS, Power, Reminders, and Hyprland IPC services
+│   │   ├── services/       # In-process PipeWire, Cava, BlueZ, NM, MPRIS, Power, Reminders, and Hyprland IPC services
+│   │   ├── scripts/        # fetch-album-art.py (album art fallback) & calendar-holidays helper
 │   │   └── wallpaper-carousel/ # Standalone 3D coverflow wallpaper carousel
-│   ├── rofi/               # Legacy Rofi menu archives
+│   ├── rofi/               # Legacy Rofi menu archive (rofi uninstalled)
 │   ├── sounds/             # System lifecycle WAV assets, sounds.conf & generator script
 │   ├── spectacle.notifyrc  # Spectacle popup notification event configuration
 │   ├── systemd/user/       # Systemd user services (elephant.service, walker.service, quickshell.service, fix-webcam.service)
 │   ├── walker/             # Walker Spotlight config & Matugen theme (style.css, colors.css)
 │   ├── waybar/             # Waybar legacy configuration archive & shared Matugen colors.css
 │   ├── wlogout/            # wlogout layout, style.css & dynamic icons
-│   └── wofi/               # Legacy Wofi configuration archive
+│   └── wofi/               # Legacy Wofi configuration archive (wofi uninstalled)
+├── .local/share/icons/
+│   └── Papirus-Dynamic/    # index.theme for the Matugen-recolored icon theme (lean Inherits chain)
 ├── etc/
 │   └── sddm.conf.d/        # SDDM minimal direct handoff configuration
 ├── scripts/
@@ -221,12 +230,12 @@ Complete inventory of applications, utilities, and packages used to power this d
 - **`breeze`, `breeze-gtk`, `breeze-icons`, `plasma-integration`**: KDE widget style & Qt6 platform theme (`QT_QPA_PLATFORMTHEME=kde`) enabling dynamic dark theming in Dolphin.
 - **`papirus-icon-theme`**: Base icon theme (live-recolored to `Papirus-Dynamic` via `matugen-icons-sync`).
 - **`cosmic-icon-theme`**: Modern desktop icon theme.
-- **`ttf-jetbrains-mono-nerd`**: Primary monospace font with Nerd Font glyphs.
+- **`ttf-jetbrains-mono-nerd`**: Primary UI + monospace font (`JetBrainsMono Nerd Font`) used by Quickshell, Kitty, Walker, GTK (`gtk-font-name`), and Dolphin/KDE apps (`kdeglobals`).
 - **`inter-font`**: Clean UI sans-serif font.
 - **`ttf-dm-mono-git`**: Alternative clean monospace font.
 - **`noto-fonts-cjk` & `noto-fonts-extra`**: Multilingual CJK and extended unicode fonts.
 - **`terminus-font`**: Bitmap terminal font.
-- **`cava`**: Console audio visualizer.
+- **`cava`**: Audio visualizer backend powering the Quickshell stereo waveform (`services/Cava.qml`).
 - **`fastfetch`**: Fast, modular system information tool.
 - **`cmatrix` & `tty-clock`**: Terminal aesthetic tools.
 
@@ -305,7 +314,7 @@ Complete inventory of applications, utilities, and packages used to power this d
 ## Reproducing on a New PC
 
 1. **Install packages** using the Native Pacman and AUR lists below.
-2. **Deploy dotfiles & scripts**: Copy `.config/*` into `~/.config/` and `scripts/*` into `~/.local/bin/`, then make scripts executable (`chmod +x ~/.local/bin/*`).
+2. **Deploy dotfiles & scripts**: Copy `.config/*` into `~/.config/`, `.local/share/*` into `~/.local/share/`, and `scripts/*` into `~/.local/bin/`, then make scripts executable (`chmod +x ~/.local/bin/*`).
 3. **Enable desktop user services**:
    ```bash
    systemctl --user enable --now quickshell.service elephant.service walker.service
@@ -315,13 +324,29 @@ Complete inventory of applications, utilities, and packages used to power this d
    xdg-mime default org.kde.dolphin.desktop inode/directory
    ```
    Ensure no hardcoded `ColorScheme=` key remains in `~/.config/dolphinrc` so `matugen-kde-sync` (`kdeglobals`) controls Dolphin's palette.
-5. **Install Companion Repositories**:
+5. **Set Dolphin / KDE fonts to JetBrains Mono** (kept intact by `matugen-kde-sync`):
+   ```bash
+   F="JetBrainsMono Nerd Font"
+   for k in font fixed menuFont; do kwriteconfig6 --file kdeglobals --group General --key $k "$F,10,-1,5,400,0,0,0,0,0,0,0,0,0,0,1"; done
+   kwriteconfig6 --file kdeglobals --group General --key toolBarFont "$F,9,-1,5,400,0,0,0,0,0,0,0,0,0,0,1"
+   kwriteconfig6 --file kdeglobals --group General --key smallestReadableFont "$F,8,-1,5,400,0,0,0,0,0,0,0,0,0,0,1"
+   ```
+6. **Install Companion Repositories**:
    - Install **Hyprdeck** (`https://github.com/vtajaros/hyprdeck`).
    - Build **hypr-spectacle** (`https://github.com/vtajaros/hypr-spectacle`, `hyprland-backend` branch) and ensure `SPECTACLE_HYPR_BIN` in `~/.local/bin/spectacle-hypr` points to your compiled `spectacle` binary.
-6. **Enable Dynamic Browser Theming**:
+7. **Enable Dynamic Browser Theming**:
    - **Firefox**: Run `uv tool install pywalfox && pywalfox install`, then install the **Pywalfox** Firefox extension.
    - **Brave**: Open **Settings → Appearance → Theme** and select **Use GTK** (do not choose *Use Qt* on Wayland).
-7. **Generate Initial Theme**: Run `~/.local/bin/wallpaper-picker.sh --restore` (or press `Super + Shift + W`) to generate Matugen palettes, `Papirus-Dynamic`, `MatugenDark.colors`, Walker `colors.css`, and Pywalfox colors.
+8. **Generate Initial Theme**: Run `~/.local/bin/wallpaper-picker.sh --restore` (or press `Super + Shift + W`) to generate Matugen palettes, `Papirus-Dynamic`, `MatugenDark.colors`, Walker `colors.css`, and Pywalfox colors.
+
+---
+
+## Troubleshooting & Performance Notes
+
+- **Slow GTK4 / libadwaita app startup (Text Editor, Loupe)**: Usually caused by the icon theme. Keep `Papirus-Dynamic`'s `Inherits=` chain short (`Papirus-Dark,hicolor`) and rebuild its cache with `gtk-update-icon-cache -f ~/.local/share/icons/Papirus-Dynamic`. Compare with `strace -f -tt` or by temporarily launching with Adwaita icons.
+- **Stale album art for Spotify Web**: Handled automatically by `fetch-album-art.py`; restart Quickshell (`Super + Shift + B`) if the card still shows an old cover.
+- **Blurry `hypr-spectacle` toolbar text on fractional scaling (1.25x)**: Fixed upstream in the `hyprland-backend` branch (offscreen layers only during fades + DPR-rounded positions).
+- **Small Discord text on fractional scaling**: Discord runs under XWayland with `force_zero_scaling = true`; adjust Discord's own zoom/font size in its Appearance settings.
 
 ---
 
