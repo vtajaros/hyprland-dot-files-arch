@@ -64,7 +64,7 @@ hl.env("HYPRCURSOR_SIZE", "24")
 -- 4. AUTOSTART
 -- -----------------------------------------------------------------------------
 hl.on("hyprland.start", function()
-    hl.exec_cmd("dbus-update-activation-environment --systemd WAYLAND_DISPLAY XDG_CURRENT_DESKTOP QT_QPA_PLATFORMTHEME")
+    hl.exec_cmd("dbus-update-activation-environment --systemd WAYLAND_DISPLAY XDG_CURRENT_DESKTOP XDG_SESSION_TYPE XDG_SESSION_DESKTOP QT_QPA_PLATFORMTHEME ELECTRON_OZONE_PLATFORM_HINT")
     hl.exec_cmd("input-remapper-control --command autoload")
     hl.exec_cmd("/usr/lib/polkit-kde-authentication-agent-1")
     hl.exec_cmd("systemctl --user start quickshell.service")
@@ -244,7 +244,7 @@ hl.bind(mainMod .. " + SHIFT + B",      hl.dsp.exec_cmd("systemctl --user restar
 hl.bind(mainMod .. " + V",              hl.dsp.exec_cmd("quickshell ipc call popups toggle audio"))
 
 -- Screenshots & Recording
-hl.bind("Print",                        hl.dsp.exec_cmd('/home/delata/.local/bin/spectacle-hypr -f -b -c -o "$HOME/Pictures/Screenshots/Screenshot_$(date +%Y%m%d_%H%M%S).png"'))
+hl.bind("Print",                        hl.dsp.exec_cmd('grim -t png /tmp/spectacle-clipboard.png && wl-copy -t image/png < /tmp/spectacle-clipboard.png && notify-send -a Spectacle -i /tmp/spectacle-clipboard.png "Screenshot Copied" "Fullscreen screenshot copied to clipboard."'))
 -- previous: hl.bind("Print",                        hl.dsp.exec_cmd("grim - | wl-copy"))
 hl.bind("SHIFT + Print",                hl.dsp.exec_cmd("/home/delata/.local/bin/spectacle-hypr -m"))
 hl.bind("ALT + Print",                  hl.dsp.exec_cmd("/home/delata/.local/bin/spectacle-hypr -a"))
