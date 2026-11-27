@@ -1,6 +1,6 @@
 # Arch Linux Hyprland Dotfiles
 
-A sleek, cohesive, and deeply customized desktop environment on Arch Linux featuring Hyprland (0.57+ Lua & Conf), a native Quickshell (QtQuick/QML) Desktop Shell, Matugen dynamic theming, a 3D Quickshell wallpaper carousel, Hyprdeck settings integration, custom-patched `wlogout`, dynamically themed `wofi`, Dolphin with KDE/Matugen theming & `Papirus-Dynamic` icons, dynamic Firefox (`pywalfox`) & Brave (`Use GTK`) theming, `hypr-spectacle` screenshots/recording/OCR, and Waybar legacy archives.
+A sleek, cohesive, and deeply customized desktop environment on Arch Linux featuring Hyprland (0.57+ Lua & Conf), a native Quickshell (QtQuick/QML) Desktop Shell, Matugen dynamic theming, a 3D Quickshell wallpaper carousel, Hyprdeck settings integration, custom-patched `wlogout`, dynamically themed Walker + Elephant Spotlight launcher, Dolphin with KDE/Matugen theming & `Papirus-Dynamic` icons, dynamic Firefox (`pywalfox`) & Brave (`Use GTK`) theming, `hypr-spectacle` screenshots/recording/OCR, and Waybar legacy archives.
 
 ---
 
@@ -16,12 +16,12 @@ A sleek, cohesive, and deeply customized desktop environment on Arch Linux featu
 - **Window & Layer Rules**:
   - `pavucontrol` sized (`960x740`) and centered to prevent stream label and dropdown truncation.
   - Layer rules for Quickshell surfaces (`qs-bar`, `qs-popup-*` with `no_anim` & blur, `qs-osd`).
-  - Smooth fade in/out layer rules for **Wofi** (`^wofi$`) and **wlogout** (`^wlogout-backdrop$`, `^logout_dialog$`) with fast `fadeLayersOut` (`speed = 1.8`, `almostLinear`).
+  - Layer rules for **Walker** (`^walker$` with `fade`, `blur = true`, `ignore_alpha = 0.2`) and **wlogout** (`^wlogout-backdrop$`, `^logout_dialog$`) with fast `fadeLayersOut` (`speed = 1.8`, `almostLinear`).
   - Layer rules for notification surfaces (`animation slide right` & `blur` for `notifications`) and the 3D wallpaper carousel (`fade` for `^wallpaper-backdrop$`, `slide top` for `^wallpaper-carousel$`).
   - Spectacle rules (`no_anim` on `class:^org\.kde\.spectacle$`, `fade` on `^spectacle-region$`) so region capture overlays align 1:1 without pop-in scaling artifacts.
 - **Dynamic Theming via [Matugen](https://github.com/InioX/matugen)**:
   - Wallpaper colors are automatically extracted into Material Design 3 palettes.
-  - Dynamically updates Quickshell (`theme/colors.json`), Wofi (`@import` of `waybar/colors.css`), `wlogout`, Kitty (`current-theme.conf`), Dunst notifications, Rofi, Hyprlock, and GTK3/GTK4 apps on the fly.
+  - Dynamically updates Quickshell (`theme/colors.json`), Walker (`[templates.walker]` → `~/.config/walker/themes/matugen/colors.css` + `walker.service` reload), `wlogout`, Kitty (`current-theme.conf`), Dunst notifications, Hyprlock, and GTK3/GTK4 apps on the fly.
   - **KDE/Dolphin Sync (`matugen-kde-sync`)**: Generates `~/.local/share/color-schemes/MatugenDark.colors` from `waybar/colors.css`, updates `~/.config/kdeglobals` (`ColorScheme=MatugenDark`, `Theme=Papirus-Dynamic`, `widgetStyle=Breeze`), and sends live D-Bus `KGlobalSettings.notifyChange` signals so open KDE windows update immediately.
   - **Dynamic Browser Theming**: `matugen-browser-sync` exports `~/.cache/wal/colors.json` and runs `pywalfox update` for **Firefox**, while **Brave** uses `Use GTK` themed via explicit Matugen surface/headerbar/accent rules in `.config/gtk-3.0/gtk.css`.
 - **Dynamic Icons Sync (`matugen-icons-sync` & `wlogout-icons-sync`)**:
@@ -47,9 +47,10 @@ A sleek, cohesive, and deeply customized desktop environment on Arch Linux featu
   - LayerShell overlay HUD (`qs-osd`) with smooth progress bars and Nerd Font icons for Volume, Mic Mute, Screen Brightness, Touchpad Toggle, and Airplane Mode with zero process spawn overhead.
   - `~/.local/bin/osd-notify.sh` forwards external CLI calls straight to `quickshell ipc call osd ...`.
 
-### 3. Application Launcher: Wofi
-- **Dynamic Matugen Styling**: `~/.config/wofi/style.css` imports `~/.config/waybar/colors.css` so the selected entry highlight, window border, focused input border, and background automatically adapt to the current wallpaper's accent palette.
-- **Clean Fade Animation**: Configured with a `^wofi$` `fade` layer rule in Hyprland instead of the default slide-down exit animation.
+### 3. Spotlight Launcher: Walker & Elephant
+- **Background Services (`elephant.service` + `walker.service`)**: Supervised via systemd (`walker --gapplication-service`) for instant `Super + Space` / `Alt + Space` toggling with zero cold-start delay.
+- **Spotlight Providers**: Searches desktop applications, live calculator (`=`), files (`/`), clipboard history (`:`), command runner (`>`), web search (`@`), and provider switcher (`;`).
+- **Dynamic Matugen Styling**: `~/.config/walker/themes/matugen/style.css` imports Matugen-generated `colors.css` (`[templates.walker]`) and reloads automatically on wallpaper change via `wallpaper-picker.sh`.
 
 ### 4. Desktop Notifications: Dunst & Hyprland Layer Rules
 - **Windows 11 & KDE Plasma 6 Toast Aesthetic**: Clean, modern notification toasts replacing boxy legacy notifications.
@@ -61,7 +62,7 @@ A sleek, cohesive, and deeply customized desktop environment on Arch Linux featu
 - **Standalone 3D Carousel Launcher** (`wallpaper-carousel` / `shell.qml`):
   - Built with [Quickshell](https://quickshell.outfoxxed.me/) and QtQuick QML for smooth 3D cover-flow transitions.
   - Asynchronous wallpaper scanning (`get-wallpapers.py`) with cache storage in `wallpapers.json`.
-  - Bound to `Super + Shift + W`, with automatic fallback to Rofi grid gallery (`wallpaper-picker.sh --rofi`).
+  - Bound to `Super + Shift + W`, with automatic `walker --dmenu` fallback (`wallpaper-picker.sh --rofi`).
 
 ### 6. Custom Power Menu (`wlogout`) with Dynamic Icon Theming & Arrow Navigation
 - **Custom-Patched Binary**: Located in `src/wlogout/` and installed to `~/.local/bin/wlogout`.
@@ -116,13 +117,14 @@ A sleek, cohesive, and deeply customized desktop environment on Arch Linux featu
 │   │   ├── windows/        # LayerShell windows (Bar, PowerMenuCard, AudioCard, BluetoothCard, NetworkCard, CalendarCard, MediaCard, HksCard, OsdOverlay)
 │   │   ├── services/       # In-process PipeWire, BlueZ, NM, MPRIS, Power, Reminders, and Hyprland IPC services
 │   │   └── wallpaper-carousel/ # Standalone 3D coverflow wallpaper carousel
-│   ├── rofi/               # Rofi menus (wallpaper switcher, Wi-Fi)
+│   ├── rofi/               # Legacy Rofi menu archives
 │   ├── sounds/             # System lifecycle WAV assets, sounds.conf & generator script
 │   ├── spectacle.notifyrc  # Spectacle popup notification event configuration
-│   ├── systemd/user/       # Systemd user services (quickshell.service, fix-webcam.service, etc.)
+│   ├── systemd/user/       # Systemd user services (elephant.service, walker.service, quickshell.service, fix-webcam.service)
+│   ├── walker/             # Walker Spotlight config & Matugen theme (style.css, colors.css)
 │   ├── waybar/             # Waybar legacy configuration archive & shared Matugen colors.css
 │   ├── wlogout/            # wlogout layout, style.css & dynamic icons
-│   └── wofi/               # Wofi launcher configuration & dynamic Matugen stylesheet
+│   └── wofi/               # Legacy Wofi configuration archive
 ├── etc/
 │   └── sddm.conf.d/        # SDDM minimal direct handoff configuration
 ├── scripts/
@@ -166,7 +168,7 @@ Custom companion projects maintained separately and intentionally not bundled he
 | Keybinding | Action |
 | :--- | :--- |
 | `Super + Grave` | Open Kitty Terminal |
-| `Super + Space` / `Alt + Space` | Open Application Menu (Wofi) |
+| `Super + Space` / `Alt + Space` | Toggle Spotlight Launcher (Walker) |
 | `Super + Q` | Open Firefox Browser |
 | `Super + W` | Open Dolphin File Manager |
 | `Super + Shift + W` | Open 3D Wallpaper Carousel (`wallpaper-carousel`) |
@@ -205,11 +207,10 @@ Complete inventory of applications, utilities, and packages used to power this d
 - **`hyprpaper`**: Wallpaper daemon.
 - **`quickshell`**: QML-based desktop shell powering the primary top bar, morphing popup cards, OSD HUD, and 3D wallpaper carousel.
 - **`wlogout`**: Custom-built Wayland power menu with unified arrow key navigation and priority focus.
-- **`waybar`**: Legacy GTK status bar archive (also exports shared Matugen `colors.css` used by Wofi and `wlogout`).
+- **`waybar`**: Legacy GTK status bar archive (also exports shared Matugen `colors.css` used by `wlogout`).
 - **`sddm` & `sddm-kcm`**: Display manager configured for direct Hyprlock handoff.
 - **`dunst`**: Lightweight notification daemon with live Matugen color injection.
-- **`wofi`**: Wayland application launcher with dynamic Matugen accent highlighting.
-- **`rofi`**: Application launcher and menu switcher (Wi-Fi menu and fallback wallpaper gallery).
+- **`walker`** *(AUR)* & **`elephant`** *(AUR: `elephant`, `elephant-desktopapplications`, `elephant-files`, `elephant-calc`, `elephant-clipboard`, `elephant-runner`, `elephant-websearch`, `elephant-providerlist`)*: Instant Spotlight launcher and datasource daemon with live Matugen theming *(replacing `wofi` and `rofi`)*.
 - **`awww`**: Animated wallpaper daemon.
 - **`xdg-desktop-portal-hyprland` & `xdg-utils`**: Desktop portal integration (screensharing, file pickers).
 
@@ -305,27 +306,31 @@ Complete inventory of applications, utilities, and packages used to power this d
 
 1. **Install packages** using the Native Pacman and AUR lists below.
 2. **Deploy dotfiles & scripts**: Copy `.config/*` into `~/.config/` and `scripts/*` into `~/.local/bin/`, then make scripts executable (`chmod +x ~/.local/bin/*`).
-3. **Configure Dolphin as default**:
+3. **Enable desktop user services**:
+   ```bash
+   systemctl --user enable --now quickshell.service elephant.service walker.service
+   ```
+4. **Configure Dolphin as default**:
    ```bash
    xdg-mime default org.kde.dolphin.desktop inode/directory
    ```
    Ensure no hardcoded `ColorScheme=` key remains in `~/.config/dolphinrc` so `matugen-kde-sync` (`kdeglobals`) controls Dolphin's palette.
-4. **Install Companion Repositories**:
+5. **Install Companion Repositories**:
    - Install **Hyprdeck** (`https://github.com/vtajaros/hyprdeck`).
    - Build **hypr-spectacle** (`https://github.com/vtajaros/hypr-spectacle`, `hyprland-backend` branch) and ensure `SPECTACLE_HYPR_BIN` in `~/.local/bin/spectacle-hypr` points to your compiled `spectacle` binary.
-5. **Enable Dynamic Browser Theming**:
+6. **Enable Dynamic Browser Theming**:
    - **Firefox**: Run `uv tool install pywalfox && pywalfox install`, then install the **Pywalfox** Firefox extension.
    - **Brave**: Open **Settings → Appearance → Theme** and select **Use GTK** (do not choose *Use Qt* on Wayland).
-6. **Generate Initial Theme**: Run `~/.local/bin/wallpaper-picker.sh --restore` (or press `Super + Shift + W`) to generate Matugen palettes, `Papirus-Dynamic`, `MatugenDark.colors`, and Pywalfox colors.
+7. **Generate Initial Theme**: Run `~/.local/bin/wallpaper-picker.sh --restore` (or press `Super + Shift + W`) to generate Matugen palettes, `Papirus-Dynamic`, `MatugenDark.colors`, Walker `colors.css`, and Pywalfox colors.
 
 ---
 
 ### Quick Copy: Native Pacman Packages
 ```text
-7zip alsa-firmware alsa-utils ark audacity awww base base-devel blueman bluez-utils breeze breeze-gtk breeze-icons brightnessctl btop cameractrls cava chafa cmake cmatrix code cosmic-icon-theme discord dolphin dunst efibootmgr espeak-ng extra-cmake-modules fastfetch ffmpegthumbnailer firefox flatpak fzf gimp git gnome-text-editor gradle grim gst-libav gst-plugins-bad gst-plugins-good gst-plugins-ugly gvfs-mtp gvfs-smb htop hypridle hyprland hyprlock hyprpaper intel-media-driver intel-ucode inter-font jdk21-openjdk jq kitty konsole less libreoffice-fresh libsixel libva-intel-driver linux linux-firmware linux-lts loupe matugen mkinitcpio mpv nano network-manager-applet networkmanager ninja nodejs noto-fonts-cjk noto-fonts-extra npm ntfs-3g ntfsprogs obs-studio obsidian pacman-contrib pamixer papirus-icon-theme pavucontrol pinta pipewire-alsa plasma-browser-integration plasma-integration plasma-wayland-protocols polkit-kde-agent python-pip python-virtualenv python-websockets qbittorrent qt5-x11extras qt5ct qt6-wayland qt6ct quickshell rofi rtkit samba shellcheck slurp smartmontools snapshot sof-firmware spectacle speech-dispatcher steam sudo terminus-font tesseract-data-eng tree ttf-jetbrains-mono-nerd tumbler udiskie umu-launcher usbutils uv vim vlc-plugin-ffmpeg vlc-plugin-x264 vlc-plugin-x265 vulkan-headers vulkan-intel waybar wev wf-recorder wget wine wine-gecko wine-mono wl-clipboard wofi wpa_supplicant xdg-desktop-portal-hyprland xdg-utils yt-dlp zip zram-generator
+7zip alsa-firmware alsa-utils ark audacity awww base base-devel blueman bluez-utils breeze breeze-gtk breeze-icons brightnessctl btop cameractrls cava chafa cmake cmatrix code cosmic-icon-theme discord dolphin dunst efibootmgr espeak-ng extra-cmake-modules fastfetch ffmpegthumbnailer firefox flatpak fzf gimp git gnome-text-editor gradle grim gst-libav gst-plugins-bad gst-plugins-good gst-plugins-ugly gvfs-mtp gvfs-smb htop hypridle hyprland hyprlock hyprpaper intel-media-driver intel-ucode inter-font jdk21-openjdk jq kitty konsole less libreoffice-fresh libsixel libva-intel-driver linux linux-firmware linux-lts loupe matugen mkinitcpio mpv nano network-manager-applet networkmanager ninja nodejs noto-fonts-cjk noto-fonts-extra npm ntfs-3g ntfsprogs obs-studio obsidian pacman-contrib pamixer papirus-icon-theme pavucontrol pinta pipewire-alsa plasma-browser-integration plasma-integration plasma-wayland-protocols polkit-kde-agent python-pip python-virtualenv python-websockets qbittorrent qt5-x11extras qt5ct qt6-wayland qt6ct quickshell rtkit samba shellcheck slurp smartmontools snapshot sof-firmware spectacle speech-dispatcher steam sudo terminus-font tesseract-data-eng tree ttf-jetbrains-mono-nerd tumbler udiskie umu-launcher usbutils uv vim vlc-plugin-ffmpeg vlc-plugin-x264 vlc-plugin-x265 vulkan-headers vulkan-intel waybar wev wf-recorder wget wine wine-gecko wine-mono wl-clipboard wpa_supplicant xdg-desktop-portal-hyprland xdg-utils yt-dlp zip zram-generator
 ```
 
 ### Quick Copy: AUR Packages (Yay)
 ```text
-android-studio antigravity-ide brave-bin hyprkcs-git input-remapper mbrola mbrola-voices-us1 piper-tts-bin python-pywal rustdesk-bin ttf-dm-mono-git tty-clock yay-bin zoom
+android-studio antigravity-ide brave-bin elephant elephant-calc elephant-clipboard elephant-desktopapplications elephant-files elephant-providerlist elephant-runner elephant-websearch hyprkcs-git input-remapper mbrola mbrola-voices-us1 piper-tts-bin python-pywal rustdesk-bin ttf-dm-mono-git tty-clock walker yay-bin zoom
 ```

@@ -41,6 +41,8 @@ use_defaults() {
     cp "$DEFAULTS" "$HOME/.config/waybar/colors.css"
     mkdir -p "$HOME/.config/quickshell/theme"
     cp "$HOME/.config/matugen/defaults/quickshell-colors.json" "$HOME/.config/quickshell/theme/colors.json" 2>/dev/null || true
+    mkdir -p "$HOME/.config/walker/themes/matugen"
+    cp "$DEFAULTS" "$HOME/.config/walker/themes/matugen/colors.css"
     cat > "$ENV_FILE" <<'EOF'
 BG=121619
 SURFACE=1b2126
@@ -195,6 +197,7 @@ apply() {
     "$HOME/.local/bin/matugen-kde-sync" >/dev/null 2>&1 &
     "$HOME/.local/bin/matugen-browser-sync" >/dev/null 2>&1 &
     "$HOME/.local/bin/wlogout-icons-sync" >/dev/null 2>&1 &
+    systemctl --user try-restart walker.service >/dev/null 2>&1 &
     dunstctl reload >/dev/null 2>&1 || true
     killall -USR1 kitty 2>/dev/null || true
     ln -sfn "$img" "$STATE"
@@ -211,13 +214,20 @@ make_thumbs() {
 }
 
 pick() {
-    command -v rofi >/dev/null || { echo "rofi not installed" >&2; exit 1; }
-    make_thumbs
     local sel
-    sel=$(find "$WALL_DIR" -maxdepth 1 -type f \( -iname '*.jpg' -o -iname '*.jpeg' -o -iname '*.png' -o -iname '*.webp' \) -printf '%f\n' | sort |
-        while IFS= read -r name; do
-            printf '%s\0icon\x1f%s\n' "$name" "$THUMB_DIR/$name.png"
-        done | rofi -dmenu -i -show-icons -p "󰸉 Wallpaper" -theme "$HOME/.config/rofi/wallpaper.rasi")
+    if command -v rofi >/dev/null; then
+        make_thumbs
+        sel=$(find "$WALL_DIR" -maxdepth 1 -type f \( -iname '*.jpg' -o -iname '*.jpeg' -o -iname '*.png' -o -iname '*.webp' \) -printf '%f\n' | sort |
+            while IFS= read -r name; do
+                printf '%s\0icon\x1f%s\n' "$name" "$THUMB_DIR/$name.png"
+            done | rofi -dmenu -i -show-icons -p "󰸉 Wallpaper" -theme "$HOME/.config/rofi/wallpaper.rasi")
+    elif command -v walker >/dev/null; then
+        sel=$(find "$WALL_DIR" -maxdepth 1 -type f \( -iname '*.jpg' -o -iname '*.jpeg' -o -iname '*.png' -o -iname '*.webp' \) -printf '%f\n' | sort |
+            walker --dmenu -p "Wallpaper")
+    else
+        echo "Neither rofi nor walker installed" >&2
+        exit 1
+    fi
     [ -n "$sel" ] && apply "$WALL_DIR/$sel"
 }
 

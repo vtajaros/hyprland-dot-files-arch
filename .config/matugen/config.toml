@@ -36,6 +36,10 @@ output_path = "~/.config/hypr/theme-colors.conf"
 input_path = "~/.config/matugen/templates/quickshell-colors.json"
 output_path = "~/.config/quickshell/theme/colors.json"
 
+[templates.walker]
+input_path = "~/.config/matugen/templates/waybar-colors.css"
+output_path = "~/.config/walker/themes/matugen/colors.css"
+
 
 
 

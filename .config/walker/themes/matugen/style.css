@@ -1,0 +1,232 @@
+@import "colors.css";
+
+@define-color window_bg_color @bg;
+@define-color accent_bg_color @accent;
+@define-color theme_fg_color @fg;
+@define-color error_bg_color @critical;
+@define-color error_fg_color @fg;
+
+* {
+  all: unset;
+}
+
+popover {
+  font-family: "JetBrainsMono Nerd Font", "Inter", sans-serif;
+  font-size: 13px;
+  background: alpha(@surface, 0.96);
+  border: 1px solid alpha(@accent, 0.55);
+  border-radius: 14px;
+  padding: 10px;
+  color: @fg;
+}
+
+.normal-icons {
+  -gtk-icon-size: 16px;
+}
+
+.large-icons {
+  -gtk-icon-size: 32px;
+}
+
+scrollbar {
+  opacity: 0;
+}
+
+.box-wrapper {
+  font-family: "JetBrainsMono Nerd Font", "Inter", sans-serif;
+  font-size: 13px;
+  box-shadow:
+    0 18px 36px rgba(0, 0, 0, 0.45),
+    0 10px 14px rgba(0, 0, 0, 0.25);
+  background: alpha(@bg, 0.92);
+  padding: 16px;
+  border-radius: 14px;
+  border: 2px solid @accent;
+}
+
+.preview-box,
+.elephant-hint,
+.placeholder {
+  color: @muted;
+}
+
+.box {
+}
+
+.search-container {
+  border-radius: 10px;
+}
+
+.input placeholder {
+  color: @muted;
+  opacity: 0.65;
+}
+
+.input selection {
+  background: alpha(@accent, 0.35);
+  color: @fg;
+}
+
+.input {
+  caret-color: @accent;
+  background: alpha(@surface, 0.95);
+  border: 1px solid alpha(@accent, 0.4);
+  border-radius: 10px;
+  padding: 10px 14px;
+  color: @fg;
+}
+
+.input:focus,
+.input:active {
+  border: 1px solid @accent;
+}
+
+.content-container {
+}
+
+.placeholder {
+}
+
+.scroll {
+}
+
+.list {
+  color: @fg;
+}
+
+child {
+}
+
+.item-box {
+  border-radius: 10px;
+  padding: 8px 12px;
+  border: 1px solid transparent;
+}
+
+.item-quick-activation {
+  background: alpha(@accent, 0.2);
+  color: @accent;
+  border-radius: 6px;
+  padding: 6px 10px;
+}
+
+child:selected .item-box,
+row:selected .item-box {
+  background: alpha(@accent, 0.22);
+  border: 1px solid alpha(@accent, 0.55);
+}
+
+child:selected .item-text,
+row:selected .item-text {
+  color: @accent;
+  font-weight: 600;
+}
+
+.item-text-box {
+}
+
+.item-subtext {
+  font-size: 11px;
+  color: @muted;
+  opacity: 0.85;
+}
+
+.providerlist .item-subtext {
+  font-size: unset;
+  opacity: 0.85;
+}
+
+.item-image-text {
+  font-size: 28px;
+}
+
+.preview {
+  background: alpha(@surface, 0.75);
+  border: 1px solid alpha(@accent, 0.3);
+  border-radius: 10px;
+  color: @fg;
+}
+
+.calc .item-text {
+  font-size: 24px;
+}
+
+.calc .item-subtext {
+}
+
+.symbols .item-image {
+  font-size: 24px;
+}
+
+.todo.done .item-text-box {
+  opacity: 0.25;
+}
+
+.todo.urgent {
+  font-size: 24px;
+}
+
+.todo.active {
+  font-weight: bold;
+}
+
+.bluetooth.disconnected {
+  opacity: 0.5;
+}
+
+.preview .large-icons {
+  -gtk-icon-size: 64px;
+}
+
+.keybinds {
+  padding-top: 10px;
+  border-top: 1px solid alpha(@elevated, 0.95);
+  font-size: 11px;
+  color: @muted;
+}
+
+.global-keybinds {
+}
+
+.item-keybinds {
+}
+
+.keybind {
+}
+
+.keybind-button {
+  opacity: 0.7;
+}
+
+.keybind-button:hover {
+  opacity: 1.0;
+}
+
+.keybind-bind {
+  text-transform: lowercase;
+  opacity: 0.65;
+}
+
+.keybind-label {
+  padding: 2px 6px;
+  border-radius: 5px;
+  border: 1px solid alpha(@accent, 0.4);
+  color: @fg;
+}
+
+.error {
+  padding: 10px;
+  border-radius: 8px;
+  background: @error_bg_color;
+  color: @error_fg_color;
+}
+
+:not(.calc).current {
+  font-style: italic;
+}
+
+.preview-content.archlinuxpkgs,
+.preview-content.dnfpackages,
+.preview-content.aptpackages {
+  font-family: monospace;
+}

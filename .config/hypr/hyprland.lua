@@ -28,7 +28,7 @@ local mainMod     = "SUPER"
 local terminal    = "kitty"
 local altTerminal = "konsole"
 local fileManager = "dolphin"
-local menu        = "wofi --show drun"
+local menu        = "walker"
 local browser     = "firefox"
 local notes       = "obsidian"
 -- local settings    = "systemsettings"  -- removed with Plasma
@@ -68,6 +68,7 @@ hl.on("hyprland.start", function()
     hl.exec_cmd("input-remapper-control --command autoload")
     hl.exec_cmd("/usr/lib/polkit-kde-authentication-agent-1")
     hl.exec_cmd("systemctl --user start quickshell.service")
+    hl.exec_cmd("systemctl --user start elephant.service walker.service")
     hl.exec_cmd("dunst")
     hl.exec_cmd("hypridle")
     hl.exec_cmd("awww-daemon")
@@ -540,8 +541,8 @@ hl.layer_rule({ animation = "fade", match = { namespace = "^wallpaper-backdrop$"
 -- The wallpaper selection cards use the drop/slide animation
 hl.layer_rule({ animation = "slide top", match = { namespace = "^wallpaper-carousel$" } })
 
--- Wofi launcher: smooth fade in/out instead of slow slide
-hl.layer_rule({ animation = "fade", match = { namespace = "^wofi$" } })
+-- Walker launcher: smooth fade in/out + frosted blur behind the card
+hl.layer_rule({ animation = "fade", blur = true, ignore_alpha = 0.2, match = { namespace = "^walker$" } })
 
 -- Power Menu (wlogout) & Backdrop layer rules:
 -- Both backdrop and power buttons fade in and out smoothly in place
