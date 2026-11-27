@@ -1,6 +1,7 @@
 import QtQuick
 import QtQuick.Layouts
 import QtQuick.Effects
+import Qt5Compat.GraphicalEffects
 import Quickshell
 import Quickshell.Wayland
 import "../theme"
@@ -79,10 +80,10 @@ PanelWindow {
     }
 
     readonly property bool anyFusedPopupActive: {
-        var list = [powerPopup, calendarPopup, mediaPopup, audioPopup, bluetoothPopup, networkPopup];
+        var list = [powerPopup, calendarPopup, mediaPopup, audioPopup, bluetoothPopup, networkPopup, trayMenuPopup];
         for (var i = 0; i < list.length; ++i) {
             var p = list[i];
-            if (p && p.morphEnabled && p.fuseWithBar && (p.open || p.animProg > 0.001))
+            if (p && p.morphEnabled && p.fuseWithBar && (p.open || p.animProg > 0.001 || Boolean(p.switching)))
                 return true;
         }
         return false;
@@ -264,7 +265,7 @@ PanelWindow {
                 }
             }
 
-            // 5. SystemTray (15px symbolic / 12px full-bleed icons, 6px spacing, Omarchy physical-DPI rendering)
+            // 5. SystemTray (monochrome overrides + soft palette-harmonized fallback)
             Item {
                 id: trayContainer
                 visible: Tray.count > 0
@@ -274,7 +275,7 @@ PanelWindow {
                 Row {
                     id: trayRow
                     anchors.centerIn: parent
-                    spacing: 6
+                    spacing: 4
 
                     Repeater {
                         model: Tray.items
@@ -282,11 +283,17 @@ PanelWindow {
                         Item {
                             id: trayItemDelegate
                             required property var modelData
-                            width: 15
-                            height: 15
+                            width: 24
+                            height: Metrics.barHeight
 
-                            readonly property bool tintable: Tray.isTintable(trayItemDelegate.modelData)
+                            readonly property bool isMono: Tray.isMonochrome(trayItemDelegate.modelData)
                             readonly property int iconSize: Tray.iconSize(trayItemDelegate.modelData)
+                            readonly property color monoColor: {
+                                if (trayMouseArea.containsMouse) return Colors.alpha(Colors.fg, 0.95);
+                                if (Tray.isRecording(trayItemDelegate.modelData)) return Colors.critical;
+                                if (Tray.isAttention(trayItemDelegate.modelData)) return Colors.warning;
+                                return Colors.accent;
+                            }
 
                             Image {
                                 id: trayIconImage
@@ -301,14 +308,28 @@ PanelWindow {
                                 visible: false
                             }
 
+                            ColorOverlay {
+                                anchors.fill: trayIconImage
+                                source: trayIconImage
+                                visible: trayItemDelegate.isMono
+                                color: trayItemDelegate.monoColor
+
+                                Behavior on color {
+                                    ColorAnimation { duration: 200; easing.type: Easing.OutCubic }
+                                }
+                            }
+
                             MultiEffect {
                                 anchors.fill: trayIconImage
                                 source: trayIconImage
-                                // Full colorization aligns all tray icons to the wallpaper accent; keep saturation at 0 so colorization isn't stripped.
-                                saturation: 0.0
-                                contrast: trayItemDelegate.tintable ? 0.0 : 0.15
-                                colorization: 1.0
-                                colorizationColor: trayMouseArea.containsMouse ? Colors.alpha(Colors.fg, 0.95) : Colors.accent
+                                visible: !trayItemDelegate.isMono
+                                saturation: trayMouseArea.containsMouse ? -0.15 : -0.50
+                                colorization: trayMouseArea.containsMouse ? 0.15 : 0.35
+                                colorizationColor: Colors.accent
+
+                                Behavior on saturation { NumberAnimation { duration: 200; easing.type: Easing.OutCubic } }
+                                Behavior on colorization { NumberAnimation { duration: 200; easing.type: Easing.OutCubic } }
+                                Behavior on colorizationColor { ColorAnimation { duration: 200; easing.type: Easing.OutCubic } }
                             }
 
                             MouseArea {

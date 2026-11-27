@@ -3,7 +3,7 @@ import QtQuick
 import Quickshell
 import Quickshell.Services.SystemTray
 
-// SystemTray wrapper adapted from Omarchy's Tray.qml patterns.
+// SystemTray wrapper with monochrome theme overrides and smart fallback.
 Singleton {
     id: root
 
@@ -21,40 +21,106 @@ Singleton {
 
     readonly property int count: items.length
 
-    function iconSource(item) {
-        return item ? String(item.icon || "") : "";
+    readonly property string papirusPanelDir: "file:///usr/share/icons/Papirus-Dark/22x22/panel/"
+
+    readonly property var monochromeOverrides: [
+        { match: ["qbittorrent"], source: papirusPanelDir + "qbittorrent-tray.svg" },
+        { match: ["zoom"], source: Qt.resolvedUrl("../assets/tray/zoom-tray.svg") },
+        { match: ["discord", "vesktop"], source: papirusPanelDir + "discord-tray.svg" },
+        { match: ["steam"], source: papirusPanelDir + "steam_tray_mono.svg" },
+        { match: ["obs"], source: papirusPanelDir + "obs-tray.svg" },
+        { match: ["telegram"], source: papirusPanelDir + "telegram-panel.svg" },
+        { match: ["spotify"], source: papirusPanelDir + "spotify-indicator.svg" },
+        { match: ["slack"], source: papirusPanelDir + "slack-indicator.svg" },
+        { match: ["vlc"], source: papirusPanelDir + "vlc-panel.svg" },
+        { match: ["dropbox"], source: papirusPanelDir + "dropboxstatus-logo.svg" },
+        { match: ["flameshot"], source: papirusPanelDir + "flameshot-tray.svg" },
+        { match: ["bitwarden"], source: papirusPanelDir + "bitwarden-tray.svg" },
+        { match: ["copyq"], source: papirusPanelDir + "copyq-normal.svg" },
+        { match: ["syncthing"], source: papirusPanelDir + "si-syncthing-idle.svg" }
+    ]
+
+    function iconBaseName(item) {
+        if (!item) return "";
+        return String(item.icon || "").split("?")[0].toLowerCase();
     }
 
-    readonly property var tintableApps: ["discord", "obs", "steam", "slack", "spotify", "dropbox", "telegram"]
-
-    function isSymbolic(item) {
-        if (!item) return false;
-        var name = String(item.icon || "").split("?")[0];
-        return name.slice(-9) === "-symbolic";
-    }
-
-    function isTintable(item) {
-        if (!item) return false;
-        var name = String(item.icon || "").split("?")[0].toLowerCase();
-        if (name.slice(-9) === "-symbolic" || name.indexOf("-symbolic") !== -1 || name.indexOf("-mono") !== -1 || name.indexOf("_mono") !== -1) {
-            return true;
+    function hasThemedMonochromeIcon(item) {
+        var name = iconBaseName(item);
+        if (name === "" || name.indexOf("image://qsimage/") === 0) {
+            return false;
         }
-
-        var haystack = (
-            String(item.id || "") + " " +
-            String(item.title || "") + " " +
-            String(item.tooltipTitle || "") + " " +
-            name
-        ).toLowerCase();
-        for (var i = 0; i < tintableApps.length; i++) {
-            if (haystack.indexOf(tintableApps[i]) !== -1) return true;
+        var markers = [
+            "-symbolic",
+            "-mono",
+            "_mono",
+            "-tray",
+            "-panel",
+            "-indicator",
+            "dropboxstatus-",
+            "si-syncthing-",
+            "copyq-"
+        ];
+        for (var i = 0; i < markers.length; i++) {
+            if (name.indexOf(markers[i]) !== -1) return true;
         }
         return false;
     }
 
-    // Symbolic/mono icons have built-in padding; full-bleed app icons need slight downscaling to match visual weight.
+    function findOverride(item) {
+        if (!item) return "";
+        var haystack = (
+            String(item.id || "") + " " +
+            String(item.title || "") + " " +
+            String(item.tooltipTitle || "") + " " +
+            iconBaseName(item)
+        ).toLowerCase();
+
+        for (var i = 0; i < monochromeOverrides.length; i++) {
+            var entry = monochromeOverrides[i];
+            for (var j = 0; j < entry.match.length; j++) {
+                if (haystack.indexOf(entry.match[j]) !== -1) {
+                    return entry.source;
+                }
+            }
+        }
+        return "";
+    }
+
+    function iconSource(item) {
+        if (!item) return "";
+        if (hasThemedMonochromeIcon(item)) {
+            return String(item.icon || "");
+        }
+        var ov = findOverride(item);
+        if (ov !== "") return ov;
+        return String(item.icon || "");
+    }
+
+    function isMonochrome(item) {
+        if (!item) return false;
+        return hasThemedMonochromeIcon(item) || findOverride(item) !== "";
+    }
+
+    function isSymbolic(item) {
+        return isMonochrome(item);
+    }
+
+    function isTintable(item) {
+        return isMonochrome(item);
+    }
+
+    function isAttention(item) {
+        return Boolean(item && item.status === Status.NeedsAttention);
+    }
+
+    function isRecording(item) {
+        return Boolean(item && iconBaseName(item).indexOf("obs-tray-active") !== -1);
+    }
+
+    // Monochrome/panel SVGs include built-in padding; unmapped full-bleed pixmaps need slight downscaling.
     function iconSize(item) {
-        return isTintable(item) ? 15 : 12;
+        return isMonochrome(item) ? 16 : 14;
     }
 
     function tooltipFor(item) {

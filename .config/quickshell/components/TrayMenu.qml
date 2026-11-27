@@ -1,19 +1,48 @@
 import QtQuick
 import QtQuick.Controls
+import QtQuick.Layouts
 import QtQuick.Effects
+import Qt5Compat.GraphicalEffects
 import Quickshell
 import "../theme"
 import "../components"
+import "../services"
 
 PopupPanel {
     id: root
 
     panelName: "tray-menu"
-    cardWidth: 210
-    cardPadding: 6
-    cardHeight: Math.max(36, menuLayout.implicitHeight + cardPadding * 2)
+    rightAligned: true
+    rightMargin: 14
+    topOffset: Metrics.reservedStrip + 8
+
+    readonly property int minCardWidth: 200
+    readonly property int maxCardWidth: 280
+    property int measuredContentWidth: 170
+    cardWidth: Math.max(minCardWidth, Math.min(maxCardWidth, measuredContentWidth + cardPadding * 2 + 6))
+
+    cardRadius: 10
+    cardPadding: 12
+    morphEnabled: true
+    fuseWithBar: true
+    overshoot: 1.06
+    originWidth: (anchorItem && anchorItem.width > 0) ? Math.max(anchorItem.width, 60) : 120
+
+    readonly property int normalOpenDuration: 450
+    readonly property int normalCloseDuration: 240
+    readonly property int switchOpenDuration: 380
+    readonly property int switchCloseDuration: 160
 
     property var targetModelData: null
+    property Item pendingTarget: null
+    property var pendingModelData: null
+    readonly property bool switching: Boolean(pendingTarget) || switchOpenTimer.running
+
+    readonly property string headerSubtitle: (submenuDepth === 0) ? appSubtitle(targetModelData) : ""
+    readonly property int headerRowHeight: headerSubtitle !== "" ? 34 : 24
+    readonly property int maxCardHeight: 560
+    readonly property int headerBlockHeight: headerRowHeight + 8 + 1 + 8
+    cardHeight: Math.min(maxCardHeight, Math.max(72, headerBlockHeight + menuLayout.implicitHeight + cardPadding * 2))
 
     property var submenuStack: []
     readonly property int submenuDepth: submenuStack.length
@@ -32,22 +61,161 @@ PopupPanel {
         QsMenuOpener {}
     }
 
+    Timer {
+        id: switchOpenTimer
+        interval: 25
+        repeat: false
+        onTriggered: {
+            root.recomputeContentWidth();
+            root.open = true;
+        }
+    }
+
+    function appDisplayTitle(item) {
+        if (!item) return "Menu";
+        var tt = String(item.tooltipTitle || "").trim();
+        if (tt !== "" && tt.indexOf("\n") === -1 && tt.indexOf(":") === -1) {
+            return tt;
+        }
+        var base = String(item.title || item.id || "").trim();
+        if (base !== "") {
+            if (base === base.toLowerCase()) {
+                return base.charAt(0).toUpperCase() + base.slice(1);
+            }
+            return base;
+        }
+        return "Menu";
+    }
+
+    function normalizeStatusText(raw) {
+        var parts = String(raw || "").replace(/\u00a0/g, " ").split("\n");
+        var cleaned = [];
+        for (var i = 0; i < parts.length; i++) {
+            var line = parts[i].trim();
+            if (line !== "") cleaned.push(line);
+        }
+        return cleaned.join(" · ");
+    }
+
+    function appSubtitle(item) {
+        if (!item) return "";
+        var tt = String(item.tooltipTitle || "").trim();
+        if (tt !== "" && (tt.indexOf("\n") !== -1 || tt.indexOf(":") !== -1)) {
+            return normalizeStatusText(tt);
+        }
+        var td = String(item.tooltipDescription || "").trim();
+        if (td !== "" && td !== appDisplayTitle(item)) {
+            return normalizeStatusText(td);
+        }
+        return "";
+    }
+
+    function recomputeContentWidth() {
+        var maxW = 0;
+        if (submenuDepth === 0) {
+            var textW = Math.max(
+                headerTitleText ? headerTitleText.implicitWidth : 0,
+                (headerSubtitleText && headerSubtitleText.visible) ? headerSubtitleText.implicitWidth : 0
+            );
+            maxW = (targetModelData ? 23 : 0) + textW;
+        } else {
+            maxW = 24 + (submenuTitleText ? submenuTitleText.implicitWidth : 0);
+        }
+
+        if (menuRepeater) {
+            for (var i = 0; i < menuRepeater.count; i++) {
+                var it = menuRepeater.itemAt(i);
+                if (it && it.visible && it.naturalWidth > maxW) {
+                    maxW = it.naturalWidth;
+                }
+            }
+        }
+        measuredContentWidth = Math.ceil(maxW);
+    }
+
+    function cancelPendingSwitch() {
+        switchOpenTimer.stop();
+        pendingTarget = null;
+        pendingModelData = null;
+    }
+
+    function applyPendingSwitch() {
+        if (!pendingTarget || !pendingModelData) return;
+        anchorItem = pendingTarget;
+        targetModelData = pendingModelData;
+        pendingTarget = null;
+        pendingModelData = null;
+        updateAnchorX();
+        recomputeContentWidth();
+        switchOpenTimer.restart();
+    }
+
+    function close() {
+        cancelPendingSwitch();
+        closeDuration = normalCloseDuration;
+        openDuration = normalOpenDuration;
+        open = false;
+    }
+
+    function closeForPopoutSwitch() {
+        cancelPendingSwitch();
+        closeDuration = normalCloseDuration;
+        openDuration = normalOpenDuration;
+        open = false;
+    }
+
     function openMenu(target, modelData) {
         if (!target || !modelData) return;
-        if (open && anchorItem === target) {
+        if (open && anchorItem === target && !pendingTarget) {
             close();
             return;
         }
+        if (open || animProg > 0.001 || switchOpenTimer.running) {
+            switchOpenTimer.stop();
+            pendingTarget = target;
+            pendingModelData = modelData;
+            closeDuration = switchCloseDuration;
+            openDuration = switchOpenDuration;
+            if (open) {
+                open = false;
+            } else if (!shouldBeVisible) {
+                clearSubmenus();
+                applyPendingSwitch();
+            }
+            return;
+        }
+
+        clearSubmenus();
+        closeDuration = normalCloseDuration;
+        openDuration = normalOpenDuration;
         anchorItem = target;
         targetModelData = modelData;
+        updateAnchorX();
+        recomputeContentWidth();
         open = true;
     }
 
-    onOpenChanged: {
-        if (!open) {
+    onShouldBeVisibleChanged: {
+        if (!shouldBeVisible) {
             clearSubmenus();
+            if (pendingTarget && pendingModelData) {
+                applyPendingSwitch();
+            } else {
+                closeDuration = normalCloseDuration;
+                openDuration = normalOpenDuration;
+            }
         }
     }
+
+    onAnimProgChanged: {
+        if (open && animProg >= 0.999 && !switching) {
+            closeDuration = normalCloseDuration;
+            openDuration = normalOpenDuration;
+        }
+    }
+
+    onSubmenuDepthChanged: recomputeContentWidth()
+    onTargetModelDataChanged: recomputeContentWidth()
 
     function enterSubmenu(entry, title) {
         var opener = submenuOpenerComponent.createObject(root, { menu: entry });
@@ -71,189 +239,303 @@ PopupPanel {
         submenuStack = [];
     }
 
-    Column {
-        id: menuLayout
-        width: parent.width
-        spacing: 2
+    ColumnLayout {
+        anchors.fill: parent
+        spacing: 8
 
-        // Submenu header with back button
-        Item {
-            visible: root.submenuDepth > 0
-            width: parent.width
-            implicitHeight: 28
-            height: implicitHeight
+        // ---------------- Header: App Icon + Title (+ Status Subtitle) OR Submenu Back Bar ----------------
+        RowLayout {
+            Layout.fillWidth: true
+            Layout.preferredHeight: root.headerRowHeight
+            spacing: 8
 
-            Rectangle {
-                anchors.fill: parent
-                radius: 6
-                color: backMouse.containsMouse ? Colors.alpha(Colors.accent, 0.20) : "transparent"
+            // Root header icon
+            Item {
+                visible: root.submenuDepth === 0 && Boolean(root.targetModelData)
+                Layout.preferredWidth: 15
+                Layout.preferredHeight: 15
+                Layout.alignment: Qt.AlignVCenter
+
+                readonly property bool isMono: Tray.isMonochrome(root.targetModelData)
+
+                Image {
+                    id: headerIconImg
+                    anchors.fill: parent
+                    fillMode: Image.PreserveAspectFit
+                    sourceSize.width: Math.round(15 * Screen.devicePixelRatio)
+                    sourceSize.height: Math.round(15 * Screen.devicePixelRatio)
+                    source: Tray.iconSource(root.targetModelData)
+                    smooth: true
+                    visible: false
+                }
+
+                ColorOverlay {
+                    anchors.fill: headerIconImg
+                    source: headerIconImg
+                    visible: parent.isMono
+                    color: Colors.accent
+                }
+
+                MultiEffect {
+                    anchors.fill: headerIconImg
+                    source: headerIconImg
+                    visible: !parent.isMono
+                    saturation: -0.50
+                    colorization: 0.35
+                    colorizationColor: Colors.accent
+                }
             }
 
-            Row {
-                anchors.verticalCenter: parent.verticalCenter
-                anchors.left: parent.left
-                anchors.leftMargin: 6
-                spacing: 6
+            // Root header title + optional muted subtitle
+            ColumnLayout {
+                visible: root.submenuDepth === 0
+                Layout.fillWidth: true
+                Layout.alignment: Qt.AlignVCenter
+                spacing: 1
 
                 Text {
-                    text: ""
-                    color: Colors.accent
+                    id: headerTitleText
+                    text: root.appDisplayTitle(root.targetModelData)
                     font.family: Metrics.fontMain
                     font.pixelSize: 13
+                    font.weight: Font.Bold
+                    color: Colors.accent
+                    elide: Text.ElideRight
+                    Layout.fillWidth: true
+                    onImplicitWidthChanged: root.recomputeContentWidth()
                 }
 
                 Text {
-                    text: root.currentTitle
-                    color: Colors.accent
+                    id: headerSubtitleText
+                    visible: root.headerSubtitle !== ""
+                    text: root.headerSubtitle
                     font.family: Metrics.fontMain
-                    font.pixelSize: 12
-                    font.weight: Font.DemiBold
+                    font.pixelSize: 10
+                    color: Colors.muted
                     elide: Text.ElideRight
+                    Layout.fillWidth: true
+                    onImplicitWidthChanged: root.recomputeContentWidth()
                 }
             }
 
-            MouseArea {
-                id: backMouse
-                anchors.fill: parent
-                hoverEnabled: true
-                cursorShape: Qt.PointingHandCursor
-                onClicked: root.leaveSubmenu()
-            }
-        }
+            // Submenu header with back button
+            Rectangle {
+                visible: root.submenuDepth > 0
+                Layout.fillWidth: true
+                Layout.fillHeight: true
+                radius: 6
+                color: backMouse.containsMouse ? Colors.alpha(Colors.accent, 0.16) : "transparent"
 
-        Rectangle {
-            visible: root.submenuDepth > 0
-            width: parent.width
-            implicitHeight: 1
-            height: 1
-            color: Colors.alpha(Colors.accent, 0.25)
-        }
+                Behavior on color { ColorAnimation { duration: 120 } }
 
-        Repeater {
-            model: root.currentChildren
-
-            delegate: Item {
-                id: rowItem
-                required property var modelData
-                required property int index
-
-                width: menuLayout.width
-                implicitHeight: (modelData && modelData.isSeparator) ? 7 : 30
-                height: implicitHeight
-                visible: Boolean(modelData && (String(modelData.text || "") !== "" || modelData.isSeparator))
-
-                // Separator
-                Rectangle {
-                    visible: Boolean(rowItem.modelData && rowItem.modelData.isSeparator)
-                    anchors.verticalCenter: parent.verticalCenter
-                    anchors.left: parent.left
-                    anchors.leftMargin: 4
-                    anchors.right: parent.right
-                    anchors.rightMargin: 4
-                    height: 1
-                    color: Colors.alpha(Colors.accent, 0.20)
-                }
-
-                // Hover background
-                Rectangle {
-                    visible: Boolean(rowItem.modelData && !rowItem.modelData.isSeparator)
+                RowLayout {
                     anchors.fill: parent
-                    radius: 6
-                    color: rowMouse.containsMouse && rowItem.modelData && rowItem.modelData.enabled
-                        ? Colors.alpha(Colors.accent, 0.22)
-                        : "transparent"
-                }
+                    anchors.leftMargin: 4
+                    anchors.rightMargin: 4
+                    spacing: 6
 
-                // Content row
-                Row {
-                    visible: Boolean(rowItem.modelData && !rowItem.modelData.isSeparator)
-                    anchors.verticalCenter: parent.verticalCenter
-                    anchors.left: parent.left
-                    anchors.leftMargin: 8
-                    anchors.right: parent.right
-                    anchors.rightMargin: 8
-                    spacing: 8
-                    opacity: (rowItem.modelData && rowItem.modelData.enabled) ? 1.0 : 0.4
-
-                    // Checkbox / radio check mark
                     Text {
-                        visible: Boolean(rowItem.modelData && rowItem.modelData.buttonType !== QsMenuButtonType.None)
-                        anchors.verticalCenter: parent.verticalCenter
-                        text: (rowItem.modelData && rowItem.modelData.checkState === Qt.Checked) ? "" : " "
-                        color: rowMouse.containsMouse ? Colors.fg : Colors.accent
+                        text: ""
+                        color: Colors.accent
                         font.family: Metrics.fontMain
-                        font.pixelSize: 11
-                        width: 14
+                        font.pixelSize: 13
+                        Layout.alignment: Qt.AlignVCenter
                     }
 
-                    // Icon if present
-                    Item {
-                        visible: Boolean(rowItem.modelData && String(rowItem.modelData.icon || "") !== "")
-                        anchors.verticalCenter: parent.verticalCenter
-                        width: 14
-                        height: 14
-
-                        Image {
-                            id: rowIconImg
-                            anchors.fill: parent
-                            source: rowItem.modelData ? String(rowItem.modelData.icon || "") : ""
-                            fillMode: Image.PreserveAspectFit
-                            visible: false
-                        }
-
-                        MultiEffect {
-                            anchors.fill: rowIconImg
-                            source: rowIconImg
-                            colorization: 1.0
-                            colorizationColor: rowMouse.containsMouse ? Colors.fg : Colors.accent
-                        }
-                    }
-
-                    // Label
                     Text {
-                        anchors.verticalCenter: parent.verticalCenter
-                        text: rowItem.modelData ? String(rowItem.modelData.text || "") : ""
-                        color: rowMouse.containsMouse && rowItem.modelData && rowItem.modelData.enabled
-                            ? Colors.fg
-                            : Colors.accent
+                        id: submenuTitleText
+                        text: root.currentTitle
+                        color: Colors.accent
                         font.family: Metrics.fontMain
-                        font.pixelSize: 12
-                        font.weight: Font.Medium
+                        font.pixelSize: 13
+                        font.weight: Font.Bold
                         elide: Text.ElideRight
-                        width: rowItem.width - 16
-                            - (rowItem.modelData && rowItem.modelData.hasChildren ? 20 : 0)
-                            - (rowItem.modelData && rowItem.modelData.buttonType !== QsMenuButtonType.None ? 20 : 0)
-                            - (rowItem.modelData && String(rowItem.modelData.icon || "") !== "" ? 22 : 0)
-                    }
-
-                    // Submenu indicator
-                    Text {
-                        visible: Boolean(rowItem.modelData && rowItem.modelData.hasChildren)
-                        anchors.verticalCenter: parent.verticalCenter
-                        text: ""
-                        color: rowMouse.containsMouse ? Colors.fg : Colors.accent
-                        font.family: Metrics.fontMain
-                        font.pixelSize: 11
+                        Layout.fillWidth: true
+                        Layout.alignment: Qt.AlignVCenter
+                        onImplicitWidthChanged: root.recomputeContentWidth()
                     }
                 }
 
                 MouseArea {
-                    id: rowMouse
+                    id: backMouse
                     anchors.fill: parent
                     hoverEnabled: true
-                    enabled: Boolean(rowItem.modelData && !rowItem.modelData.isSeparator && rowItem.modelData.enabled)
-                    cursorShape: enabled ? Qt.PointingHandCursor : Qt.ArrowCursor
-                    onClicked: {
-                        if (!rowItem.modelData) return;
-                        if (rowItem.modelData.hasChildren) {
-                            root.enterSubmenu(rowItem.modelData, rowItem.modelData.text);
-                        } else {
-                            if (typeof rowItem.modelData.sendTriggered === "function") {
-                                rowItem.modelData.sendTriggered();
-                            } else if (typeof rowItem.modelData.triggered === "function") {
-                                rowItem.modelData.triggered();
+                    cursorShape: Qt.PointingHandCursor
+                    onClicked: root.leaveSubmenu()
+                }
+            }
+        }
+
+        // ---------------- Divider ----------------
+        Rectangle {
+            Layout.fillWidth: true
+            height: 1
+            color: Colors.alpha(Colors.accent, 0.35)
+        }
+
+        // ---------------- Scrollable Menu List ----------------
+        Flickable {
+            id: menuFlick
+            Layout.fillWidth: true
+            Layout.fillHeight: true
+            contentWidth: width
+            contentHeight: menuLayout.implicitHeight
+            clip: true
+            boundsBehavior: Flickable.StopAtBounds
+
+            Column {
+                id: menuLayout
+                width: menuFlick.width
+                spacing: 3
+
+                Repeater {
+                    id: menuRepeater
+                    model: root.currentChildren
+
+                    onItemAdded: root.recomputeContentWidth()
+                    onItemRemoved: root.recomputeContentWidth()
+
+                    delegate: Item {
+                        id: rowItem
+                        required property var modelData
+                        required property int index
+
+                        width: menuLayout.width
+                        implicitHeight: (modelData && modelData.isSeparator) ? 9 : 32
+                        height: implicitHeight
+                        visible: Boolean(modelData && (String(modelData.text || "") !== "" || modelData.isSeparator))
+
+                        readonly property real naturalWidth: {
+                            if (!modelData || modelData.isSeparator) return 0;
+                            var w = 20 + rowLabel.implicitWidth;
+                            if (modelData.buttonType !== QsMenuButtonType.None) w += 22;
+                            if (String(modelData.icon || "") !== "") w += 22;
+                            if (modelData.hasChildren) w += 18;
+                            return w;
+                        }
+
+                        onNaturalWidthChanged: if (visible) root.recomputeContentWidth()
+                        onVisibleChanged: root.recomputeContentWidth()
+
+                        // Separator
+                        Rectangle {
+                            visible: Boolean(rowItem.modelData && rowItem.modelData.isSeparator)
+                            anchors.verticalCenter: parent.verticalCenter
+                            anchors.left: parent.left
+                            anchors.leftMargin: 6
+                            anchors.right: parent.right
+                            anchors.rightMargin: 6
+                            height: 1
+                            color: Colors.alpha(Colors.accent, 0.22)
+                        }
+
+                        // Card-style hover background
+                        Rectangle {
+                            visible: Boolean(rowItem.modelData && !rowItem.modelData.isSeparator)
+                            anchors.fill: parent
+                            radius: 8
+                            color: rowMouse.containsMouse && rowItem.modelData && rowItem.modelData.enabled
+                                ? Colors.elevated
+                                : "transparent"
+                            border.width: rowMouse.containsMouse && rowItem.modelData && rowItem.modelData.enabled ? 1 : 0
+                            border.color: Colors.alpha(Colors.accent, 0.45)
+
+                            Behavior on color { ColorAnimation { duration: 120 } }
+                        }
+
+                        // Content row
+                        RowLayout {
+                            visible: Boolean(rowItem.modelData && !rowItem.modelData.isSeparator)
+                            anchors.fill: parent
+                            anchors.leftMargin: 10
+                            anchors.rightMargin: 10
+                            spacing: 8
+                            opacity: (rowItem.modelData && rowItem.modelData.enabled) ? 1.0 : 0.4
+
+                            // Checkbox / radio indicator
+                            Text {
+                                visible: Boolean(rowItem.modelData && rowItem.modelData.buttonType !== QsMenuButtonType.None)
+                                Layout.preferredWidth: 14
+                                Layout.alignment: Qt.AlignVCenter
+                                text: {
+                                    if (!rowItem.modelData || rowItem.modelData.checkState !== Qt.Checked) return " ";
+                                    return rowItem.modelData.buttonType === QsMenuButtonType.RadioButton ? "●" : "";
+                                }
+                                color: Colors.accent
+                                font.family: Metrics.fontMain
+                                font.pixelSize: 11
                             }
-                            root.close();
+
+                            // Menu item icon if present
+                            Item {
+                                visible: Boolean(rowItem.modelData && String(rowItem.modelData.icon || "") !== "")
+                                Layout.preferredWidth: 14
+                                Layout.preferredHeight: 14
+                                Layout.alignment: Qt.AlignVCenter
+
+                                Image {
+                                    id: rowIconImg
+                                    anchors.fill: parent
+                                    sourceSize.width: Math.round(14 * Screen.devicePixelRatio)
+                                    sourceSize.height: Math.round(14 * Screen.devicePixelRatio)
+                                    source: rowItem.modelData ? String(rowItem.modelData.icon || "") : ""
+                                    fillMode: Image.PreserveAspectFit
+                                    smooth: true
+                                    visible: false
+                                }
+
+                                ColorOverlay {
+                                    anchors.fill: rowIconImg
+                                    source: rowIconImg
+                                    color: rowMouse.containsMouse ? Colors.fg : Colors.accent
+
+                                    Behavior on color { ColorAnimation { duration: 120 } }
+                                }
+                            }
+
+                            // Label
+                            Text {
+                                id: rowLabel
+                                Layout.fillWidth: true
+                                Layout.alignment: Qt.AlignVCenter
+                                text: rowItem.modelData ? String(rowItem.modelData.text || "") : ""
+                                color: Colors.fg
+                                font.family: Metrics.fontMain
+                                font.pixelSize: 12
+                                font.weight: rowMouse.containsMouse ? Font.DemiBold : Font.Medium
+                                elide: Text.ElideRight
+                            }
+
+                            // Submenu chevron
+                            Text {
+                                visible: Boolean(rowItem.modelData && rowItem.modelData.hasChildren)
+                                Layout.alignment: Qt.AlignVCenter
+                                text: ""
+                                color: rowMouse.containsMouse ? Colors.fg : Colors.accent
+                                font.family: Metrics.fontMain
+                                font.pixelSize: 11
+                            }
+                        }
+
+                        MouseArea {
+                            id: rowMouse
+                            anchors.fill: parent
+                            hoverEnabled: true
+                            enabled: Boolean(rowItem.modelData && !rowItem.modelData.isSeparator && rowItem.modelData.enabled)
+                            cursorShape: enabled ? Qt.PointingHandCursor : Qt.ArrowCursor
+                            onClicked: {
+                                if (!rowItem.modelData) return;
+                                if (rowItem.modelData.hasChildren) {
+                                    root.enterSubmenu(rowItem.modelData, rowItem.modelData.text);
+                                } else {
+                                    if (typeof rowItem.modelData.sendTriggered === "function") {
+                                        rowItem.modelData.sendTriggered();
+                                    } else if (typeof rowItem.modelData.triggered === "function") {
+                                        rowItem.modelData.triggered();
+                                    }
+                                    root.close();
+                                }
+                            }
                         }
                     }
                 }
