@@ -1,0 +1,5 @@
+[Event/newScreenshotSaved]
+Action=Popup
+
+[Event/ocrTextExtracted]
+Action=Popup

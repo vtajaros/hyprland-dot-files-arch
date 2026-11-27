@@ -27,7 +27,7 @@ hl.monitor({
 local mainMod     = "SUPER"
 local terminal    = "kitty"
 local altTerminal = "konsole"
-local fileManager = "thunar"
+local fileManager = "dolphin"
 local menu        = "wofi --show drun"
 local browser     = "firefox"
 local notes       = "obsidian"
@@ -50,7 +50,7 @@ hl.env("TERMINAL", "kitty")
 -- hl.env("GTK_THEME", "Adwaita:dark")  -- disabled: HKS Themes page controls GTK
 
 -- Qt / KDE Plasma Dark Theme Integration
-hl.env("QT_QPA_PLATFORMTHEME", "qt6ct")
+hl.env("QT_QPA_PLATFORMTHEME", "kde")
 -- hl.env("QT_STYLE_OVERRIDE", "Darkly")  -- disabled: conflicts with qt6ct
 hl.env("QT_AUTO_SCREEN_SCALE_FACTOR", "1")
 hl.env("QT_WAYLAND_DISABLE_WINDOWDECORATION", "1")
@@ -64,7 +64,7 @@ hl.env("HYPRCURSOR_SIZE", "24")
 -- 4. AUTOSTART
 -- -----------------------------------------------------------------------------
 hl.on("hyprland.start", function()
-    hl.exec_cmd("dbus-update-activation-environment --systemd WAYLAND_DISPLAY XDG_CURRENT_DESKTOP")
+    hl.exec_cmd("dbus-update-activation-environment --systemd WAYLAND_DISPLAY XDG_CURRENT_DESKTOP QT_QPA_PLATFORMTHEME")
     hl.exec_cmd("input-remapper-control --command autoload")
     hl.exec_cmd("/usr/lib/polkit-kde-authentication-agent-1")
     hl.exec_cmd("systemctl --user start quickshell.service")
@@ -232,7 +232,7 @@ hl.bind(mainMod .. " + grave",          hl.dsp.exec_cmd(terminal))
 hl.bind("ALT + Space",                  hl.dsp.exec_cmd(menu))
 hl.bind(mainMod .. " + Space",          hl.dsp.exec_cmd(menu))
 hl.bind(mainMod .. " + Q",              hl.dsp.exec_cmd("firefox"))
-hl.bind(mainMod .. " + W",              hl.dsp.exec_cmd("thunar"))
+hl.bind(mainMod .. " + W",              hl.dsp.exec_cmd("dolphin"))
 hl.bind(mainMod .. " + SHIFT + W",      hl.dsp.exec_cmd("/home/delata/.local/bin/wallpaper-carousel"))
 hl.bind(mainMod .. " + E",              hl.dsp.exec_cmd("gnome-text-editor"))
 hl.bind(mainMod .. " + R",              hl.dsp.exec_cmd("antigravity"))
@@ -243,9 +243,16 @@ hl.bind(mainMod .. " + SHIFT + B",      hl.dsp.exec_cmd("systemctl --user restar
 hl.bind(mainMod .. " + V",              hl.dsp.exec_cmd("quickshell ipc call popups toggle audio"))
 
 -- Screenshots & Recording
-hl.bind("Print",                        hl.dsp.exec_cmd("grim - | wl-copy"))
-hl.bind(mainMod .. ' + SHIFT + S',      hl.dsp.exec_cmd('grim -g "$(slurp)" - | wl-copy'))
-hl.bind(mainMod .. " + SHIFT + R",      hl.dsp.exec_cmd("spectacle -r"))
+hl.bind("Print",                        hl.dsp.exec_cmd('/home/delata/.local/bin/spectacle-hypr -f -b -c -o "$HOME/Pictures/Screenshots/Screenshot_$(date +%Y%m%d_%H%M%S).png"'))
+-- previous: hl.bind("Print",                        hl.dsp.exec_cmd("grim - | wl-copy"))
+hl.bind("SHIFT + Print",                hl.dsp.exec_cmd("/home/delata/.local/bin/spectacle-hypr -m"))
+hl.bind("ALT + Print",                  hl.dsp.exec_cmd("/home/delata/.local/bin/spectacle-hypr -a"))
+hl.bind("CTRL + ALT + Print",           hl.dsp.exec_cmd("/home/delata/.local/bin/spectacle-hypr -u"))
+hl.bind(mainMod .. ' + SHIFT + S',      hl.dsp.exec_cmd("/home/delata/.local/bin/spectacle-hypr -r"))
+-- previous: hl.bind(mainMod .. ' + SHIFT + S',      hl.dsp.exec_cmd('grim -g "$(slurp)" - | wl-copy'))
+hl.bind(mainMod .. " + SHIFT + R",      hl.dsp.exec_cmd("/home/delata/.local/bin/spectacle-hypr -R r"))
+hl.bind(mainMod .. " + CTRL + R",       hl.dsp.exec_cmd("/home/delata/.local/bin/spectacle-hypr -R s"))
+hl.bind(mainMod .. " + ALT + R",        hl.dsp.exec_cmd("/home/delata/.local/bin/spectacle-hypr --stop-recording"))
 
 -- Session Management
 hl.bind(mainMod .. " + SHIFT + L",      hl.dsp.exec_cmd("hyprlock"))
@@ -460,15 +467,6 @@ end
 -- 8. WINDOW & WORKSPACE RULES
 -- Application, popup & utility dialog rules (Workspaces 1-10 in tiling mode)
 -- -----------------------------------------------------------------------------
--- Thunar: File Operation Progress (copying / moving dialog styled like a floating notification)
-hl.windowrulev2('float',                 'class:^(thunar)$, title:^(File Operation Progress.*)$')
-hl.windowrulev2('size 460 160',          'class:^(thunar)$, title:^(File Operation Progress.*)$')
-hl.windowrulev2('move 100%-474 100%-174','class:^(thunar)$, title:^(File Operation Progress.*)$')
-hl.windowrulev2('pin',                   'class:^(thunar)$, title:^(File Operation Progress.*)$')
-hl.windowrulev2('float',                 'class:^(thunar)$, initialTitle:^(File Operation Progress.*)$')
-hl.windowrulev2('size 460 160',          'class:^(thunar)$, initialTitle:^(File Operation Progress.*)$')
-hl.windowrulev2('move 100%-474 100%-174','class:^(thunar)$, initialTitle:^(File Operation Progress.*)$')
-hl.windowrulev2('pin',                   'class:^(thunar)$, initialTitle:^(File Operation Progress.*)$')
 
 -- ECEngine PrintView / Test Paper View popup rules (preserve 900x800 centered dimensions)
 hl.windowrulev2('float',        'initialTitle:^Test Paper View.*')
@@ -531,6 +529,10 @@ hl.windowrulev2('move 100%-374 56', 'title:^Waybar Volume Mixer$')
 hl.windowrulev2('float',        'class:^(org\\.pulseaudio\\.pavucontrol|pavucontrol)$')
 hl.windowrulev2('size 960 740', 'class:^(org\\.pulseaudio\\.pavucontrol|pavucontrol)$')
 hl.windowrulev2('center',       'class:^(org\\.pulseaudio\\.pavucontrol|pavucontrol)$')
+
+-- Spectacle: disable window animations so region capture overlay aligns 1:1 without popin/shrink
+hl.windowrulev2('no_anim',      'class:^org\\.kde\\.spectacle$')
+hl.layer_rule({ animation = "fade", match = { namespace = "^spectacle-region$" } })
 
 -- Wallpaper Carousel & Backdrop layer rules:
 -- The black transparent backdrop fades in and out smoothly in place (no drop/slide animation)

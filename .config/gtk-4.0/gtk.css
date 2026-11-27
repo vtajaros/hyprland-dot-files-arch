@@ -1,4 +1,19 @@
 @import 'colors.css';
+/* Dynamic wallpaper palette (matugen); regenerated on wallpaper change */
+@import url("file:///home/delata/.config/waybar/colors.css");
+
+@define-color accent_bg_color @accent;
+@define-color accent_color @accent;
+@define-color accent_fg_color #121212;
+@define-color window_bg_color @surface;
+@define-color window_fg_color @fg;
+@define-color view_bg_color @bg;
+@define-color view_fg_color @fg;
+@define-color headerbar_bg_color @elevated;
+@define-color headerbar_fg_color @fg;
+@define-color sidebar_bg_color @surface;
+@define-color sidebar_fg_color @fg;
+
 /* Fix clipped JetBrains Mono text in Nautilus sidebar */
 .navigation-sidebar row {
     min-height: 34px;

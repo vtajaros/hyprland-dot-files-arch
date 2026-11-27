@@ -192,6 +192,8 @@ apply() {
 
     apply_borders
     "$HOME/.local/bin/matugen-icons-sync" >/dev/null 2>&1 &
+    "$HOME/.local/bin/matugen-kde-sync" >/dev/null 2>&1 &
+    "$HOME/.local/bin/matugen-browser-sync" >/dev/null 2>&1 &
     "$HOME/.local/bin/wlogout-icons-sync" >/dev/null 2>&1 &
     dunstctl reload >/dev/null 2>&1 || true
     killall -USR1 kitty 2>/dev/null || true

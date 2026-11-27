@@ -2,9 +2,68 @@
 /* Dynamic wallpaper palette (matugen); regenerated on wallpaper change */
 @import url("file:///home/delata/.config/waybar/colors.css");
 
-/* Redefine GTK selection colors with dynamic Matugen accent */
+/* Redefine GTK selection & surface colors with dynamic Matugen palette */
+@define-color theme_bg_color @surface;
+@define-color theme_fg_color @fg;
+@define-color theme_base_color @bg;
+@define-color theme_text_color @fg;
+@define-color theme_unfocused_bg_color @bg;
+@define-color theme_unfocused_fg_color @muted;
+@define-color theme_unfocused_base_color @bg;
+@define-color theme_unfocused_text_color @muted;
+@define-color borders @elevated;
+@define-color unfocused_borders @surface;
+@define-color headerbar_bg_color @surface;
+@define-color headerbar_fg_color @fg;
 @define-color theme_selected_bg_color @accent;
 @define-color theme_selected_fg_color #121212;
+
+/* Base GTK3 surfaces for Use GTK apps (Brave, dialogs) */
+window.background,
+dialog.background,
+messagedialog.background,
+.background {
+    background-color: @bg;
+    color: @fg;
+}
+
+headerbar,
+headerbar.titlebar,
+.titlebar,
+menubar {
+    background-color: @surface;
+    background-image: none;
+    color: @fg;
+    border-color: @elevated;
+}
+
+toolbar,
+.toolbar {
+    background-color: @surface;
+    color: @fg;
+}
+
+.view,
+iconview,
+treeview.view,
+textview text {
+    background-color: @bg;
+    color: @fg;
+}
+
+entry,
+spinbutton {
+    background-color: @elevated;
+    color: @fg;
+    border-color: alpha(@accent, 0.35);
+}
+
+button:checked,
+button.suggested-action {
+    background-color: @accent;
+    background-image: none;
+    color: #121212;
+}
 
 /* Thunar & GTK selection styling */
 .thunar .standard-view .view:selected,

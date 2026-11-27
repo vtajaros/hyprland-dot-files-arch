@@ -1,0 +1,292 @@
+#!/usr/bin/env python3
+"""Sync Matugen dark palette from ~/.config/waybar/colors.css to KDE color-scheme & kdeglobals."""
+
+from __future__ import annotations
+
+import configparser
+import os
+import re
+import subprocess
+import tempfile
+from pathlib import Path
+
+COLORS_CSS = Path.home() / ".config/waybar/colors.css"
+COLOR_SCHEME_FILE = Path.home() / ".local/share/color-schemes/MatugenDark.colors"
+KDEGLOBALS_FILE = Path.home() / ".config/kdeglobals"
+
+DEFAULTS = {
+    "bg": "#121316",
+    "surface": "#1e2022",
+    "elevated": "#292a2d",
+    "fg": "#e3e2e6",
+    "muted": "#c3c6cf",
+    "accent": "#acc8f5",
+    "secondary": "#bdc7db",
+    "warning": "#d79921",
+    "critical": "#cc241d",
+}
+
+DEFINE_RE = re.compile(r"^@define-color\s+([A-Za-z0-9_-]+)\s+(#[0-9a-fA-F]{6})\s*;")
+
+
+def parse_colors_css(path: Path) -> dict[str, str]:
+    colors = dict(DEFAULTS)
+    if path.is_file():
+        for line in path.read_text(encoding="utf-8", errors="replace").splitlines():
+            m = DEFINE_RE.match(line.strip())
+            if m:
+                colors[m.group(1)] = m.group(2).lower()
+    return colors
+
+
+def hex_to_rgb(hex_color: str) -> tuple[int, int, int]:
+    h = hex_color.lstrip("#")
+    return int(h[0:2], 16), int(h[2:4], 16), int(h[4:6], 16)
+
+
+def rgb_str(rgb: tuple[int, int, int]) -> str:
+    return f"{rgb[0]},{rgb[1]},{rgb[2]}"
+
+
+def blend(c1: tuple[int, int, int], c2: tuple[int, int, int], weight1: float) -> tuple[int, int, int]:
+    w2 = 1.0 - weight1
+    return (
+        max(0, min(255, round(c1[0] * weight1 + c2[0] * w2))),
+        max(0, min(255, round(c1[1] * weight1 + c2[1] * w2))),
+        max(0, min(255, round(c1[2] * weight1 + c2[2] * w2))),
+    )
+
+
+def relative_luminance(rgb: tuple[int, int, int]) -> float:
+    def chan(v: int) -> float:
+        s = v / 255.0
+        return s / 12.92 if s <= 0.04045 else ((s + 0.055) / 1.055) ** 2.4
+
+    r, g, b = rgb
+    return 0.2126 * chan(r) + 0.7152 * chan(g) + 0.0722 * chan(b)
+
+
+def atomic_write(path: Path, text: str) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    fd, tmp_name = tempfile.mkstemp(prefix=f".{path.name}.", dir=str(path.parent))
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as f:
+            f.write(text)
+        os.replace(tmp_name, path)
+    except BaseException:
+        try:
+            os.unlink(tmp_name)
+        except OSError:
+            pass
+        raise
+
+
+def build_color_sections(palette: dict[str, str]) -> dict[str, dict[str, str]]:
+    bg = hex_to_rgb(palette["bg"])
+    surface = hex_to_rgb(palette["surface"])
+    elevated = hex_to_rgb(palette["elevated"])
+    fg = hex_to_rgb(palette["fg"])
+    muted = hex_to_rgb(palette["muted"])
+    accent = hex_to_rgb(palette["accent"])
+    secondary = hex_to_rgb(palette["secondary"])
+    warning = hex_to_rgb(palette["warning"])
+    critical = hex_to_rgb(palette["critical"])
+    positive = (39, 174, 96)
+    visited = (155, 89, 182)
+
+    view_alt = blend(surface, bg, 0.45)
+    window_alt = blend(elevated, surface, 0.55)
+    selection_alt = blend(accent, surface, 0.45)
+    selection_fg = (18, 19, 22) if relative_luminance(accent) > 0.45 else (252, 252, 252)
+    selection_fg_inactive = blend(muted, selection_fg, 0.7)
+    hover_accent = blend(accent, fg, 0.8)
+
+    common = {
+        "DecorationFocus": rgb_str(accent),
+        "DecorationHover": rgb_str(hover_accent),
+        "ForegroundActive": rgb_str(accent),
+        "ForegroundInactive": rgb_str(muted),
+        "ForegroundLink": rgb_str(accent),
+        "ForegroundNegative": rgb_str(critical),
+        "ForegroundNeutral": rgb_str(warning),
+        "ForegroundNormal": rgb_str(fg),
+        "ForegroundPositive": rgb_str(positive),
+        "ForegroundVisited": rgb_str(visited),
+    }
+
+    return {
+        "ColorEffects:Disabled": {
+            "Color": "56,56,56",
+            "ColorAmount": "0",
+            "ColorEffect": "0",
+            "ContrastAmount": "0.65",
+            "ContrastEffect": "1",
+            "IntensityAmount": "0.1",
+            "IntensityEffect": "2",
+        },
+        "ColorEffects:Inactive": {
+            "ChangeSelectionColor": "true",
+            "Color": rgb_str(muted),
+            "ColorAmount": "0.025",
+            "ColorEffect": "2",
+            "ContrastAmount": "0.1",
+            "ContrastEffect": "2",
+            "Enable": "false",
+            "IntensityAmount": "0",
+            "IntensityEffect": "0",
+        },
+        "Colors:Button": {
+            **common,
+            "BackgroundAlternate": rgb_str(selection_alt),
+            "BackgroundNormal": rgb_str(elevated),
+        },
+        "Colors:Complementary": {
+            **common,
+            "BackgroundAlternate": rgb_str(selection_alt),
+            "BackgroundNormal": rgb_str(surface),
+        },
+        "Colors:Header": {
+            **common,
+            "BackgroundAlternate": rgb_str(surface),
+            "BackgroundNormal": rgb_str(elevated),
+        },
+        "Colors:Header][Inactive": {
+            **common,
+            "BackgroundAlternate": rgb_str(elevated),
+            "BackgroundNormal": rgb_str(surface),
+        },
+        "Colors:Selection": {
+            "BackgroundAlternate": rgb_str(selection_alt),
+            "BackgroundNormal": rgb_str(accent),
+            "DecorationFocus": rgb_str(accent),
+            "DecorationHover": rgb_str(hover_accent),
+            "ForegroundActive": rgb_str(selection_fg),
+            "ForegroundInactive": rgb_str(selection_fg_inactive),
+            "ForegroundLink": rgb_str(secondary),
+            "ForegroundNegative": rgb_str(critical),
+            "ForegroundNeutral": rgb_str(warning),
+            "ForegroundNormal": rgb_str(selection_fg),
+            "ForegroundPositive": rgb_str(positive),
+            "ForegroundVisited": rgb_str(visited),
+        },
+        "Colors:Tooltip": {
+            **common,
+            "BackgroundAlternate": rgb_str(surface),
+            "BackgroundNormal": rgb_str(elevated),
+        },
+        "Colors:View": {
+            **common,
+            "BackgroundAlternate": rgb_str(view_alt),
+            "BackgroundNormal": rgb_str(bg),
+        },
+        "Colors:Window": {
+            **common,
+            "BackgroundAlternate": rgb_str(window_alt),
+            "BackgroundNormal": rgb_str(surface),
+        },
+        "WM": {
+            "activeBackground": rgb_str(elevated),
+            "activeBlend": rgb_str(fg),
+            "activeForeground": rgb_str(fg),
+            "inactiveBackground": rgb_str(surface),
+            "inactiveBlend": rgb_str(muted),
+            "inactiveForeground": rgb_str(muted),
+        },
+    }
+
+
+def write_scheme_file(sections: dict[str, dict[str, str]]) -> None:
+    lines: list[str] = []
+    for sec_name, kv in sections.items():
+        if sec_name == "WM":
+            continue
+        lines.append(f"[{sec_name}]")
+        for k, v in kv.items():
+            lines.append(f"{k}={v}")
+        lines.append("")
+
+    lines.append("[General]")
+    lines.append("ColorScheme=MatugenDark")
+    lines.append("Name=Matugen Dark")
+    lines.append("shadeSortColumn=true")
+    lines.append("")
+
+    lines.append("[WM]")
+    for k, v in sections["WM"].items():
+        lines.append(f"{k}={v}")
+    lines.append("")
+
+    atomic_write(COLOR_SCHEME_FILE, "\n".join(lines))
+
+
+def update_kdeglobals(sections: dict[str, dict[str, str]]) -> None:
+    cp = configparser.RawConfigParser(interpolation=None)
+    cp.optionxform = str  # preserve case of KDE keys
+    if KDEGLOBALS_FILE.is_file():
+        cp.read(KDEGLOBALS_FILE, encoding="utf-8")
+
+    for sec_name, kv in sections.items():
+        if not cp.has_section(sec_name):
+            cp.add_section(sec_name)
+        for k, v in kv.items():
+            cp.set(sec_name, k, v)
+
+    if not cp.has_section("General"):
+        cp.add_section("General")
+    # Remove translated BreezeDark Name[...] keys if switching from BreezeDark
+    for key in list(cp.options("General")):
+        if key.startswith("Name["):
+            cp.remove_option("General", key)
+    cp.set("General", "ColorScheme", "MatugenDark")
+    cp.set("General", "Name", "Matugen Dark")
+    if not cp.has_option("General", "shadeSortColumn"):
+        cp.set("General", "shadeSortColumn", "true")
+
+    if not cp.has_section("Icons"):
+        cp.add_section("Icons")
+    cp.set("Icons", "Theme", "Papirus-Dynamic")
+
+    if not cp.has_section("KDE"):
+        cp.add_section("KDE")
+    cp.set("KDE", "widgetStyle", "Breeze")
+
+    from io import StringIO
+
+    buf = StringIO()
+    cp.write(buf, space_around_delimiters=False)
+    atomic_write(KDEGLOBALS_FILE, buf.getvalue())
+
+
+def notify_kde_reload() -> None:
+    # 0 = PaletteChanged, 4 = IconChanged
+    for change_type in ("0", "4"):
+        try:
+            subprocess.run(
+                [
+                    "dbus-send",
+                    "--type=signal",
+                    "/KGlobalSettings",
+                    "org.kde.KGlobalSettings.notifyChange",
+                    f"int32:{change_type}",
+                    "int32:0",
+                ],
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+                timeout=2,
+                check=False,
+            )
+        except OSError:
+            pass
+
+
+def main() -> int:
+    palette = parse_colors_css(COLORS_CSS)
+    sections = build_color_sections(palette)
+    write_scheme_file(sections)
+    update_kdeglobals(sections)
+    notify_kde_reload()
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

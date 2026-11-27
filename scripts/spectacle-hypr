@@ -1,0 +1,23 @@
+#!/usr/bin/env bash
+# Wrapper for Spectacle-Hyprland: forces --new-instance (-i) for screenshot
+# launches so keybinds never exit early into a lingering instance, while
+# keeping the single D-Bus instance for recording start/stop toggles.
+# Restore original symlink with:
+#   ln -sfn /home/delata/Shared/Projects/hypr-spectacle/build/bin/spectacle /home/delata/.local/bin/spectacle-hypr
+SPECTACLE_HYPR_BIN="${SPECTACLE_HYPR_BIN:-/home/delata/Shared/Projects/hypr-spectacle/build/bin/spectacle}"
+
+use_new_instance=1
+for arg in "$@"; do
+    case "$arg" in
+        -R|--record|--record=*|--stop-recording)
+            use_new_instance=0
+            break
+            ;;
+    esac
+done
+
+if [ "$use_new_instance" -eq 1 ]; then
+    exec "$SPECTACLE_HYPR_BIN" -i "$@"
+else
+    exec "$SPECTACLE_HYPR_BIN" "$@"
+fi

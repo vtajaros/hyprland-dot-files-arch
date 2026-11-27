@@ -1,6 +1,6 @@
 # Arch Linux Hyprland Dotfiles
 
-A sleek, cohesive, and deeply customized desktop environment on Arch Linux featuring Hyprland (0.57+ Lua & Conf), a native Quickshell (QtQuick/QML) Desktop Shell, Matugen dynamic theming, a 3D Quickshell wallpaper carousel, Hyprdeck settings integration, custom-patched `wlogout`, dynamically themed `wofi`, Thunar with GTK3/GTK4 accent styling, and Waybar legacy archives.
+A sleek, cohesive, and deeply customized desktop environment on Arch Linux featuring Hyprland (0.57+ Lua & Conf), a native Quickshell (QtQuick/QML) Desktop Shell, Matugen dynamic theming, a 3D Quickshell wallpaper carousel, Hyprdeck settings integration, custom-patched `wlogout`, dynamically themed `wofi`, Dolphin with KDE/Matugen theming & `Papirus-Dynamic` icons, dynamic Firefox (`pywalfox`) & Brave (`Use GTK`) theming, `hypr-spectacle` screenshots/recording/OCR, and Waybar legacy archives.
 
 ---
 
@@ -12,25 +12,29 @@ A sleek, cohesive, and deeply customized desktop environment on Arch Linux featu
 - **Minimized Drawer (Scratchpad)**:
   - `Alt + Escape`: Minimizes the active window silently to `special:minimized`.
   - `Super + Escape`: Toggles the minimized window drawer open/closed.
+- **KDE/Qt6 Platform Theme (`QT_QPA_PLATFORMTHEME=kde`)**: Exported to systemd/D-Bus via `dbus-update-activation-environment --systemd WAYLAND_DISPLAY XDG_CURRENT_DESKTOP QT_QPA_PLATFORMTHEME` so **Dolphin** and Qt6/KDE applications follow the active KDE dark color scheme (`plasma-integration` + `breeze`).
 - **Window & Layer Rules**:
   - `pavucontrol` sized (`960x740`) and centered to prevent stream label and dropdown truncation.
   - Layer rules for Quickshell surfaces (`qs-bar`, `qs-popup-*` with `no_anim` & blur, `qs-osd`).
   - Smooth fade in/out layer rules for **Wofi** (`^wofi$`) and **wlogout** (`^wlogout-backdrop$`, `^logout_dialog$`) with fast `fadeLayersOut` (`speed = 1.8`, `almostLinear`).
   - Layer rules for notification surfaces (`animation slide right` & `blur` for `notifications`) and the 3D wallpaper carousel (`fade` for `^wallpaper-backdrop$`, `slide top` for `^wallpaper-carousel$`).
+  - Spectacle rules (`no_anim` on `class:^org\.kde\.spectacle$`, `fade` on `^spectacle-region$`) so region capture overlays align 1:1 without pop-in scaling artifacts.
 - **Dynamic Theming via [Matugen](https://github.com/InioX/matugen)**:
   - Wallpaper colors are automatically extracted into Material Design 3 palettes.
   - Dynamically updates Quickshell (`theme/colors.json`), Wofi (`@import` of `waybar/colors.css`), `wlogout`, Kitty (`current-theme.conf`), Dunst notifications, Rofi, Hyprlock, and GTK3/GTK4 apps on the fly.
+  - **KDE/Dolphin Sync (`matugen-kde-sync`)**: Generates `~/.local/share/color-schemes/MatugenDark.colors` from `waybar/colors.css`, updates `~/.config/kdeglobals` (`ColorScheme=MatugenDark`, `Theme=Papirus-Dynamic`, `widgetStyle=Breeze`), and sends live D-Bus `KGlobalSettings.notifyChange` signals so open KDE windows update immediately.
+  - **Dynamic Browser Theming**: `matugen-browser-sync` exports `~/.cache/wal/colors.json` and runs `pywalfox update` for **Firefox**, while **Brave** uses `Use GTK` themed via explicit Matugen surface/headerbar/accent rules in `.config/gtk-3.0/gtk.css`.
 - **Dynamic Icons Sync (`matugen-icons-sync` & `wlogout-icons-sync`)**:
-  - Automatically parses wallpaper accent hex colors and recolors `Papirus-Dynamic` folder icons, Dunst notifications, and `wlogout` power menu icons in real-time without requiring root/sudo privileges.
+  - Automatically parses wallpaper accent hex colors and recolors `Papirus-Dynamic` folder icons (including Papirus-white `*/places/*.svg` variants such as `inode-directory.svg` used by Dolphin), invalidates `~/.cache/icon-cache.kcache`, emits KDE `IconChanged` D-Bus signals, and updates Dunst and `wlogout` icons in real-time without root privileges.
 
 ### 2. Primary Desktop Shell: Quickshell (QtQuick/QML)
 - **Systemd User Supervision**: Supervised natively via `quickshell.service` (`systemctl --user start quickshell.service`) with instant restart bound to `Super + Shift + B`.
 - **Primary Top Bar (`Bar.qml`)**:
   - Floating pill aesthetic (`xywh: 14 8 1508 38` on 1536x960 display) maintaining an exact 46px reserved top workspace strip for tiled clients.
-  - Arch Distro Pill (toggles the native `PowerMenuCard`), rounded workspace pager with dynamic active indicators, center clock/calendar pill, and hardware status pills (MPRIS marquee, audio, bluetooth, network, battery).
+  - Arch Distro Pill (toggles the native `PowerMenuCard`), rounded workspace pager with dynamic active indicators, center clock/calendar pill, hardware status pills (MPRIS marquee, audio, bluetooth, network, battery), and monochrome-override system tray (`Tray.qml` + `assets/tray/zoom-tray.svg`).
   - Left-click on status pills toggles native overlay cards; right-click activates external fallback utilities (`pavucontrol`, `blueman-manager`, `nm-connection-editor`).
-- **Caelestia-Style Morphing Popups (`PopupPanel.qml`)**:
-  - Smooth spring-morphed popup cards fused cleanly with the top bar using antialiased fillets.
+- **Caelestia-Style Morphing Popups (`PopupPanel.qml` & `TrayMenu.qml`)**:
+  - Smooth spring-morphed popup cards and fused morphing system tray menus (`TrayMenu.qml`) seamlessly attached to the top bar using antialiased fillets.
 - **Native Floating Popup Cards**:
   - **Session & Power Menu (`PowerMenuCard.qml`)**: Minimal session header (`Session` + `user • Arch Linux` + Hyprdeck settings gear button) with Lock Screen, Suspend, Log Out, Restart, and Shut Down rows uniformly styled with the active Matugen wallpaper accent color (`Colors.accent`).
   - **Audio Mixer (`AudioCard.qml`)**: PipeWire-backed output sink switcher, input source switcher, and live per-application audio stream mixer. Bound to `Super + V`.
@@ -85,6 +89,11 @@ A sleek, cohesive, and deeply customized desktop environment on Arch Linux featu
   - `logout`, `restart`, and `shutdown` play synchronously before `hyprctl dispatch 'hl.dsp.exit()'`, `systemctl reboot`, or `systemctl poweroff` in both Quickshell `PowerMenuCard.qml` and `wlogout`.
 - **Customization (`.config/sounds/sounds.conf`)**: Configure master toggle (`SOUNDS_ENABLED`), master volume (`SOUND_VOLUME`), preferred player, per-event toggles, and custom audio paths. See [`.config/sounds/README.md`](.config/sounds/README.md) for troubleshooting.
 
+### 10. Screenshots, Screen Recording & OCR (`hypr-spectacle`)
+- **Wrapper (`scripts/spectacle-hypr`)**: Launches the custom `hypr-spectacle` binary with `--new-instance` (`-i`) for screenshot keybinds while preserving the single D-Bus instance for recording start/stop commands (`-R`, `--record`, `--stop-recording`).
+- **Native Hyprland Recording & OCR**: Supports H.264/MP4 screen/region/window recording via `wf-recorder` with PipeWire audio source selection, plus Tesseract (`tesseract-data-eng`) OCR text extraction.
+- **Notifications (`.config/spectacle.notifyrc`)**: Enables `Action=Popup` for `newScreenshotSaved` and `ocrTextExtracted` so background captures (`Print`) surface clean Dunst toasts.
+
 ---
 
 ## Directory Structure
@@ -94,13 +103,14 @@ A sleek, cohesive, and deeply customized desktop environment on Arch Linux featu
 ├── .config/
 │   ├── dunst/              # Dunst notification daemon configuration & 90-matugen.conf
 │   ├── fastfetch/          # Fastfetch system info layout (config.jsonc)
-│   ├── gtk-3.0/            # GTK3 configuration & custom Thunar accent styles
+│   ├── gtk-3.0/            # GTK3 & Brave 'Use GTK' Matugen surface/accent styles
 │   ├── gtk-4.0/            # GTK4 configuration & dark theme preference
 │   ├── hypr/               # Hyprland (lua & conf), Hypridle, Hyprlock, Hyprpaper, theme colors
 │   ├── kitty/              # Kitty terminal config, current-theme.conf & select_all.py kitten
 │   ├── matugen/            # Matugen templates & color extraction settings (Quickshell, Hypr, Kitty)
 │   ├── quickshell/         # Quickshell Desktop Shell (Bar, OSD, Popups, Theme & 3D Carousel)
 │   │   ├── shell.qml       # Main ShellRoot entrypoint & screen variants
+│   │   ├── assets/         # Monochrome system tray icon overrides (zoom-tray.svg)
 │   │   ├── theme/          # Dynamic theme adapter (Colors.qml, Metrics.qml, colors.json)
 │   │   ├── components/     # UI primitives (Pill, PopupPanel, Marquee, BarIconSlot, TrayMenu)
 │   │   ├── windows/        # LayerShell windows (Bar, PowerMenuCard, AudioCard, BluetoothCard, NetworkCard, CalendarCard, MediaCard, HksCard, OsdOverlay)
@@ -108,6 +118,7 @@ A sleek, cohesive, and deeply customized desktop environment on Arch Linux featu
 │   │   └── wallpaper-carousel/ # Standalone 3D coverflow wallpaper carousel
 │   ├── rofi/               # Rofi menus (wallpaper switcher, Wi-Fi)
 │   ├── sounds/             # System lifecycle WAV assets, sounds.conf & generator script
+│   ├── spectacle.notifyrc  # Spectacle popup notification event configuration
 │   ├── systemd/user/       # Systemd user services (quickshell.service, fix-webcam.service, etc.)
 │   ├── waybar/             # Waybar legacy configuration archive & shared Matugen colors.css
 │   ├── wlogout/            # wlogout layout, style.css & dynamic icons
@@ -118,16 +129,19 @@ A sleek, cohesive, and deeply customized desktop environment on Arch Linux featu
 │   ├── bt-autoconnect.sh         # Bluetooth speaker auto-reconnect script
 │   ├── fix-webcam.sh             # Webcam initialization & setup script
 │   ├── link-papirus-dark-folders.sh
-│   ├── matugen-icons-sync        # Live SVG recolorer for Papirus-Dynamic
+│   ├── matugen-browser-sync      # Pywalfox JSON generator & Firefox color sync
+│   ├── matugen-icons-sync        # Live SVG recolorer for Papirus-Dynamic (incl. Dolphin folders)
+│   ├── matugen-kde-sync          # KDE MatugenDark color-scheme & D-Bus live reload sync
 │   ├── osd-notify.sh             # Quickshell IPC OSD forwarder
 │   ├── papirus-folders           # Folder recoloring utility
 │   ├── rofi-wifi-menu.sh         # Interactive Wi-Fi selector
 │   ├── setup-sddm-login.sh       # Script to install SDDM minimal autologin config
+│   ├── spectacle-hypr            # Hyprland wrapper for custom hypr-spectacle builds
 │   ├── system-power              # Synchronous power-action wrapper with lifecycle audio cues
 │   ├── system-sound              # Centralized PipeWire lifecycle sound manager
 │   ├── toggle-input-remapper.sh  # Input-remapper profile toggle
 │   ├── wallpaper-carousel        # Quickshell 3D carousel runner
-│   ├── wallpaper-picker.sh       # Wallpaper switcher engine (awww + matugen + quickshell sync)
+│   ├── wallpaper-picker.sh       # Wallpaper switcher engine (awww + matugen + theme sync)
 │   ├── waybar                    # Waybar launch wrapper
 │   └── wlogout-icons-sync        # Live recolorer for wlogout power menu icons
 ├── src/
@@ -138,13 +152,12 @@ A sleek, cohesive, and deeply customized desktop environment on Arch Linux featu
 
 ---
 
-## Companion Repository: Hyprdeck
+## Companion Repositories
 
-The Hyprland keybind cheat-sheet and system settings suite (**Hyprdeck**) is maintained in a separate repository and is intentionally not bundled here:
+Custom companion projects maintained separately and intentionally not bundled here:
 
-- **Hyprdeck**: [https://github.com/vtajaros/hyprdeck](https://github.com/vtajaros/hyprdeck)
-
-To replicate the full desktop experience on a fresh Arch + Hyprland install (including the Quickshell `HksCard` keybind viewer and the settings gear button in `PowerMenuCard`), clone and install **Hyprdeck** separately alongside these dotfiles.
+- **Hyprdeck**: [https://github.com/vtajaros/hyprdeck](https://github.com/vtajaros/hyprdeck) — Hyprland keybind cheat-sheet and system settings suite powering `HksCard` and the settings gear button in `PowerMenuCard`.
+- **hypr-spectacle**: [https://github.com/vtajaros/hypr-spectacle](https://github.com/vtajaros/hypr-spectacle) (`hyprland-backend` branch) — Custom KDE Spectacle fork with native Hyprland screenshot, `wf-recorder` screen recording, and OCR support.
 
 ---
 
@@ -155,7 +168,7 @@ To replicate the full desktop experience on a fresh Arch + Hyprland install (inc
 | `Super + Grave` | Open Kitty Terminal |
 | `Super + Space` / `Alt + Space` | Open Application Menu (Wofi) |
 | `Super + Q` | Open Firefox Browser |
-| `Super + W` | Open Thunar File Manager |
+| `Super + W` | Open Dolphin File Manager |
 | `Super + Shift + W` | Open 3D Wallpaper Carousel (`wallpaper-carousel`) |
 | `Super + E` | Open GNOME Text Editor (`gnome-text-editor`) |
 | `Super + R` | Open Antigravity IDE |
@@ -165,8 +178,14 @@ To replicate the full desktop experience on a fresh Arch + Hyprland install (inc
 | `Super + V` | Toggle Audio Mixer Card (`quickshell ipc call popups toggle audio`) |
 | `Super + Shift + L` | Lock Screen (`hyprlock`) |
 | `Super + Shift + P` / `Ctrl + Alt + Del` | Open Custom Power Menu (`wlogout -b 5`) |
-| `Super + Shift + S` / `Print` | Screenshot Area to Clipboard (`grim + slurp + wl-copy`) |
-| `Super + Shift + R` | Region Screenshot (`spectacle -r`) |
+| `Print` | Quiet Fullscreen Screenshot to `~/Pictures/Screenshots/` + Clipboard + Toast (`spectacle-hypr -f -b -c -o ...`) |
+| `Shift + Print` | Current Monitor Screenshot (`spectacle-hypr -m`) |
+| `Alt + Print` | Active Window Screenshot (`spectacle-hypr -a`) |
+| `Ctrl + Alt + Print` | Window Under Cursor Screenshot (`spectacle-hypr -u`) |
+| `Super + Shift + S` | Region Screenshot (`spectacle-hypr -r`) |
+| `Super + Shift + R` | Record Region (`spectacle-hypr -R r`) |
+| `Super + Ctrl + R` | Record Full Screen (`spectacle-hypr -R s`) |
+| `Super + Alt + R` | Stop Active Screen Recording (`spectacle-hypr --stop-recording`) |
 | `Alt + Escape` | Minimize active window to drawer (`special:minimized`) |
 | `Super + Escape` | Toggle minimized window drawer |
 | `Alt + Tab` | Cycle between windows |
@@ -197,6 +216,8 @@ Complete inventory of applications, utilities, and packages used to power this d
 ### 2. Theming, Colors, Icons & Fonts
 - **`matugen`**: Material Design 3 dynamic color engine.
 - **`python-pywal`**: Palette extraction utility.
+- **`pywalfox`** *(installed via `uv tool install pywalfox`)*: Native messaging bridge for live Firefox Matugen theming (`matugen-browser-sync`).
+- **`breeze`, `breeze-gtk`, `breeze-icons`, `plasma-integration`**: KDE widget style & Qt6 platform theme (`QT_QPA_PLATFORMTHEME=kde`) enabling dynamic dark theming in Dolphin.
 - **`papirus-icon-theme`**: Base icon theme (live-recolored to `Papirus-Dynamic` via `matugen-icons-sync`).
 - **`cosmic-icon-theme`**: Modern desktop icon theme.
 - **`ttf-jetbrains-mono-nerd`**: Primary monospace font with Nerd Font glyphs.
@@ -217,55 +238,53 @@ Complete inventory of applications, utilities, and packages used to power this d
 - **`mpv`**: High performance video player.
 - **`audacity`**: Audio recording and editing software.
 - **`obs-studio`**: Video recording and live streaming suite.
-- **`snapshot`**: Webcam viewer and capture tool.
+- **`wf-recorder`**: Wayland screen recorder used by `hypr-spectacle` for MP4/H.264 capture with PipeWire audio.
+- **`snapshot` & `cameractrls`**: Webcam viewer, capture, and V4L2 camera controls.
 - **`yt-dlp`**: Command-line media downloader.
 - **GStreamer & VLC Codecs**: `gst-plugins-good`, `gst-plugins-bad`, `gst-plugins-ugly`, `gst-libav`, `vlc-plugins-all`, `vlc-plugin-ffmpeg`, `vlc-plugin-x264`, `vlc-plugin-x265`.
 
 ### 4. File Management, Storage & Archives
-- **`thunar`**: Lightweight GTK file manager with custom Matugen accent styles.
-- **`thunar-archive-plugin` & `thunar-volman`**: Archive and removable media plugins for Thunar.
-- **`tumbler`**: D-Bus thumbnail generator service.
-- **Thumbnailers**: `ffmpegthumbnailer`, `ffmpegthumbs`, `kdegraphics-thumbnailers`.
-- **`dolphin`**: KDE advanced file manager.
+*(Thunar and Nautilus have been removed in favor of Dolphin.)*
+- **`dolphin`**: Primary KDE file manager (`Super + W`), themed dynamically via `QT_QPA_PLATFORMTHEME=kde`, `matugen-kde-sync`, and `Papirus-Dynamic`.
+- **`polkit-kde-agent` & `udiskie`**: Polkit authentication agent and removable media automounter.
+- **`tumbler` & `ffmpegthumbnailer`**: D-Bus thumbnail generator and video thumbnailer.
 - **`ark`, `7zip`, `zip`**: Archive compression and extraction tools.
 - **Filesystems & Storage**: `gvfs-mtp`, `gvfs-smb`, `samba`, `ntfs-3g`, `ntfsprogs`.
 
 ### 5. Terminals, CLI Utilities & Hardware Control
 - **`kitty`**: GPU-accelerated terminal with Matugen color auto-reload and `select_all.py` kitten.
 - **`konsole`**: KDE terminal emulator.
-- **`vim` & `nano`**: Command-line text editors.
-- **`kate`**: Advanced text and code editor.
+- **`vim`, `nano`, `gnome-text-editor`**: Command-line and GUI text editors (`Super + E`).
 - **`brightnessctl`**: Screen brightness control tool.
-- **`grim` & `slurp`**: Wayland screen area grabber and selector.
+- **`spectacle`** *(or `hypr-spectacle` companion repo)*, **`grim`**, **`slurp`**: Screenshot/recording/region capture tools (`plasma-wayland-protocols` & `ninja` for building `hypr-spectacle`).
 - **`wl-clipboard`**: Wayland clipboard utilities (`wl-copy`, `wl-paste`).
 - **`input-remapper`**: Hardware key and mouse remapping daemon.
 - **System CLI Tools**: `fzf`, `jq`, `socat`, `chafa`, `libsixel`, `tree`, `less`, `shellcheck`, `wev`, `wget`, `smartmontools`, `usbutils`, `pacman-contrib`.
 
 ### 6. Web, Productivity, Office & Development
-- **`firefox`**: Primary web browser.
-- **`brave-bin`** *(AUR)*: Privacy-oriented browser.
-- **`antigravity-ide`** *(AUR)*: Agentic coding IDE.
+- **`firefox`**: Primary web browser (`Super + Q`), dynamically themed from wallpaper colors via `pywalfox` and `matugen-browser-sync`.
+- **`brave-bin`** *(AUR)*: Privacy-oriented browser set to **Use GTK** and styled via Matugen GTK3 rules in `.config/gtk-3.0/gtk.css`.
+- **`antigravity-ide`** *(AUR)*: Agentic coding IDE (`Super + R`).
 - **`code`**: Visual Studio Code (open-source binary).
 - **`android-studio`** *(AUR)*: Android development IDE.
-- **`obsidian`** *(AUR)*: Markdown knowledge base and note-taking.
+- **`obsidian`**: Markdown knowledge base and note-taking (`Super + F2`).
 - **`libreoffice-fresh`**: Comprehensive office productivity suite.
-- **`gnome-calendar`**: Calendar application.
-- **Developer Tools**: `git`, `cmake`, `extra-cmake-modules`, `base-devel`, `nodejs`, `npm`, `uv`, `python-pip`, `python-virtualenv`, `python-websockets`.
+- **`hyprkcs-git`** *(AUR)* & **`flatpak`**: Hyprland keybind utility and Flatpak runtime support.
+- **Developer Tools**: `git`, `cmake`, `extra-cmake-modules`, `ninja`, `base-devel`, `jdk21-openjdk`, `gradle`, `nodejs`, `npm`, `uv`, `python-pip`, `python-virtualenv`, `python-websockets`.
 - **Windows Compatibility**: `wine`, `wine-gecko`, `wine-mono`.
 
 ### 7. Communication, Remote & Gaming
 - **`discord`**: Voice, video, and text communication.
-- **`zoom`** *(AUR)*: Video conferencing.
+- **`zoom`** *(AUR)*: Video conferencing (with monochrome tray override in Quickshell).
 - **`rustdesk-bin`** *(AUR)*: Remote desktop access client.
-- **`steam`**: Digital gaming platform.
+- **`steam` & `umu-launcher`**: Digital gaming platform and Proton game launcher.
 - **`qbittorrent`**: BitTorrent client.
-- **`kdeconnect`**: Phone and device synchronization.
 
 ### 8. Graphics, Accessibility & Speech
 - **`gimp`**: Advanced image editor.
 - **`pinta`**: Simple drawing and image editing program.
-- **`gwenview`**: Image viewer.
-- **`tesseract-data-eng`**: English OCR engine data.
+- **`loupe`**: Modern image viewer.
+- **`tesseract-data-eng`**: English OCR engine data (with `tesseract` dependency) used by `hypr-spectacle`.
 - **`espeak-ng`, `mbrola`, `mbrola-voices-us1`, `piper-tts-bin`** *(AUR)*: Text-to-speech engines and voice packages.
 
 ### 9. Networking & Bluetooth
@@ -282,12 +301,31 @@ Complete inventory of applications, utilities, and packages used to power this d
 
 ---
 
+## Reproducing on a New PC
+
+1. **Install packages** using the Native Pacman and AUR lists below.
+2. **Deploy dotfiles & scripts**: Copy `.config/*` into `~/.config/` and `scripts/*` into `~/.local/bin/`, then make scripts executable (`chmod +x ~/.local/bin/*`).
+3. **Configure Dolphin as default**:
+   ```bash
+   xdg-mime default org.kde.dolphin.desktop inode/directory
+   ```
+   Ensure no hardcoded `ColorScheme=` key remains in `~/.config/dolphinrc` so `matugen-kde-sync` (`kdeglobals`) controls Dolphin's palette.
+4. **Install Companion Repositories**:
+   - Install **Hyprdeck** (`https://github.com/vtajaros/hyprdeck`).
+   - Build **hypr-spectacle** (`https://github.com/vtajaros/hypr-spectacle`, `hyprland-backend` branch) and ensure `SPECTACLE_HYPR_BIN` in `~/.local/bin/spectacle-hypr` points to your compiled `spectacle` binary.
+5. **Enable Dynamic Browser Theming**:
+   - **Firefox**: Run `uv tool install pywalfox && pywalfox install`, then install the **Pywalfox** Firefox extension.
+   - **Brave**: Open **Settings → Appearance → Theme** and select **Use GTK** (do not choose *Use Qt* on Wayland).
+6. **Generate Initial Theme**: Run `~/.local/bin/wallpaper-picker.sh --restore` (or press `Super + Shift + W`) to generate Matugen palettes, `Papirus-Dynamic`, `MatugenDark.colors`, and Pywalfox colors.
+
+---
+
 ### Quick Copy: Native Pacman Packages
 ```text
-7zip alsa-firmware alsa-utils ark audacity awww base base-devel blueman bluez-utils brightnessctl btop cava chafa cmake cmatrix code cosmic-icon-theme discord dolphin dunst efibootmgr espeak-ng extra-cmake-modules fastfetch ffmpegthumbnailer ffmpegthumbs firefox frameworkintegration5 fzf gimp git gnome-calendar grim gst-libav gst-plugins-bad gst-plugins-good gst-plugins-ugly gvfs-mtp gvfs-smb gwenview htop hypridle hyprland hyprlock hyprpaper intel-media-driver intel-ucode inter-font jq kate kcmutils5 kconfigwidgets5 kdeconnect kdegraphics-thumbnailers kdepim-addons kdepim-runtime kiconthemes5 kitty konsole kwindowsystem5 less libreoffice-fresh libsixel libva-intel-driver linux linux-firmware linux-lts matugen mkinitcpio mpv nano network-manager-applet networkmanager nodejs noto-fonts-cjk noto-fonts-extra npm ntfs-3g ntfsprogs obs-studio pacman-contrib pamixer papirus-icon-theme pavucontrol pinta pipewire-alsa plasma-browser-integration python-pip python-virtualenv python-websockets qbittorrent qt5-declarative qt5-x11extras qt5ct qt6-wayland qt6ct quickshell rofi rtkit samba sddm sddm-kcm shellcheck slurp smartmontools snapshot sof-firmware speech-dispatcher steam sudo terminus-font tesseract-data-eng thunar thunar-archive-plugin thunar-volman tree ttf-jetbrains-mono-nerd tumbler usbutils uv vim vlc-plugin-ffmpeg vlc-plugin-x264 vlc-plugin-x265 vlc-plugins-all vulkan-headers vulkan-intel vulkan-nouveau vulkan-radeon waybar wev wget wine wine-gecko wine-mono wl-clipboard wofi wpa_supplicant xdg-desktop-portal-hyprland xdg-utils xf86-video-amdgpu xf86-video-ati xf86-video-nouveau yt-dlp zip zram-generator
+7zip alsa-firmware alsa-utils ark audacity awww base base-devel blueman bluez-utils breeze breeze-gtk breeze-icons brightnessctl btop cameractrls cava chafa cmake cmatrix code cosmic-icon-theme discord dolphin dunst efibootmgr espeak-ng extra-cmake-modules fastfetch ffmpegthumbnailer firefox flatpak fzf gimp git gnome-text-editor gradle grim gst-libav gst-plugins-bad gst-plugins-good gst-plugins-ugly gvfs-mtp gvfs-smb htop hypridle hyprland hyprlock hyprpaper intel-media-driver intel-ucode inter-font jdk21-openjdk jq kitty konsole less libreoffice-fresh libsixel libva-intel-driver linux linux-firmware linux-lts loupe matugen mkinitcpio mpv nano network-manager-applet networkmanager ninja nodejs noto-fonts-cjk noto-fonts-extra npm ntfs-3g ntfsprogs obs-studio obsidian pacman-contrib pamixer papirus-icon-theme pavucontrol pinta pipewire-alsa plasma-browser-integration plasma-integration plasma-wayland-protocols polkit-kde-agent python-pip python-virtualenv python-websockets qbittorrent qt5-x11extras qt5ct qt6-wayland qt6ct quickshell rofi rtkit samba shellcheck slurp smartmontools snapshot sof-firmware spectacle speech-dispatcher steam sudo terminus-font tesseract-data-eng tree ttf-jetbrains-mono-nerd tumbler udiskie umu-launcher usbutils uv vim vlc-plugin-ffmpeg vlc-plugin-x264 vlc-plugin-x265 vulkan-headers vulkan-intel waybar wev wf-recorder wget wine wine-gecko wine-mono wl-clipboard wofi wpa_supplicant xdg-desktop-portal-hyprland xdg-utils yt-dlp zip zram-generator
 ```
 
 ### Quick Copy: AUR Packages (Yay)
 ```text
-android-studio antigravity-ide brave-bin input-remapper kirigami2 mbrola mbrola-voices-us1 obsidian piper-tts-bin python-pywal rustdesk-bin ttf-dm-mono-git tty-clock yay-bin zoom
+android-studio antigravity-ide brave-bin hyprkcs-git input-remapper mbrola mbrola-voices-us1 piper-tts-bin python-pywal rustdesk-bin ttf-dm-mono-git tty-clock yay-bin zoom
 ```

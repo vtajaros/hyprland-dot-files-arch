@@ -32,7 +32,8 @@ for s in "$TEMPLATE"/*/; do
     cp -a "$s." "$THEME/$n/"
 done
 
-sedscript=$(mktemp); trap 'rm -f "$sedscript"' EXIT
+sedscript=$(mktemp)
+whitescript=$(mktemp); trap 'rm -f "$sedscript" "$whitescript"' EXIT
 {
     # folders: front/back/glyph (white paper tab #e4e4e4 stays)
     echo "s/#5294e2/$accent/Ig; s/#4877b1/$dark/Ig; s/#1d344f/$glyph/Ig"
@@ -50,8 +51,22 @@ sedscript=$(mktemp); trap 'rm -f "$sedscript"' EXIT
 } > "$sedscript"
 find "$THEME" -name '*.svg' -print0 | xargs -0 -r sed -i -f "$sedscript"
 
+# Recolor Papirus-white places SVGs (e.g. inode-directory, stock_folder, folder-home)
+{
+    echo "s/fill:#e4e4e4/fill:$accent/Ig"
+    echo "s/fill:#cccccc/fill:$dark/Ig"
+    echo "s/fill:#4f4f4f/fill:$glyph/Ig"
+    echo 's/style="fill:#ffffff"/style="fill:#e4e4e4"/Ig'
+} > "$whitescript"
+find "$THEME" -path '*/places/*.svg' -exec grep -lZ 'fill:#cccccc' {} + | xargs -0 -r sed -i -f "$whitescript"
+
+if [ -f "$THEME/16x16/places/folder.svg" ]; then
+    cp -f "$THEME/16x16/places/folder.svg" "$THEME/16x16/places/inode-directory.svg"
+fi
+
 # d) icon cache
 gtk-update-icon-cache -f -t "$THEME" >/dev/null 2>&1 || true
+rm -f "$HOME/.cache/icon-cache.kcache"
 
 # Update dunst custom accent icons
 DUNST_HEADSET="$HOME/.config/dunst/icons/audio-headset-accent.svg"
@@ -66,10 +81,11 @@ fi
 
 mkdir -p "$(dirname "$STAMP")"; printf '%s' "$accent" > "$STAMP"
 
-# e) notify running GTK apps (like Thunar) to reload the icon theme live without quitting
+# e) notify running GTK/KDE apps to reload the icon theme live without quitting
 xfconf-query -c xsettings -p /Net/IconThemeName -s "Papirus-Dark" 2>/dev/null || true
 gsettings set org.gnome.desktop.interface icon-theme "Papirus-Dark" 2>/dev/null || true
 sleep 0.2
 xfconf-query -c xsettings -p /Net/IconThemeName -s "Papirus-Dynamic" 2>/dev/null || true
 gsettings set org.gnome.desktop.interface icon-theme "Papirus-Dynamic" 2>/dev/null || true
+dbus-send --type=signal /KGlobalSettings org.kde.KGlobalSettings.notifyChange int32:4 int32:0 >/dev/null 2>&1 || true
 echo "Papirus-Dynamic: accent $accent  dark $dark  light $light"
