@@ -13,9 +13,12 @@ Singleton {
 
     readonly property string artCacheDir: (Quickshell.env("HOME") || "/home/delata") + "/.cache/quickshell/art"
     readonly property string albumArtScript: (Quickshell.env("HOME") || "/home/delata") + "/.config/quickshell/scripts/fetch-album-art.py"
+    readonly property string localThumbScript: (Quickshell.env("HOME") || "/home/delata") + "/.config/quickshell/scripts/resolve-local-thumbnail.py"
     property var resolvedLocalArt: ({})
     property var failedLocalArt: ({})
+    property var failedRawArtUrls: ({})
     property string pendingArtSource: ""
+    property string pendingArtRawUrl: ""
     property string pendingArtCache: ""
 
     property var resolvedWebArt: ({})
@@ -185,7 +188,11 @@ Singleton {
 
         var base = _playerBaseName(p);
         if (!rawTitle && !rawArtist && base) {
-            rawTitle = formatPlayerName(p);
+            if (base === "vlc") rawTitle = "VLC";
+            else if (base === "mpv") rawTitle = "mpv";
+            else if (base.indexOf("spotify") !== -1) rawTitle = "Spotify";
+            else if (base.indexOf("plasma-browser-integration") !== -1) rawTitle = "Firefox";
+            else rawTitle = base.charAt(0).toUpperCase() + base.slice(1);
         }
 
         return {
@@ -458,24 +465,42 @@ Singleton {
     }
 
     // ---------------- Asynchronous Local Artwork Extraction ----------------
+    function reportArtError(failedUrl) {
+        var u = String(failedUrl || "").trim();
+        if (!u) return;
+        var meta = root._activeMeta;
+        if (!meta) return;
+        if (meta.rawArtUrl && u === meta.rawArtUrl && !root.failedRawArtUrls[u]) {
+            var nextFailed = Object.assign({}, root.failedRawArtUrls);
+            nextFailed[u] = true;
+            root.failedRawArtUrls = nextFailed;
+            root._ensureLocalArtwork();
+            root._scheduleArtResolve();
+        }
+    }
+
     function _ensureLocalArtwork() {
         var meta = root._activeMeta;
-        if (!meta || meta.rawArtUrl !== "" || !meta.localPath) return;
+        if (!meta || !meta.localPath) return;
+        if (meta.rawArtUrl !== "" && !root.failedRawArtUrls[meta.rawArtUrl]) return;
         var localPath = meta.localPath;
         if (root.resolvedLocalArt[localPath] || root.failedLocalArt[localPath]) return;
 
         var cachePath = _cacheFileForLocalPath(localPath);
         if (!cachePath) return;
 
+        var rawUrl = meta.url || "";
         if (artExtractProc.running) {
             if (artExtractProc.srcPath !== localPath) {
                 root.pendingArtSource = localPath;
+                root.pendingArtRawUrl = rawUrl;
                 root.pendingArtCache = cachePath;
             }
             return;
         }
 
         artExtractProc.srcPath = localPath;
+        artExtractProc.rawUrl = rawUrl;
         artExtractProc.cachePath = cachePath;
         artExtractProc.running = true;
     }
@@ -483,26 +508,13 @@ Singleton {
     Process {
         id: artExtractProc
         property string srcPath: ""
+        property string rawUrl: ""
         property string cachePath: ""
         command: [
-            "bash", "-c",
-            "SRC=\"$1\"; CACHE=\"$2\"; " +
-            "mkdir -p \"$(dirname \"$CACHE\")\"; " +
-            "if [ -s \"$CACHE\" ]; then echo 'OK'; exit 0; fi; " +
-            "case \"${SRC,,}\" in " +
-            "  *.mp3|*.flac|*.m4a|*.ogg|*.opus|*.wav) " +
-            "    ffmpeg -nostdin -loglevel error -y -i \"$SRC\" -an -frames:v 1 -vf 'crop=min(iw\\,ih):min(iw\\,ih),scale=300:300' -c:v mjpeg -q:v 2 \"$CACHE\" 2>/dev/null || true " +
-            "    ;; " +
-            "  *) " +
-            "    ffmpeg -nostdin -loglevel error -y -ss 5 -i \"$SRC\" -an -frames:v 1 -vf 'crop=min(iw\\,ih):min(iw\\,ih),scale=300:300' -c:v mjpeg -q:v 2 \"$CACHE\" 2>/dev/null || true; " +
-            "    if [ ! -s \"$CACHE\" ]; then " +
-            "      ffmpeg -nostdin -loglevel error -y -ss 1 -i \"$SRC\" -an -frames:v 1 -vf 'crop=min(iw\\,ih):min(iw\\,ih),scale=300:300' -c:v mjpeg -q:v 2 \"$CACHE\" 2>/dev/null || true; " +
-            "    fi " +
-            "    ;; " +
-            "esac; " +
-            "if [ -s \"$CACHE\" ]; then echo 'OK'; else rm -f \"$CACHE\"; echo 'FAIL'; fi",
-            "_",
+            "python3",
+            root.localThumbScript,
             artExtractProc.srcPath,
+            artExtractProc.rawUrl,
             artExtractProc.cachePath
         ]
         stdout: StdioCollector {
@@ -510,11 +522,13 @@ Singleton {
             onStreamFinished: {
                 var out = String(text || "").trim();
                 var sPath = artExtractProc.srcPath;
-                var cPath = artExtractProc.cachePath;
-                if (out.indexOf("OK") !== -1 && sPath && cPath) {
+                var sep = out.indexOf("|");
+                var kind = sep >= 0 ? out.slice(0, sep) : out;
+                var val = sep >= 0 ? out.slice(sep + 1).trim() : "";
+                if (kind === "OK" && sPath && val) {
                     var nextMap = {};
                     for (var k in root.resolvedLocalArt) nextMap[k] = root.resolvedLocalArt[k];
-                    nextMap[sPath] = "file://" + cPath;
+                    nextMap[sPath] = val;
                     root.resolvedLocalArt = nextMap;
                 } else if (sPath) {
                     var failMap = {};
@@ -525,10 +539,13 @@ Singleton {
 
                 if (root.pendingArtSource !== "" && root.pendingArtCache !== "") {
                     var nextSrc = root.pendingArtSource;
+                    var nextRaw = root.pendingArtRawUrl;
                     var nextCache = root.pendingArtCache;
                     root.pendingArtSource = "";
+                    root.pendingArtRawUrl = "";
                     root.pendingArtCache = "";
                     artExtractProc.srcPath = nextSrc;
+                    artExtractProc.rawUrl = nextRaw;
                     artExtractProc.cachePath = nextCache;
                     artExtractProc.running = true;
                 }
@@ -659,21 +676,24 @@ Singleton {
     }
 
     // Resolve artwork URL:
-    // Step A: fetched web cover art (when PBI artwork is stale or absent)
-    // Step B: direct player.trackArtUrl if non-empty & not confirmed stale
-    // Step C: extracted local artwork in ~/.cache/quickshell/art/<key>.jpg
+    // Step A: resolved local artwork (Dolphin/freedesktop thumbnail or extracted art)
+    // Step B: fetched web cover art (when PBI artwork is stale or absent)
+    // Step C: direct player.trackArtUrl if non-empty, not failed, & not confirmed stale
     // Step D: YouTube ID fallback (from URL or yt-dlp [11-char-id] filename/title)
     readonly property string artUrl: {
         var meta = _activeMeta;
         var albumKey = _albumArtKey(meta);
+        var rawOk = meta.rawArtUrl !== ""
+            && !root.failedRawArtUrls[meta.rawArtUrl]
+            && !(albumKey && root.staleRawArtKeys[albumKey]);
+        if (meta.localPath && root.resolvedLocalArt[meta.localPath]) {
+            return root.resolvedLocalArt[meta.localPath];
+        }
         if (albumKey && root.resolvedWebArt[albumKey]) {
             return root.resolvedWebArt[albumKey];
         }
-        if (meta.rawArtUrl && !(albumKey && root.staleRawArtKeys[albumKey])) {
+        if (rawOk) {
             return meta.rawArtUrl;
-        }
-        if (meta.localPath && root.resolvedLocalArt[meta.localPath]) {
-            return root.resolvedLocalArt[meta.localPath];
         }
         if (meta.ytId) {
             return "https://i.ytimg.com/vi/" + meta.ytId + "/hqdefault.jpg";

@@ -428,21 +428,29 @@ PopupPanel {
 
                         Image {
                             id: artImage
+                            property bool _reloading: false
                             anchors.fill: parent
-                            source: Media.artUrl
+                            source: _reloading ? "" : Media.artUrl
                             fillMode: Image.PreserveAspectCrop
                             asynchronous: true
                             cache: false
                             smooth: true
                             visible: status === Image.Ready && Media.artUrl !== ""
 
+                            onStatusChanged: {
+                                if (status === Image.Error && source !== "") {
+                                    Media.reportArtError(String(source));
+                                }
+                            }
+
                             Connections {
                                 target: Media
                                 function onArtRevisionChanged() {
-                                    var u = Media.artUrl;
-                                    if (u) {
-                                        artImage.source = "";
-                                        artImage.source = u;
+                                    if (Media.artUrl !== "") {
+                                        artImage._reloading = true;
+                                        Qt.callLater(function() {
+                                            artImage._reloading = false;
+                                        });
                                     }
                                 }
                             }
