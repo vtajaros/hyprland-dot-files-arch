@@ -22,6 +22,8 @@ PopupPanel {
 
     property bool settingsOpen: false
     property string settingsTab: "card" // "card" | "bar" | "audio"
+    property string barEditTarget: "both" // "both" | "left" | "right" when Zone === "split"
+    readonly property string activeBarTarget: (Cava.barZone === "split") ? root.barEditTarget : "both"
     property bool draggingSlider: false
     property real dragValue: 0
 
@@ -135,18 +137,19 @@ PopupPanel {
         }
     }
 
-    // Compact flip toggle button matching SegmentedBar's 26px height
-    component FlipToggle: Rectangle {
-        id: ftRoot
+    // Compact toggle button matching SegmentedBar's 26px height (used for Flip & Inv)
+    component SmallToggle: Rectangle {
+        id: stRoot
+        property string label: ""
         property bool checked: false
         signal toggled()
 
-        Layout.preferredWidth: 42
+        Layout.preferredWidth: stLbl.implicitWidth + 14
         Layout.preferredHeight: 26
         radius: 6
         color: checked
             ? Colors.alpha(Colors.accent, 0.22)
-            : (ftMouse.containsMouse ? Colors.alpha(Colors.accent, 0.12) : Colors.alpha(Colors.bg, 0.55))
+            : (stMouse.containsMouse ? Colors.alpha(Colors.accent, 0.12) : Colors.alpha(Colors.bg, 0.55))
         border.width: 1
         border.color: checked ? Colors.accent : Colors.alpha(Colors.accent, 0.18)
 
@@ -154,20 +157,21 @@ PopupPanel {
         Behavior on border.color { ColorAnimation { duration: 110 } }
 
         Text {
+            id: stLbl
             anchors.centerIn: parent
-            text: "Flip"
+            text: stRoot.label
             font.family: Metrics.fontMain
             font.pixelSize: 10
-            font.weight: ftRoot.checked ? Font.Bold : Font.Medium
-            color: ftRoot.checked ? Colors.accent : Colors.alpha(Colors.fg, 0.85)
+            font.weight: stRoot.checked ? Font.Bold : Font.Medium
+            color: stRoot.checked ? Colors.accent : Colors.alpha(Colors.fg, 0.85)
         }
 
         MouseArea {
-            id: ftMouse
+            id: stMouse
             anchors.fill: parent
             hoverEnabled: true
             cursorShape: Qt.PointingHandCursor
-            onClicked: ftRoot.toggled()
+            onClicked: stRoot.toggled()
         }
     }
 
@@ -285,6 +289,7 @@ PopupPanel {
             align: Cava.cardAlign
             channel: Cava.cardChannel
             reverseFreq: Cava.cardReverse
+            invert: Cava.cardInvert
             barCount: Cava.cardBars
             fillOpacity: Cava.cardOpacity
             maxHeightRatio: 0.88
@@ -873,9 +878,16 @@ PopupPanel {
 
                             MiniSwitch {
                                 anchors.verticalCenter: parent.verticalCenter
-                                checked: (root.settingsTab === "card") ? Cava.cardEnabled : Cava.barEnabled
+                                checked: {
+                                    if (root.settingsTab === "card") return Cava.cardEnabled;
+                                    if (root.activeBarTarget === "left") return Cava.barLeftEnabled;
+                                    if (root.activeBarTarget === "right") return Cava.barRightEnabled;
+                                    return Cava.barEnabled;
+                                }
                                 onToggled: {
                                     if (root.settingsTab === "card") Cava.setCardEnabled(!Cava.cardEnabled);
+                                    else if (root.activeBarTarget === "left") Cava.setBarLeftEnabled(!Cava.barLeftEnabled);
+                                    else if (root.activeBarTarget === "right") Cava.setBarRightEnabled(!Cava.barRightEnabled);
                                     else Cava.setBarEnabled(!Cava.barEnabled);
                                 }
                             }
@@ -995,7 +1007,7 @@ PopupPanel {
                             SettingLabel { text: "Channel" }
                             RowLayout {
                                 Layout.fillWidth: true
-                                spacing: 6
+                                spacing: 4
                                 SegmentedBar {
                                     currentValue: Cava.cardChannel
                                     model: [
@@ -1006,9 +1018,15 @@ PopupPanel {
                                     ]
                                     onSelected: function(v) { Cava.setCardChannel(v); }
                                 }
-                                FlipToggle {
+                                SmallToggle {
+                                    label: "Flip"
                                     checked: Cava.cardReverse
                                     onToggled: Cava.setCardReverse(!Cava.cardReverse)
+                                }
+                                SmallToggle {
+                                    label: "Inv"
+                                    checked: Cava.cardInvert
+                                    onToggled: Cava.setCardInvert(!Cava.cardInvert)
                                 }
                             }
                         }
@@ -1040,39 +1058,6 @@ PopupPanel {
                         RowLayout {
                             Layout.fillWidth: true
                             spacing: 8
-                            SettingLabel { text: "Style" }
-                            SegmentedBar {
-                                currentValue: Cava.barStyle
-                                model: [
-                                    { id: "wave",   label: "Wave" },
-                                    { id: "bars",   label: "Bars" },
-                                    { id: "mirror", label: "Mirror" },
-                                    { id: "peaks",  label: "Peaks" },
-                                    { id: "led",    label: "LED" },
-                                    { id: "line",   label: "Line" }
-                                ]
-                                onSelected: function(v) { Cava.setBarStyle(v); }
-                            }
-                        }
-
-                        RowLayout {
-                            Layout.fillWidth: true
-                            spacing: 8
-                            SettingLabel { text: "Align" }
-                            SegmentedBar {
-                                currentValue: Cava.barAlign
-                                model: [
-                                    { id: "bottom", label: "Bottom" },
-                                    { id: "top",    label: "Top" },
-                                    { id: "center", label: "Center" }
-                                ]
-                                onSelected: function(v) { Cava.setBarAlign(v); }
-                            }
-                        }
-
-                        RowLayout {
-                            Layout.fillWidth: true
-                            spacing: 8
                             SettingLabel { text: "Zone" }
                             SegmentedBar {
                                 currentValue: Cava.barZone
@@ -1087,44 +1072,127 @@ PopupPanel {
                         }
 
                         RowLayout {
+                            visible: Cava.barZone === "split"
+                            Layout.fillWidth: true
+                            spacing: 8
+                            SettingLabel { text: "Side" }
+                            SegmentedBar {
+                                currentValue: root.barEditTarget
+                                model: [
+                                    { id: "both",  label: "Both" },
+                                    { id: "left",  label: "Left" },
+                                    { id: "right", label: "Right" }
+                                ]
+                                onSelected: function(v) { root.barEditTarget = v; }
+                            }
+                        }
+
+                        RowLayout {
+                            Layout.fillWidth: true
+                            spacing: 8
+                            SettingLabel { text: "Style" }
+                            SegmentedBar {
+                                currentValue: (root.activeBarTarget === "left") ? Cava.barLeftStyle : ((root.activeBarTarget === "right") ? Cava.barRightStyle : Cava.barStyle)
+                                model: [
+                                    { id: "wave",   label: "Wave" },
+                                    { id: "bars",   label: "Bars" },
+                                    { id: "mirror", label: "Mirror" },
+                                    { id: "peaks",  label: "Peaks" },
+                                    { id: "led",    label: "LED" },
+                                    { id: "line",   label: "Line" }
+                                ]
+                                onSelected: function(v) {
+                                    if (root.activeBarTarget === "left") Cava.setBarLeftStyle(v);
+                                    else if (root.activeBarTarget === "right") Cava.setBarRightStyle(v);
+                                    else Cava.setBarStyle(v);
+                                }
+                            }
+                        }
+
+                        RowLayout {
+                            Layout.fillWidth: true
+                            spacing: 8
+                            SettingLabel { text: "Align" }
+                            SegmentedBar {
+                                currentValue: (root.activeBarTarget === "left") ? Cava.barLeftAlign : ((root.activeBarTarget === "right") ? Cava.barRightAlign : Cava.barAlign)
+                                model: [
+                                    { id: "bottom", label: "Bottom" },
+                                    { id: "top",    label: "Top" },
+                                    { id: "center", label: "Center" }
+                                ]
+                                onSelected: function(v) {
+                                    if (root.activeBarTarget === "left") Cava.setBarLeftAlign(v);
+                                    else if (root.activeBarTarget === "right") Cava.setBarRightAlign(v);
+                                    else Cava.setBarAlign(v);
+                                }
+                            }
+                        }
+
+                        RowLayout {
                             Layout.fillWidth: true
                             spacing: 8
                             SettingLabel { text: "Channel" }
                             RowLayout {
                                 Layout.fillWidth: true
-                                spacing: 6
+                                spacing: 4
                                 SegmentedBar {
-                                    currentValue: Cava.barChannel
+                                    currentValue: (root.activeBarTarget === "left") ? Cava.barLeftChannel : ((root.activeBarTarget === "right") ? Cava.barRightChannel : Cava.barChannel)
                                     model: [
                                         { id: "stereo", label: "Stereo" },
                                         { id: "mono",   label: "Mono" },
                                         { id: "left",   label: "Left" },
                                         { id: "right",  label: "Right" }
                                     ]
-                                    onSelected: function(v) { Cava.setBarChannel(v); }
+                                    onSelected: function(v) {
+                                        if (root.activeBarTarget === "left") Cava.setBarLeftChannel(v);
+                                        else if (root.activeBarTarget === "right") Cava.setBarRightChannel(v);
+                                        else Cava.setBarChannel(v);
+                                    }
                                 }
-                                FlipToggle {
-                                    checked: Cava.barReverse
-                                    onToggled: Cava.setBarReverse(!Cava.barReverse)
+                                SmallToggle {
+                                    label: "Flip"
+                                    checked: (root.activeBarTarget === "left") ? Cava.barLeftReverse : ((root.activeBarTarget === "right") ? Cava.barRightReverse : Cava.barReverse)
+                                    onToggled: {
+                                        if (root.activeBarTarget === "left") Cava.setBarLeftReverse(!Cava.barLeftReverse);
+                                        else if (root.activeBarTarget === "right") Cava.setBarRightReverse(!Cava.barRightReverse);
+                                        else Cava.setBarReverse(!Cava.barReverse);
+                                    }
+                                }
+                                SmallToggle {
+                                    label: "Inv"
+                                    checked: (root.activeBarTarget === "left") ? Cava.barLeftInvert : ((root.activeBarTarget === "right") ? Cava.barRightInvert : Cava.barInvert)
+                                    onToggled: {
+                                        if (root.activeBarTarget === "left") Cava.setBarLeftInvert(!Cava.barLeftInvert);
+                                        else if (root.activeBarTarget === "right") Cava.setBarRightInvert(!Cava.barRightInvert);
+                                        else Cava.setBarInvert(!Cava.barInvert);
+                                    }
                                 }
                             }
                         }
 
                         VisSlider {
                             label: "Bars"
-                            value: Cava.barBars
-                            minVal: 16
-                            maxVal: 160
-                            displayValue: String(Cava.barBars)
-                            onEdited: function(v) { Cava.setBarBars(v); }
+                            value: (root.activeBarTarget === "left") ? Cava.barLeftBars : ((root.activeBarTarget === "right") ? Cava.barRightBars : Cava.barBars)
+                            minVal: (root.activeBarTarget === "both") ? 16 : 8
+                            maxVal: (root.activeBarTarget === "both") ? 160 : 96
+                            displayValue: String((root.activeBarTarget === "left") ? Cava.barLeftBars : ((root.activeBarTarget === "right") ? Cava.barRightBars : Cava.barBars))
+                            onEdited: function(v) {
+                                if (root.activeBarTarget === "left") Cava.setBarLeftBars(v);
+                                else if (root.activeBarTarget === "right") Cava.setBarRightBars(v);
+                                else Cava.setBarBars(v);
+                            }
                         }
 
                         VisSlider {
                             label: "Opacity"
-                            value: Cava.barOpacity
+                            value: (root.activeBarTarget === "left") ? Cava.barLeftOpacity : ((root.activeBarTarget === "right") ? Cava.barRightOpacity : Cava.barOpacity)
                             minVal: 0.05
                             maxVal: 0.45
-                            onEdited: function(v) { Cava.setBarOpacity(v); }
+                            onEdited: function(v) {
+                                if (root.activeBarTarget === "left") Cava.setBarLeftOpacity(v);
+                                else if (root.activeBarTarget === "right") Cava.setBarRightOpacity(v);
+                                else Cava.setBarOpacity(v);
+                            }
                         }
                     }
 

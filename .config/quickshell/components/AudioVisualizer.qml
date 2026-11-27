@@ -15,6 +15,7 @@ Item {
     property string align: "bottom"     // "bottom" | "top" | "center"
     property string channel: "stereo"   // "stereo" | "mono" | "left" | "right"
     property bool reverseFreq: false
+    property bool invert: false
     property int barCount: 48
     property color accentColor: Colors.accent
     property color secondaryColor: Colors.secondary
@@ -43,6 +44,7 @@ Item {
     onAlignChanged: _triggerPaint()
     onChannelChanged: _triggerPaint()
     onReverseFreqChanged: _triggerPaint()
+    onInvertChanged: _triggerPaint()
     onBarCountChanged: {
         _peaks = [];
         _triggerPaint();
@@ -229,7 +231,18 @@ Item {
 
             // Compute normalized scaled array once
             var vals = new Array(n);
-            for (var idx = 0; idx < n; idx++) vals[idx] = clamp01(rawSeries[idx]);
+            var maxVal = 0.0;
+            for (var idx = 0; idx < n; idx++) {
+                var sv = clamp01(rawSeries[idx]);
+                vals[idx] = sv;
+                if (sv > maxVal) maxVal = sv;
+            }
+            if (root.invert) {
+                var env = Math.min(1.0, maxVal * 5.0);
+                for (var iv = 0; iv < n; iv++) {
+                    vals[iv] = env * Math.max(0.04, 1.0 - vals[iv]);
+                }
+            }
 
             // Update floating peak-hold buffer when in "peaks" mode
             if (st === "peaks") {

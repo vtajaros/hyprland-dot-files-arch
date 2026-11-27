@@ -110,7 +110,7 @@ PanelWindow {
             bottomLeftRadius: (barSurface.bottomLeftRadius > 0) ? Math.max(0, Metrics.radius - Metrics.borderSize) : 0
             color: "transparent"
             readonly property bool visShow: Cava.barEnabled && (Cava.barWantsRun || Cava.hasSignal)
-            visible: Cava.barEnabled && (Cava.hasSignal || visSingle.opacity > 0.01 || visSplitLeft.opacity > 0.01)
+            visible: Cava.barEnabled && (Cava.hasSignal || visSingle.opacity > 0.01 || visSplitLeft.opacity > 0.01 || visSplitRight.opacity > 0.01)
 
             // Full / Left / Right zone renderer
             AudioVisualizer {
@@ -128,13 +128,14 @@ PanelWindow {
                 align: Cava.barAlign
                 channel: Cava.barChannel
                 reverseFreq: Cava.barReverse
+                invert: Cava.barInvert
                 barCount: Cava.barBars
                 fillOpacity: Cava.barOpacity
                 maxHeightRatio: 0.84
                 opacity: (Cava.barZone !== "split" && barVisualizerClip.visShow) ? 1.0 : 0.0
             }
 
-            // Split zone renderer: true stereo flanks around center clock
+            // Split zone renderers: independent Left & Right flanks around center clock
             AudioVisualizer {
                 id: visSplitLeft
                 visible: Cava.barZone === "split"
@@ -142,14 +143,15 @@ PanelWindow {
                 y: 0
                 width: Math.max(0, clockPill.x - 16)
                 height: parent.height
-                style: Cava.barStyle
-                align: Cava.barAlign
-                channel: (Cava.barChannel === "stereo") ? "left" : Cava.barChannel
-                reverseFreq: !Cava.barReverse
-                barCount: Math.max(12, Math.round(Cava.barBars * 0.5))
-                fillOpacity: Cava.barOpacity
+                style: Cava.barLeftStyle
+                align: Cava.barLeftAlign
+                channel: Cava.barLeftChannel
+                reverseFreq: Cava.barLeftReverse
+                invert: Cava.barLeftInvert
+                barCount: Cava.barLeftBars
+                fillOpacity: Cava.barLeftOpacity
                 maxHeightRatio: 0.84
-                opacity: (Cava.barZone === "split" && barVisualizerClip.visShow) ? 1.0 : 0.0
+                opacity: (Cava.barZone === "split" && Cava.barLeftEnabled && barVisualizerClip.visShow) ? 1.0 : 0.0
             }
 
             AudioVisualizer {
@@ -159,14 +161,15 @@ PanelWindow {
                 y: 0
                 width: Math.max(0, parent.width - x)
                 height: parent.height
-                style: Cava.barStyle
-                align: Cava.barAlign
-                channel: (Cava.barChannel === "stereo") ? "right" : Cava.barChannel
-                reverseFreq: Cava.barReverse
-                barCount: Math.max(12, Math.round(Cava.barBars * 0.5))
-                fillOpacity: Cava.barOpacity
+                style: Cava.barRightStyle
+                align: Cava.barRightAlign
+                channel: Cava.barRightChannel
+                reverseFreq: Cava.barRightReverse
+                invert: Cava.barRightInvert
+                barCount: Cava.barRightBars
+                fillOpacity: Cava.barRightOpacity
                 maxHeightRatio: 0.84
-                opacity: (Cava.barZone === "split" && barVisualizerClip.visShow) ? 1.0 : 0.0
+                opacity: (Cava.barZone === "split" && Cava.barRightEnabled && barVisualizerClip.visShow) ? 1.0 : 0.0
             }
         }
 

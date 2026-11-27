@@ -6,7 +6,7 @@ import "."
 
 // Shared true-stereo PipeWire Cava audio spectrum service.
 // Runs a single 160-bar stereo `cava` instance (80 bins L + 80 bins R) and feeds
-// independent Bar and MediaCard visualizers with zero restart on style/bar/channel changes.
+// independent Bar (including Split Left/Right flanks) and MediaCard visualizers.
 Singleton {
     id: root
 
@@ -21,18 +21,40 @@ Singleton {
     property string cardAlign: "bottom"     // "bottom" | "top" | "center"
     property string cardChannel: "stereo"   // "stereo" | "mono" | "left" | "right"
     property bool cardReverse: false
+    property bool cardInvert: false
     property int cardBars: 40               // 16 .. 96 (step 4)
     property real cardOpacity: 0.24         // 0.05 .. 0.60
 
-    // Top Bar settings
+    // Top Bar global/both settings
     property bool barEnabled: true
     property string barStyle: "mirror"      // "wave" | "bars" | "mirror" | "peaks" | "led" | "line"
     property string barAlign: "bottom"      // "bottom" | "top" | "center"
     property string barZone: "full"         // "full" | "left" | "right" | "split"
     property string barChannel: "stereo"    // "stereo" | "mono" | "left" | "right"
     property bool barReverse: false
+    property bool barInvert: false
     property int barBars: 72                // 16 .. 160 (step 4)
     property real barOpacity: 0.18          // 0.05 .. 0.45
+
+    // Top Bar Split Left flank independent settings
+    property bool barLeftEnabled: true
+    property string barLeftStyle: "mirror"
+    property string barLeftAlign: "bottom"
+    property string barLeftChannel: "left"
+    property bool barLeftReverse: true
+    property bool barLeftInvert: false
+    property int barLeftBars: 36            // 8 .. 96 (step 4)
+    property real barLeftOpacity: 0.18      // 0.05 .. 0.45
+
+    // Top Bar Split Right flank independent settings
+    property bool barRightEnabled: true
+    property string barRightStyle: "mirror"
+    property string barRightAlign: "bottom"
+    property string barRightChannel: "right"
+    property bool barRightReverse: false
+    property bool barRightInvert: false
+    property int barRightBars: 36           // 8 .. 96 (step 4)
+    property real barRightOpacity: 0.18     // 0.05 .. 0.45
 
     // Global audio engine settings
     property bool allAudio: false           // false = Media Only, true = All PipeWire Audio
@@ -41,7 +63,9 @@ Singleton {
 
     // Runtime state
     property bool mediaPopupOpen: false
-    readonly property bool barWantsRun: barEnabled && (allAudio || Media.isPlaying)
+    readonly property bool barWantsRun: (barZone === "split")
+        ? (barEnabled && (barLeftEnabled || barRightEnabled) && (allAudio || Media.isPlaying))
+        : (barEnabled && (allAudio || Media.isPlaying))
     readonly property bool cardWantsRun: cardEnabled && mediaPopupOpen
     readonly property bool shouldRun: barWantsRun || cardWantsRun
 
@@ -106,6 +130,7 @@ Singleton {
             cardAlign: root.cardAlign,
             cardChannel: root.cardChannel,
             cardReverse: root.cardReverse,
+            cardInvert: root.cardInvert,
             cardBars: root.cardBars,
             cardOpacity: Math.round(root.cardOpacity * 100) / 100,
 
@@ -115,8 +140,27 @@ Singleton {
             barZone: root.barZone,
             barChannel: root.barChannel,
             barReverse: root.barReverse,
+            barInvert: root.barInvert,
             barBars: root.barBars,
             barOpacity: Math.round(root.barOpacity * 100) / 100,
+
+            barLeftEnabled: root.barLeftEnabled,
+            barLeftStyle: root.barLeftStyle,
+            barLeftAlign: root.barLeftAlign,
+            barLeftChannel: root.barLeftChannel,
+            barLeftReverse: root.barLeftReverse,
+            barLeftInvert: root.barLeftInvert,
+            barLeftBars: root.barLeftBars,
+            barLeftOpacity: Math.round(root.barLeftOpacity * 100) / 100,
+
+            barRightEnabled: root.barRightEnabled,
+            barRightStyle: root.barRightStyle,
+            barRightAlign: root.barRightAlign,
+            barRightChannel: root.barRightChannel,
+            barRightReverse: root.barRightReverse,
+            barRightInvert: root.barRightInvert,
+            barRightBars: root.barRightBars,
+            barRightOpacity: Math.round(root.barRightOpacity * 100) / 100,
 
             allAudio: root.allAudio,
             sensitivity: root.sensitivity,
@@ -134,7 +178,6 @@ Singleton {
             if (!d || typeof d !== "object") return;
             var needRestart = false;
 
-            // Migrate legacy flat keys gracefully if present
             if (_validStyle(d.style) && d.cardStyle === undefined && d.barStyle === undefined) {
                 root.cardStyle = d.style;
                 root.barStyle = d.style;
@@ -149,6 +192,7 @@ Singleton {
             if (_validAlign(d.cardAlign)) root.cardAlign = d.cardAlign;
             if (_validChannel(d.cardChannel)) root.cardChannel = d.cardChannel;
             if (typeof d.cardReverse === "boolean") root.cardReverse = d.cardReverse;
+            if (typeof d.cardInvert === "boolean") root.cardInvert = d.cardInvert;
             if (typeof d.cardBars === "number") root.cardBars = _snapBars(d.cardBars, 16, 96);
             if (typeof d.cardOpacity === "number") root.cardOpacity = _clamp(d.cardOpacity, 0.05, 0.60);
 
@@ -158,8 +202,28 @@ Singleton {
             if (_validZone(d.barZone)) root.barZone = d.barZone;
             if (_validChannel(d.barChannel)) root.barChannel = d.barChannel;
             if (typeof d.barReverse === "boolean") root.barReverse = d.barReverse;
+            if (typeof d.barInvert === "boolean") root.barInvert = d.barInvert;
             if (typeof d.barBars === "number") root.barBars = _snapBars(d.barBars, 16, 160);
             if (typeof d.barOpacity === "number") root.barOpacity = _clamp(d.barOpacity, 0.05, 0.45);
+
+            // Seed Split Left/Right flanks from global bar* settings if upgrading from older config
+            root.barLeftEnabled = (typeof d.barLeftEnabled === "boolean") ? d.barLeftEnabled : true;
+            root.barLeftStyle = _validStyle(d.barLeftStyle) ? d.barLeftStyle : root.barStyle;
+            root.barLeftAlign = _validAlign(d.barLeftAlign) ? d.barLeftAlign : root.barAlign;
+            root.barLeftChannel = _validChannel(d.barLeftChannel) ? d.barLeftChannel : (root.barChannel === "stereo" ? "left" : root.barChannel);
+            root.barLeftReverse = (typeof d.barLeftReverse === "boolean") ? d.barLeftReverse : !root.barReverse;
+            root.barLeftInvert = (typeof d.barLeftInvert === "boolean") ? d.barLeftInvert : root.barInvert;
+            root.barLeftBars = (typeof d.barLeftBars === "number") ? _snapBars(d.barLeftBars, 8, 96) : _snapBars(root.barBars * 0.5, 8, 96);
+            root.barLeftOpacity = (typeof d.barLeftOpacity === "number") ? _clamp(d.barLeftOpacity, 0.05, 0.45) : root.barOpacity;
+
+            root.barRightEnabled = (typeof d.barRightEnabled === "boolean") ? d.barRightEnabled : true;
+            root.barRightStyle = _validStyle(d.barRightStyle) ? d.barRightStyle : root.barStyle;
+            root.barRightAlign = _validAlign(d.barRightAlign) ? d.barRightAlign : root.barAlign;
+            root.barRightChannel = _validChannel(d.barRightChannel) ? d.barRightChannel : (root.barChannel === "stereo" ? "right" : root.barChannel);
+            root.barRightReverse = (typeof d.barRightReverse === "boolean") ? d.barRightReverse : root.barReverse;
+            root.barRightInvert = (typeof d.barRightInvert === "boolean") ? d.barRightInvert : root.barInvert;
+            root.barRightBars = (typeof d.barRightBars === "number") ? _snapBars(d.barRightBars, 8, 96) : _snapBars(root.barBars * 0.5, 8, 96);
+            root.barRightOpacity = (typeof d.barRightOpacity === "number") ? _clamp(d.barRightOpacity, 0.05, 0.45) : root.barOpacity;
 
             if (typeof d.allAudio === "boolean") root.allAudio = d.allAudio;
             if (typeof d.sensitivity === "number") root.sensitivity = Math.round(_clamp(d.sensitivity, 50, 200));
@@ -181,18 +245,90 @@ Singleton {
     function setCardAlign(a) { if (!_validAlign(a) || root.cardAlign === a) return; root.cardAlign = a; root.frameTick++; _persist(); }
     function setCardChannel(c) { if (!_validChannel(c) || root.cardChannel === c) return; root.cardChannel = c; root.frameTick++; _persist(); }
     function setCardReverse(v) { root.cardReverse = Boolean(v); root.frameTick++; _persist(); }
+    function setCardInvert(v) { root.cardInvert = Boolean(v); root.frameTick++; _persist(); }
     function setCardBars(v) { var n = _snapBars(v, 16, 96); if (root.cardBars === n) return; root.cardBars = n; root.frameTick++; _persist(); }
     function setCardOpacity(v) { root.cardOpacity = _clamp(v, 0.05, 0.60); root.frameTick++; _persist(); }
 
-    // Top Bar setters
+    // Top Bar global/Both setters (also keep Split L/R synced cleanly)
     function setBarEnabled(v) { root.barEnabled = Boolean(v); _persist(); }
-    function setBarStyle(s) { if (!_validStyle(s) || root.barStyle === s) return; root.barStyle = s; root.frameTick++; _persist(); }
-    function setBarAlign(a) { if (!_validAlign(a) || root.barAlign === a) return; root.barAlign = a; root.frameTick++; _persist(); }
     function setBarZone(z) { if (!_validZone(z) || root.barZone === z) return; root.barZone = z; root.frameTick++; _persist(); }
-    function setBarChannel(c) { if (!_validChannel(c) || root.barChannel === c) return; root.barChannel = c; root.frameTick++; _persist(); }
-    function setBarReverse(v) { root.barReverse = Boolean(v); root.frameTick++; _persist(); }
-    function setBarBars(v) { var n = _snapBars(v, 16, 160); if (root.barBars === n) return; root.barBars = n; root.frameTick++; _persist(); }
-    function setBarOpacity(v) { root.barOpacity = _clamp(v, 0.05, 0.45); root.frameTick++; _persist(); }
+    function setBarStyle(s) {
+        if (!_validStyle(s)) return;
+        root.barStyle = s;
+        root.barLeftStyle = s;
+        root.barRightStyle = s;
+        root.frameTick++;
+        _persist();
+    }
+    function setBarAlign(a) {
+        if (!_validAlign(a)) return;
+        root.barAlign = a;
+        root.barLeftAlign = a;
+        root.barRightAlign = a;
+        root.frameTick++;
+        _persist();
+    }
+    function setBarChannel(c) {
+        if (!_validChannel(c)) return;
+        root.barChannel = c;
+        root.barLeftChannel = (c === "stereo") ? "left" : c;
+        root.barRightChannel = (c === "stereo") ? "right" : c;
+        root.frameTick++;
+        _persist();
+    }
+    function setBarReverse(v) {
+        var b = Boolean(v);
+        root.barReverse = b;
+        root.barLeftReverse = !b;
+        root.barRightReverse = b;
+        root.frameTick++;
+        _persist();
+    }
+    function setBarInvert(v) {
+        var b = Boolean(v);
+        root.barInvert = b;
+        root.barLeftInvert = b;
+        root.barRightInvert = b;
+        root.frameTick++;
+        _persist();
+    }
+    function setBarBars(v) {
+        var n = _snapBars(v, 16, 160);
+        var half = _snapBars(n * 0.5, 8, 96);
+        root.barBars = n;
+        root.barLeftBars = half;
+        root.barRightBars = half;
+        root.frameTick++;
+        _persist();
+    }
+    function setBarOpacity(v) {
+        var o = _clamp(v, 0.05, 0.45);
+        root.barOpacity = o;
+        root.barLeftOpacity = o;
+        root.barRightOpacity = o;
+        root.frameTick++;
+        _persist();
+    }
+
+    // Top Bar Split Left setters
+    function setBarLeftEnabled(v) { root.barLeftEnabled = Boolean(v); _persist(); }
+    function setBarLeftStyle(s) { if (!_validStyle(s) || root.barLeftStyle === s) return; root.barLeftStyle = s; root.frameTick++; _persist(); }
+    function setBarLeftAlign(a) { if (!_validAlign(a) || root.barLeftAlign === a) return; root.barLeftAlign = a; root.frameTick++; _persist(); }
+    function setBarLeftChannel(c) { if (!_validChannel(c) || root.barLeftChannel === c) return; root.barLeftChannel = c; root.frameTick++; _persist(); }
+    function setBarLeftReverse(v) { root.barLeftReverse = Boolean(v); root.frameTick++; _persist(); }
+    function setBarLeftInvert(v) { root.barLeftInvert = Boolean(v); root.frameTick++; _persist(); }
+    function setBarLeftBars(v) { var n = _snapBars(v, 8, 96); if (root.barLeftBars === n) return; root.barLeftBars = n; root.frameTick++; _persist(); }
+    function setBarLeftOpacity(v) { root.barLeftOpacity = _clamp(v, 0.05, 0.45); root.frameTick++; _persist(); }
+
+    // Top Bar Split Right setters
+    function setBarRightEnabled(v) { root.barRightEnabled = Boolean(v); _persist(); }
+    function setBarRightStyle(s) { if (!_validStyle(s) || root.barRightStyle === s) return; root.barRightStyle = s; root.frameTick++; _persist(); }
+    function setBarRightAlign(a) { if (!_validAlign(a) || root.barRightAlign === a) return; root.barRightAlign = a; root.frameTick++; _persist(); }
+    function setBarRightChannel(c) { if (!_validChannel(c) || root.barRightChannel === c) return; root.barRightChannel = c; root.frameTick++; _persist(); }
+    function setBarRightReverse(v) { root.barRightReverse = Boolean(v); root.frameTick++; _persist(); }
+    function setBarRightInvert(v) { root.barRightInvert = Boolean(v); root.frameTick++; _persist(); }
+    function setBarRightBars(v) { var n = _snapBars(v, 8, 96); if (root.barRightBars === n) return; root.barRightBars = n; root.frameTick++; _persist(); }
+    function setBarRightOpacity(v) { root.barRightOpacity = _clamp(v, 0.05, 0.45); root.frameTick++; _persist(); }
 
     // Global audio setters
     function setAllAudio(v) { root.allAudio = Boolean(v); _persist(); }
@@ -212,6 +348,7 @@ Singleton {
         root.cardAlign = "bottom";
         root.cardChannel = "stereo";
         root.cardReverse = false;
+        root.cardInvert = false;
         root.cardBars = 40;
         root.cardOpacity = 0.24;
 
@@ -221,8 +358,27 @@ Singleton {
         root.barZone = "full";
         root.barChannel = "stereo";
         root.barReverse = false;
+        root.barInvert = false;
         root.barBars = 72;
         root.barOpacity = 0.18;
+
+        root.barLeftEnabled = true;
+        root.barLeftStyle = "mirror";
+        root.barLeftAlign = "bottom";
+        root.barLeftChannel = "left";
+        root.barLeftReverse = true;
+        root.barLeftInvert = false;
+        root.barLeftBars = 36;
+        root.barLeftOpacity = 0.18;
+
+        root.barRightEnabled = true;
+        root.barRightStyle = "mirror";
+        root.barRightAlign = "bottom";
+        root.barRightChannel = "right";
+        root.barRightReverse = false;
+        root.barRightInvert = false;
+        root.barRightBars = 36;
+        root.barRightOpacity = 0.18;
 
         root.allAudio = false;
         root.sensitivity = 100;
