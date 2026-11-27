@@ -12,10 +12,19 @@ Singleton {
     readonly property var rawPlayers: (Mpris.players && Mpris.players.values) ? Mpris.players.values : []
 
     readonly property string artCacheDir: (Quickshell.env("HOME") || "/home/delata") + "/.cache/quickshell/art"
+    readonly property string albumArtScript: (Quickshell.env("HOME") || "/home/delata") + "/.config/quickshell/scripts/fetch-album-art.py"
     property var resolvedLocalArt: ({})
     property var failedLocalArt: ({})
     property string pendingArtSource: ""
     property string pendingArtCache: ""
+
+    property var resolvedWebArt: ({})
+    property var failedWebArt: ({})
+    property var staleRawArtKeys: ({})
+    property var _pendingWebReq: null
+    property string _lastAlbumKey: ""
+    property string _lastValidPbiSha1: ""
+    property int artRevision: 0
 
     property string manualPlayerKey: ""
     property bool userPinned: false
@@ -29,6 +38,7 @@ Singleton {
 
     Component.onCompleted: {
         Quickshell.execDetached(["mkdir", "-p", root.artCacheDir]);
+        _scheduleArtResolve();
     }
 
     function _playerShortName(p) {
@@ -325,6 +335,7 @@ Singleton {
         _seekingLockoutUntil = 0;
         _syncPositionFromPlayer(true);
         _ensureLocalArtwork();
+        _scheduleArtResolve();
     }
 
     function cyclePlayer() {
@@ -343,10 +354,35 @@ Singleton {
         root.userPinned = true;
     }
 
+    function _isSpotifyWeb(p, metaOverride) {
+        var target = p || root.activePlayer;
+        if (!target) return false;
+        var meta = metaOverride || _extractTrackMeta(target);
+        var urlLower = String(meta.url || "").toLowerCase();
+        var rawTitleLower = String(target.trackTitle || (target.metadata && target.metadata["xesam:title"]) || "").toLowerCase();
+        return urlLower.indexOf("spotify") !== -1 || rawTitleLower.indexOf(" | spotify") !== -1;
+    }
+
+    function _isYouTubeWeb(p, metaOverride) {
+        var target = p || root.activePlayer;
+        if (!target) return false;
+        var meta = metaOverride || _extractTrackMeta(target);
+        var urlLower = String(meta.url || "").toLowerCase();
+        if (urlLower.indexOf("youtube.com") !== -1 || urlLower.indexOf("youtu.be") !== -1) {
+            return true;
+        }
+        return meta.ytId !== "" && meta.localPath === "";
+    }
+
     function formatPlayerName(p) {
         var target = p || root.activePlayer;
         if (!target) return "No Player";
         var base = _playerBaseName(target);
+        var meta = _extractTrackMeta(target);
+        if (_isSpotifyWeb(target, meta) || base.indexOf("spotify") !== -1) return "Spotify";
+        if (_isYouTubeWeb(target, meta)) {
+            return String(meta.url || "").toLowerCase().indexOf("music.youtube.com") !== -1 ? "YT Music" : "YouTube";
+        }
         if (base.indexOf("plasma-browser-integration") !== -1) return "Firefox";
         if (base === "vlc") return "VLC";
         if (base === "mpv") return "mpv";
@@ -363,8 +399,8 @@ Singleton {
         }
         var base = _playerBaseName(target);
         var meta = _extractTrackMeta(target);
-        var urlLower = meta.url.toLowerCase();
-        if (urlLower.indexOf("spotify") !== -1 || base.indexOf("spotify") !== -1) return "\uDB81\uDC87"; // 󰓇
+        if (_isSpotifyWeb(target, meta) || base.indexOf("spotify") !== -1) return "\uDB81\uDCC7"; // 󰓇 (nf-md-spotify U+F04C7)
+        if (_isYouTubeWeb(target, meta)) return "\uDB81\uDDC3"; // 󰗃 (nf-md-youtube U+F05C3)
         if (base.indexOf("firefox") !== -1 || base.indexOf("plasma-browser-integration") !== -1) return "\uDB80\uDE39"; // 󰈹
         if (base.indexOf("mpv") !== -1) return "\uDB81\uDC39"; // 󰐹
         if (base.indexOf("vlc") !== -1) return "\uDB81\uDD7C"; // 󰕼
@@ -389,7 +425,10 @@ Singleton {
     }
 
     readonly property var _activeMeta: _extractTrackMeta(activePlayer)
-    on_ActiveMetaChanged: _ensureLocalArtwork()
+    on_ActiveMetaChanged: {
+        _ensureLocalArtwork();
+        _scheduleArtResolve();
+    }
 
     readonly property string title: _activeMeta.title || (activePlayer ? formatPlayerName(activePlayer) : "No media playing")
     readonly property string artist: _activeMeta.artist
@@ -497,13 +536,142 @@ Singleton {
         }
     }
 
+    function _albumArtKey(meta) {
+        if (!meta || !meta.artist) return "";
+        var unit = meta.album || meta.title || "";
+        if (!unit) return "";
+        return (meta.artist + "|" + unit).toLowerCase().trim();
+    }
+
+    function _scheduleArtResolve() {
+        artCheckTimer.restart();
+    }
+
+    function _runWebArtResolver() {
+        var meta = root._activeMeta;
+        if (!meta || !meta.artist) return;
+
+        var albumKey = _albumArtKey(meta);
+        if (!albumKey) return;
+
+        var raw = String(meta.rawArtUrl || "");
+        var pbiPath = "";
+        if (raw.indexOf("file:///tmp/plasma-browser-integration_artwork_") === 0) {
+            pbiPath = raw.slice(7);
+        }
+
+        var needsWebFallback = (raw === "" && !meta.localPath && !meta.ytId);
+        if (!pbiPath && !needsWebFallback) return;
+        if (root.resolvedWebArt[albumKey] || root.failedWebArt[albumKey]) return;
+
+        var cachePath = _cacheFileForLocalPath("webart|" + albumKey);
+        if (!cachePath) return;
+
+        var sameAlbum = (albumKey === root._lastAlbumKey) ? "1" : "0";
+        var posSec = String(Math.max(0, Math.round(Number(root.displayPosition || (root.activePlayer && root.activePlayer.position) || 0))));
+        var req = {
+            albumKey: albumKey,
+            artist: meta.artist,
+            album: meta.album || "",
+            title: meta.title || "",
+            cachePath: cachePath,
+            pbiPath: pbiPath,
+            prevSha1: root._lastValidPbiSha1,
+            sameAlbum: sameAlbum,
+            posSec: posSec
+        };
+
+        if (webArtProc.running) {
+            root._pendingWebReq = req;
+            return;
+        }
+        _startWebArtProc(req);
+    }
+
+    function _startWebArtProc(req) {
+        webArtProc.reqAlbumKey = req.albumKey;
+        webArtProc.command = [
+            "python3",
+            root.albumArtScript,
+            req.artist,
+            req.album,
+            req.title,
+            req.cachePath,
+            req.pbiPath,
+            req.prevSha1,
+            req.sameAlbum,
+            req.posSec
+        ];
+        webArtProc.running = true;
+    }
+
+    Timer {
+        id: artCheckTimer
+        interval: 350
+        repeat: false
+        onTriggered: root._runWebArtResolver()
+    }
+
+    Process {
+        id: webArtProc
+        property string reqAlbumKey: ""
+        command: ["true"]
+        stdout: StdioCollector {
+            waitForEnd: true
+            onStreamFinished: {
+                var out = String(text || "").trim();
+                var key = webArtProc.reqAlbumKey;
+                var sep = out.indexOf("|");
+                var kind = sep >= 0 ? out.slice(0, sep) : out;
+                var val = sep >= 0 ? out.slice(sep + 1).trim() : "";
+
+                if (kind === "FRESH" && key) {
+                    if (val) root._lastValidPbiSha1 = val;
+                    root._lastAlbumKey = key;
+                    if (root.staleRawArtKeys[key]) {
+                        var cleanStale = Object.assign({}, root.staleRawArtKeys);
+                        delete cleanStale[key];
+                        root.staleRawArtKeys = cleanStale;
+                    }
+                    root.artRevision++;
+                } else if (kind === "WEB" && key && val) {
+                    var nextStale = Object.assign({}, root.staleRawArtKeys);
+                    nextStale[key] = true;
+                    root.staleRawArtKeys = nextStale;
+
+                    var nextWeb = Object.assign({}, root.resolvedWebArt);
+                    nextWeb[key] = "file://" + val;
+                    root.resolvedWebArt = nextWeb;
+                    root.artRevision++;
+                } else if (key) {
+                    var nextFail = Object.assign({}, root.failedWebArt);
+                    nextFail[key] = true;
+                    root.failedWebArt = nextFail;
+                }
+
+                if (root._pendingWebReq) {
+                    var nxt = root._pendingWebReq;
+                    root._pendingWebReq = null;
+                    root._startWebArtProc(nxt);
+                }
+            }
+        }
+    }
+
     // Resolve artwork URL:
-    // Step A: direct player.trackArtUrl if non-empty
-    // Step B/C: extracted local artwork in ~/.cache/quickshell/art/<key>.jpg
+    // Step A: fetched web cover art (when PBI artwork is stale or absent)
+    // Step B: direct player.trackArtUrl if non-empty & not confirmed stale
+    // Step C: extracted local artwork in ~/.cache/quickshell/art/<key>.jpg
     // Step D: YouTube ID fallback (from URL or yt-dlp [11-char-id] filename/title)
     readonly property string artUrl: {
         var meta = _activeMeta;
-        if (meta.rawArtUrl) return meta.rawArtUrl;
+        var albumKey = _albumArtKey(meta);
+        if (albumKey && root.resolvedWebArt[albumKey]) {
+            return root.resolvedWebArt[albumKey];
+        }
+        if (meta.rawArtUrl && !(albumKey && root.staleRawArtKeys[albumKey])) {
+            return meta.rawArtUrl;
+        }
         if (meta.localPath && root.resolvedLocalArt[meta.localPath]) {
             return root.resolvedLocalArt[meta.localPath];
         }

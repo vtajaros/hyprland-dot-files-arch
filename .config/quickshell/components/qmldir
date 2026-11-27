@@ -5,3 +5,4 @@ BarIconSlot 1.0 BarIconSlot.qml
 BarTooltip 1.0 BarTooltip.qml
 Marquee 1.0 Marquee.qml
 TrayMenu 1.0 TrayMenu.qml
+AudioVisualizer 1.0 AudioVisualizer.qml

@@ -12,8 +12,8 @@ PopupPanel {
     leftAligned: true
     leftMargin: 14
     topOffset: Metrics.reservedStrip + 8
-    cardWidth: 300
-    cardHeight: 350
+    cardWidth: 228
+    cardHeight: 332
     cardRadius: 12
     cardPadding: 14
     morphEnabled: true
@@ -28,31 +28,19 @@ PopupPanel {
         anchors.fill: parent
         spacing: 6
 
-        // Header: User/Session Info + Spacer + Settings Gear
+        // Header: User/Host Info + Spacer + Settings Gear
         RowLayout {
             Layout.fillWidth: true
-            Layout.preferredHeight: 38
+            Layout.preferredHeight: 30
             spacing: 10
 
-            ColumnLayout {
+            Text {
                 Layout.alignment: Qt.AlignVCenter
-                spacing: 1
-
-                Text {
-                    text: "Session"
-                    font.family: Metrics.fontMain
-                    font.pixelSize: 13
-                    font.weight: Font.Bold
-                    color: Colors.fg
-                }
-
-                Text {
-                    text: (Quickshell.env("USER") || "user") + " • Arch Linux"
-                    font.family: Metrics.fontMain
-                    font.pixelSize: 10
-                    font.weight: Font.Normal
-                    color: Colors.muted
-                }
+                text: (Quickshell.env("USER") || "user") + " • Arch Linux"
+                font.family: Metrics.fontMain
+                font.pixelSize: 11
+                font.weight: Font.Medium
+                color: Colors.muted
             }
 
             // Expanding spacer: pushes gear icon to the FAR RIGHT

@@ -12,7 +12,7 @@ PopupPanel {
     panelName: "media"
     topOffset: Metrics.reservedStrip + 8
     cardWidth: 465
-    cardHeight: 225
+    cardHeight: root.settingsOpen ? Math.round(228 + settingsContainer.Layout.preferredHeight) : 225
     cardRadius: 10
     cardPadding: 0
     morphEnabled: true
@@ -20,8 +20,238 @@ PopupPanel {
     overshoot: 1.06
     originWidth: (anchorItem && anchorItem.width > 0) ? anchorItem.width : 180
 
+    property bool settingsOpen: false
+    property string settingsTab: "card" // "card" | "bar" | "audio"
     property bool draggingSlider: false
     property real dragValue: 0
+
+    Behavior on cardHeight {
+        NumberAnimation {
+            duration: 190
+            easing.type: Easing.OutCubic
+        }
+    }
+
+    onOpenChanged: {
+        Cava.mediaPopupOpen = open;
+        if (!open) settingsOpen = false;
+    }
+
+    // Native equal-width segmented control matching CalendarCard's tab/option bars
+    component SegmentedBar: Rectangle {
+        id: sbRoot
+        property var model: []
+        property string currentValue: ""
+        signal selected(string value)
+
+        Layout.fillWidth: true
+        Layout.preferredHeight: 26
+        radius: 6
+        color: Colors.alpha(Colors.bg, 0.55)
+        border.width: 1
+        border.color: Colors.alpha(Colors.accent, 0.18)
+
+        RowLayout {
+            anchors.fill: parent
+            anchors.margins: 2
+            spacing: 2
+
+            Repeater {
+                model: sbRoot.model
+
+                Rectangle {
+                    required property var modelData
+                    readonly property bool isSelected: sbRoot.currentValue === modelData.id
+                    Layout.fillWidth: true
+                    Layout.fillHeight: true
+                    radius: 4
+                    color: isSelected
+                        ? Colors.accent
+                        : (segMouse.containsMouse ? Colors.alpha(Colors.accent, 0.14) : "transparent")
+
+                    Behavior on color { ColorAnimation { duration: 100 } }
+
+                    Text {
+                        anchors.centerIn: parent
+                        text: modelData.label
+                        font.family: Metrics.fontMain
+                        font.pixelSize: 10
+                        font.weight: parent.isSelected ? Font.Bold : Font.Medium
+                        color: parent.isSelected ? Colors.bg : Colors.alpha(Colors.fg, 0.85)
+                    }
+
+                    MouseArea {
+                        id: segMouse
+                        anchors.fill: parent
+                        hoverEnabled: true
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: sbRoot.selected(modelData.id)
+                    }
+                }
+            }
+        }
+    }
+
+    // Two-column aligned label matching 54px control column
+    component SettingLabel: Text {
+        Layout.preferredWidth: 54
+        font.family: Metrics.fontMain
+        font.pixelSize: 10
+        font.weight: Font.Medium
+        color: Colors.muted
+    }
+
+    // Compact sliding switch for enable/disable states
+    component MiniSwitch: Rectangle {
+        id: msRoot
+        property bool checked: false
+        signal toggled()
+
+        width: 32
+        height: 18
+        radius: 9
+        color: checked ? Colors.accent : Colors.alpha(Colors.muted, 0.25)
+        border.width: 1
+        border.color: checked ? Colors.accent : Colors.alpha(Colors.muted, 0.35)
+
+        Behavior on color { ColorAnimation { duration: 130 } }
+        Behavior on border.color { ColorAnimation { duration: 130 } }
+
+        Rectangle {
+            width: 12
+            height: 12
+            radius: 6
+            anchors.verticalCenter: parent.verticalCenter
+            x: msRoot.checked ? (parent.width - width - 3) : 3
+            color: msRoot.checked ? Colors.bg : Colors.fg
+
+            Behavior on x { NumberAnimation { duration: 130; easing.type: Easing.OutCubic } }
+        }
+
+        MouseArea {
+            anchors.fill: parent
+            cursorShape: Qt.PointingHandCursor
+            onClicked: msRoot.toggled()
+        }
+    }
+
+    // Compact flip toggle button matching SegmentedBar's 26px height
+    component FlipToggle: Rectangle {
+        id: ftRoot
+        property bool checked: false
+        signal toggled()
+
+        Layout.preferredWidth: 42
+        Layout.preferredHeight: 26
+        radius: 6
+        color: checked
+            ? Colors.alpha(Colors.accent, 0.22)
+            : (ftMouse.containsMouse ? Colors.alpha(Colors.accent, 0.12) : Colors.alpha(Colors.bg, 0.55))
+        border.width: 1
+        border.color: checked ? Colors.accent : Colors.alpha(Colors.accent, 0.18)
+
+        Behavior on color { ColorAnimation { duration: 110 } }
+        Behavior on border.color { ColorAnimation { duration: 110 } }
+
+        Text {
+            anchors.centerIn: parent
+            text: "Flip"
+            font.family: Metrics.fontMain
+            font.pixelSize: 10
+            font.weight: ftRoot.checked ? Font.Bold : Font.Medium
+            color: ftRoot.checked ? Colors.accent : Colors.alpha(Colors.fg, 0.85)
+        }
+
+        MouseArea {
+            id: ftMouse
+            anchors.fill: parent
+            hoverEnabled: true
+            cursorShape: Qt.PointingHandCursor
+            onClicked: ftRoot.toggled()
+        }
+    }
+
+    // Reusable compact slider aligned with SettingLabel's 54px column
+    component VisSlider: RowLayout {
+        id: vsRoot
+        property string label: ""
+        property real value: 0.2
+        property real minVal: 0.05
+        property real maxVal: 0.60
+        property string displayValue: Math.round(value * 100) + "%"
+        signal edited(real nextVal)
+
+        Layout.fillWidth: true
+        spacing: 8
+
+        Text {
+            Layout.preferredWidth: 54
+            text: vsRoot.label
+            font.family: Metrics.fontMain
+            font.pixelSize: 10
+            font.weight: Font.Medium
+            color: Colors.muted
+        }
+
+        Item {
+            id: vsTrackArea
+            Layout.fillWidth: true
+            Layout.preferredHeight: 16
+
+            readonly property real ratio: Math.max(0, Math.min(1, (vsRoot.value - vsRoot.minVal) / Math.max(0.001, vsRoot.maxVal - vsRoot.minVal)))
+
+            Rectangle {
+                anchors.left: parent.left
+                anchors.right: parent.right
+                anchors.verticalCenter: parent.verticalCenter
+                height: 4
+                radius: 3
+                color: Colors.alpha(Colors.secondary, 0.30)
+
+                Rectangle {
+                    width: Math.round(parent.width * vsTrackArea.ratio)
+                    height: parent.height
+                    radius: 3
+                    color: Colors.accent
+                }
+            }
+
+            Rectangle {
+                width: (vsMouse.containsMouse || vsMouse.pressed) ? 11 : 9
+                height: width
+                radius: width / 2
+                anchors.verticalCenter: parent.verticalCenter
+                x: Math.round((vsTrackArea.width - width) * vsTrackArea.ratio)
+                color: (vsMouse.containsMouse || vsMouse.pressed) ? Colors.fg : Colors.accent
+                Behavior on width { NumberAnimation { duration: 90 } }
+            }
+
+            MouseArea {
+                id: vsMouse
+                anchors.fill: parent
+                hoverEnabled: true
+                cursorShape: Qt.PointingHandCursor
+
+                function _applyX(mx) {
+                    var r = Math.max(0, Math.min(1, mx / Math.max(1, vsTrackArea.width)));
+                    vsRoot.edited(vsRoot.minVal + r * (vsRoot.maxVal - vsRoot.minVal));
+                }
+
+                onPressed: function(mouse) { _applyX(mouse.x); }
+                onPositionChanged: function(mouse) { if (pressed) _applyX(mouse.x); }
+            }
+        }
+
+        Text {
+            Layout.preferredWidth: 34
+            horizontalAlignment: Text.AlignRight
+            text: vsRoot.displayValue
+            font.family: Metrics.fontMain
+            font.pixelSize: 10
+            font.weight: Font.DemiBold
+            color: Colors.accent
+        }
+    }
 
     readonly property real effectiveLength: Media.length > 0 ? Media.length : Math.max(100, Media.position * 1.5)
     readonly property real currentSliderSeconds: draggingSlider ? dragValue : Media.position
@@ -29,6 +259,37 @@ PopupPanel {
         if (!Media.hasPlayer || (!Media.canSeek && Media.length <= 0)) return 0;
         if (effectiveLength <= 0) return 0;
         return Math.max(0, Math.min(1, currentSliderSeconds / effectiveLength));
+    }
+
+    ClippingRectangle {
+        id: cardVisualizerClip
+        anchors.left: parent.left
+        anchors.right: parent.right
+        anchors.top: parent.top
+        anchors.leftMargin: Metrics.borderSize
+        anchors.rightMargin: Metrics.borderSize
+        height: Math.max(0, Math.min(parent.height - Metrics.borderSize, 224))
+        radius: root.settingsOpen ? 0 : Math.max(0, root.cardRadius - Metrics.borderSize)
+        topLeftRadius: 0
+        topRightRadius: 0
+        color: "transparent"
+        visible: Cava.cardEnabled && (Cava.hasSignal || cardVisualizer.opacity > 0.01)
+
+        AudioVisualizer {
+            id: cardVisualizer
+            anchors.left: parent.left
+            anchors.right: parent.right
+            y: (Cava.cardAlign === "top" || Cava.cardAlign === "center") ? 38 : (parent.height - height)
+            height: (Cava.cardAlign === "center") ? Math.max(80, parent.height - 42) : 110
+            style: Cava.cardStyle
+            align: Cava.cardAlign
+            channel: Cava.cardChannel
+            reverseFreq: Cava.cardReverse
+            barCount: Cava.cardBars
+            fillOpacity: Cava.cardOpacity
+            maxHeightRatio: 0.88
+            opacity: (Cava.cardEnabled && (Cava.cardWantsRun || Cava.hasSignal)) ? 1.0 : 0.0
+        }
     }
 
     Item {
@@ -85,14 +346,52 @@ PopupPanel {
                     }
                 }
 
-                Text {
+                Row {
                     anchors.right: parent.right
                     anchors.verticalCenter: switcherPill.verticalCenter
-                    text: Media.statusText
-                    font.family: Metrics.fontMain
-                    font.pixelSize: 11
-                    font.weight: Font.DemiBold
-                    color: Colors.accent
+                    spacing: 8
+
+                    Text {
+                        anchors.verticalCenter: parent.verticalCenter
+                        text: Media.statusText
+                        font.family: Metrics.fontMain
+                        font.pixelSize: 11
+                        font.weight: Font.DemiBold
+                        color: Colors.accent
+                    }
+
+                    Rectangle {
+                        id: visSettingsBtn
+                        width: 24
+                        height: 22
+                        radius: 6
+                        color: root.settingsOpen
+                            ? Colors.accent
+                            : (visBtnMouse.containsMouse ? Colors.alpha(Colors.accent, 0.22) : Colors.surface)
+                        border.width: 1
+                        border.color: (root.settingsOpen || visBtnMouse.containsMouse)
+                            ? Colors.accent
+                            : Colors.alpha(Colors.accent, 0.45)
+
+                        Behavior on color { ColorAnimation { duration: 140 } }
+                        Behavior on border.color { ColorAnimation { duration: 140 } }
+
+                        Text {
+                            anchors.centerIn: parent
+                            text: "\uf1de" // nf-fa-sliders
+                            font.family: Metrics.fontMain
+                            font.pixelSize: 11
+                            color: root.settingsOpen ? Colors.bg : Colors.accent
+                        }
+
+                        MouseArea {
+                            id: visBtnMouse
+                            anchors.fill: parent
+                            hoverEnabled: true
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: root.settingsOpen = !root.settingsOpen
+                        }
+                    }
                 }
 
                 Rectangle {
@@ -107,7 +406,7 @@ PopupPanel {
             // ---------------- Main Body: 148x148 Art on Left + Metadata/Controls on Right ----------------
             RowLayout {
                 Layout.fillWidth: true
-                Layout.fillHeight: true
+                Layout.preferredHeight: 162
                 spacing: 16
 
                 // 148x148 Rounded Album Art Container
@@ -128,9 +427,20 @@ PopupPanel {
                             source: Media.artUrl
                             fillMode: Image.PreserveAspectCrop
                             asynchronous: true
-                            cache: true
+                            cache: false
                             smooth: true
                             visible: status === Image.Ready && Media.artUrl !== ""
+
+                            Connections {
+                                target: Media
+                                function onArtRevisionChanged() {
+                                    var u = Media.artUrl;
+                                    if (u) {
+                                        artImage.source = "";
+                                        artImage.source = u;
+                                    }
+                                }
+                            }
                         }
 
                         // Fallback 52px Nerd Font glyph when no art is available
@@ -508,6 +818,455 @@ PopupPanel {
                                 enabled: Media.hasPlayer
                                 cursorShape: enabled ? Qt.PointingHandCursor : Qt.ArrowCursor
                                 onClicked: Media.next()
+                            }
+                        }
+                    }
+                }
+            }
+
+            // ---------------- Framed Visualizer Settings Panel (matches CalendarCard) ----------------
+            Rectangle {
+                id: settingsContainer
+                visible: root.settingsOpen
+                Layout.fillWidth: true
+                Layout.preferredHeight: settingsCol.implicitHeight + 20
+                radius: 8
+                color: Colors.alpha(Colors.surface, 0.94)
+                border.width: 1
+                border.color: Colors.alpha(Colors.accent, 0.28)
+
+                ColumnLayout {
+                    id: settingsCol
+                    anchors.left: parent.left
+                    anchors.right: parent.right
+                    anchors.top: parent.top
+                    anchors.margins: 10
+                    spacing: 8
+
+                    // Header Row: Title + Contextual Switch/Reset + Close Button
+                    RowLayout {
+                        Layout.fillWidth: true
+                        spacing: 8
+
+                        Text {
+                            Layout.fillWidth: true
+                            text: "\uf1de  Visualizer"
+                            font.family: Metrics.fontMain
+                            font.pixelSize: 11
+                            font.weight: Font.Bold
+                            color: Colors.accent
+                        }
+
+                        Row {
+                            visible: root.settingsTab !== "audio"
+                            spacing: 6
+                            Layout.alignment: Qt.AlignVCenter
+
+                            Text {
+                                anchors.verticalCenter: parent.verticalCenter
+                                text: "Active"
+                                font.family: Metrics.fontMain
+                                font.pixelSize: 10
+                                font.weight: Font.Medium
+                                color: Colors.muted
+                            }
+
+                            MiniSwitch {
+                                anchors.verticalCenter: parent.verticalCenter
+                                checked: (root.settingsTab === "card") ? Cava.cardEnabled : Cava.barEnabled
+                                onToggled: {
+                                    if (root.settingsTab === "card") Cava.setCardEnabled(!Cava.cardEnabled);
+                                    else Cava.setBarEnabled(!Cava.barEnabled);
+                                }
+                            }
+                        }
+
+                        Rectangle {
+                            visible: root.settingsTab === "audio"
+                            width: resetLbl.implicitWidth + 14
+                            height: 20
+                            radius: 5
+                            color: resetMouse.containsMouse ? Colors.alpha(Colors.accent, 0.18) : Colors.alpha(Colors.bg, 0.55)
+                            border.width: 1
+                            border.color: Colors.alpha(Colors.accent, 0.25)
+
+                            Text {
+                                id: resetLbl
+                                anchors.centerIn: parent
+                                text: "Reset"
+                                font.family: Metrics.fontMain
+                                font.pixelSize: 10
+                                font.weight: Font.Medium
+                                color: resetMouse.containsMouse ? Colors.accent : Colors.fg
+                            }
+
+                            MouseArea {
+                                id: resetMouse
+                                anchors.fill: parent
+                                hoverEnabled: true
+                                cursorShape: Qt.PointingHandCursor
+                                onClicked: Cava.resetDefaults()
+                            }
+                        }
+
+                        Rectangle {
+                            width: 22
+                            height: 20
+                            radius: 4
+                            color: closeVisMouse.containsMouse ? Colors.alpha(Colors.accent, 0.15) : "transparent"
+
+                            Text {
+                                anchors.centerIn: parent
+                                text: "\u2715"
+                                font.family: Metrics.fontMain
+                                font.pixelSize: 11
+                                color: closeVisMouse.containsMouse ? Colors.accent : Colors.alpha(Colors.fg, 0.60)
+                            }
+
+                            MouseArea {
+                                id: closeVisMouse
+                                anchors.fill: parent
+                                hoverEnabled: true
+                                cursorShape: Qt.PointingHandCursor
+                                onClicked: root.settingsOpen = false
+                            }
+                        }
+                    }
+
+                    // 3-Tab Segmented Switcher
+                    SegmentedBar {
+                        currentValue: root.settingsTab
+                        model: [
+                            { id: "card",  label: "Player" },
+                            { id: "bar",   label: "Top Bar" },
+                            { id: "audio", label: "Audio" }
+                        ]
+                        onSelected: function(v) { root.settingsTab = v; }
+                    }
+
+                    Rectangle {
+                        Layout.fillWidth: true
+                        height: 1
+                        color: Colors.alpha(Colors.accent, 0.16)
+                    }
+
+                    // -------- Tab 1: Player (MediaCard) Settings --------
+                    ColumnLayout {
+                        visible: root.settingsTab === "card"
+                        Layout.fillWidth: true
+                        spacing: 7
+
+                        RowLayout {
+                            Layout.fillWidth: true
+                            spacing: 8
+                            SettingLabel { text: "Style" }
+                            SegmentedBar {
+                                currentValue: Cava.cardStyle
+                                model: [
+                                    { id: "wave",   label: "Wave" },
+                                    { id: "bars",   label: "Bars" },
+                                    { id: "mirror", label: "Mirror" },
+                                    { id: "peaks",  label: "Peaks" },
+                                    { id: "led",    label: "LED" },
+                                    { id: "line",   label: "Line" }
+                                ]
+                                onSelected: function(v) { Cava.setCardStyle(v); }
+                            }
+                        }
+
+                        RowLayout {
+                            Layout.fillWidth: true
+                            spacing: 8
+                            SettingLabel { text: "Align" }
+                            SegmentedBar {
+                                currentValue: Cava.cardAlign
+                                model: [
+                                    { id: "bottom", label: "Bottom" },
+                                    { id: "top",    label: "Top" },
+                                    { id: "center", label: "Center" }
+                                ]
+                                onSelected: function(v) { Cava.setCardAlign(v); }
+                            }
+                        }
+
+                        RowLayout {
+                            Layout.fillWidth: true
+                            spacing: 8
+                            SettingLabel { text: "Channel" }
+                            RowLayout {
+                                Layout.fillWidth: true
+                                spacing: 6
+                                SegmentedBar {
+                                    currentValue: Cava.cardChannel
+                                    model: [
+                                        { id: "stereo", label: "Stereo" },
+                                        { id: "mono",   label: "Mono" },
+                                        { id: "left",   label: "Left" },
+                                        { id: "right",  label: "Right" }
+                                    ]
+                                    onSelected: function(v) { Cava.setCardChannel(v); }
+                                }
+                                FlipToggle {
+                                    checked: Cava.cardReverse
+                                    onToggled: Cava.setCardReverse(!Cava.cardReverse)
+                                }
+                            }
+                        }
+
+                        VisSlider {
+                            label: "Bars"
+                            value: Cava.cardBars
+                            minVal: 16
+                            maxVal: 96
+                            displayValue: String(Cava.cardBars)
+                            onEdited: function(v) { Cava.setCardBars(v); }
+                        }
+
+                        VisSlider {
+                            label: "Opacity"
+                            value: Cava.cardOpacity
+                            minVal: 0.05
+                            maxVal: 0.60
+                            onEdited: function(v) { Cava.setCardOpacity(v); }
+                        }
+                    }
+
+                    // -------- Tab 2: Top Bar Settings --------
+                    ColumnLayout {
+                        visible: root.settingsTab === "bar"
+                        Layout.fillWidth: true
+                        spacing: 7
+
+                        RowLayout {
+                            Layout.fillWidth: true
+                            spacing: 8
+                            SettingLabel { text: "Style" }
+                            SegmentedBar {
+                                currentValue: Cava.barStyle
+                                model: [
+                                    { id: "wave",   label: "Wave" },
+                                    { id: "bars",   label: "Bars" },
+                                    { id: "mirror", label: "Mirror" },
+                                    { id: "peaks",  label: "Peaks" },
+                                    { id: "led",    label: "LED" },
+                                    { id: "line",   label: "Line" }
+                                ]
+                                onSelected: function(v) { Cava.setBarStyle(v); }
+                            }
+                        }
+
+                        RowLayout {
+                            Layout.fillWidth: true
+                            spacing: 8
+                            SettingLabel { text: "Align" }
+                            SegmentedBar {
+                                currentValue: Cava.barAlign
+                                model: [
+                                    { id: "bottom", label: "Bottom" },
+                                    { id: "top",    label: "Top" },
+                                    { id: "center", label: "Center" }
+                                ]
+                                onSelected: function(v) { Cava.setBarAlign(v); }
+                            }
+                        }
+
+                        RowLayout {
+                            Layout.fillWidth: true
+                            spacing: 8
+                            SettingLabel { text: "Zone" }
+                            SegmentedBar {
+                                currentValue: Cava.barZone
+                                model: [
+                                    { id: "full",  label: "Full" },
+                                    { id: "left",  label: "Left" },
+                                    { id: "right", label: "Right" },
+                                    { id: "split", label: "Split" }
+                                ]
+                                onSelected: function(v) { Cava.setBarZone(v); }
+                            }
+                        }
+
+                        RowLayout {
+                            Layout.fillWidth: true
+                            spacing: 8
+                            SettingLabel { text: "Channel" }
+                            RowLayout {
+                                Layout.fillWidth: true
+                                spacing: 6
+                                SegmentedBar {
+                                    currentValue: Cava.barChannel
+                                    model: [
+                                        { id: "stereo", label: "Stereo" },
+                                        { id: "mono",   label: "Mono" },
+                                        { id: "left",   label: "Left" },
+                                        { id: "right",  label: "Right" }
+                                    ]
+                                    onSelected: function(v) { Cava.setBarChannel(v); }
+                                }
+                                FlipToggle {
+                                    checked: Cava.barReverse
+                                    onToggled: Cava.setBarReverse(!Cava.barReverse)
+                                }
+                            }
+                        }
+
+                        VisSlider {
+                            label: "Bars"
+                            value: Cava.barBars
+                            minVal: 16
+                            maxVal: 160
+                            displayValue: String(Cava.barBars)
+                            onEdited: function(v) { Cava.setBarBars(v); }
+                        }
+
+                        VisSlider {
+                            label: "Opacity"
+                            value: Cava.barOpacity
+                            minVal: 0.05
+                            maxVal: 0.45
+                            onEdited: function(v) { Cava.setBarOpacity(v); }
+                        }
+                    }
+
+                    // -------- Tab 3: Audio Engine & Live Stereo Monitor --------
+                    ColumnLayout {
+                        visible: root.settingsTab === "audio"
+                        Layout.fillWidth: true
+                        spacing: 8
+
+                        RowLayout {
+                            Layout.fillWidth: true
+                            spacing: 8
+                            SettingLabel { text: "Trigger" }
+                            SegmentedBar {
+                                currentValue: Cava.allAudio ? "all" : "media"
+                                model: [
+                                    { id: "media", label: "Media Only" },
+                                    { id: "all",   label: "All Audio" }
+                                ]
+                                onSelected: function(v) { Cava.setAllAudio(v === "all"); }
+                            }
+                        }
+
+                        RowLayout {
+                            Layout.fillWidth: true
+                            spacing: 8
+                            SettingLabel { text: "Response" }
+                            SegmentedBar {
+                                currentValue: Cava.smooth ? "smooth" : "snappy"
+                                model: [
+                                    { id: "smooth", label: "Smooth" },
+                                    { id: "snappy", label: "Snappy" }
+                                ]
+                                onSelected: function(v) { Cava.setSmooth(v === "smooth"); }
+                            }
+                        }
+
+                        VisSlider {
+                            label: "Gain"
+                            value: Cava.sensitivity
+                            minVal: 50
+                            maxVal: 200
+                            displayValue: Math.round(Cava.sensitivity) + "%"
+                            onEdited: function(v) { Cava.setSensitivity(v); }
+                        }
+
+                        RowLayout {
+                            Layout.fillWidth: true
+                            spacing: 8
+                            SettingLabel { text: "Levels" }
+
+                            Rectangle {
+                                Layout.fillWidth: true
+                                Layout.preferredHeight: 38
+                                radius: 6
+                                color: Colors.alpha(Colors.bg, 0.45)
+                                border.width: 1
+                                border.color: Colors.alpha(Colors.accent, 0.16)
+
+                                ColumnLayout {
+                                    anchors.fill: parent
+                                    anchors.margins: 6
+                                    spacing: 4
+
+                                    RowLayout {
+                                        Layout.fillWidth: true
+                                        spacing: 6
+
+                                        Text {
+                                            Layout.preferredWidth: 10
+                                            text: "L"
+                                            font.family: Metrics.fontMain
+                                            font.pixelSize: 9
+                                            font.weight: Font.Bold
+                                            color: Colors.accent
+                                        }
+
+                                        Rectangle {
+                                            Layout.fillWidth: true
+                                            height: 5
+                                            radius: 3
+                                            color: Colors.alpha(Colors.secondary, 0.20)
+
+                                            Rectangle {
+                                                width: Math.round(parent.width * Cava.leftLevel)
+                                                height: parent.height
+                                                radius: 3
+                                                color: Colors.accent
+                                                Behavior on width { NumberAnimation { duration: 45 } }
+                                            }
+                                        }
+
+                                        Text {
+                                            Layout.preferredWidth: 28
+                                            horizontalAlignment: Text.AlignRight
+                                            text: Math.round(Cava.leftLevel * 100) + "%"
+                                            font.family: Metrics.fontMain
+                                            font.pixelSize: 9
+                                            font.weight: Font.DemiBold
+                                            color: Colors.accent
+                                        }
+                                    }
+
+                                    RowLayout {
+                                        Layout.fillWidth: true
+                                        spacing: 6
+
+                                        Text {
+                                            Layout.preferredWidth: 10
+                                            text: "R"
+                                            font.family: Metrics.fontMain
+                                            font.pixelSize: 9
+                                            font.weight: Font.Bold
+                                            color: Colors.secondary
+                                        }
+
+                                        Rectangle {
+                                            Layout.fillWidth: true
+                                            height: 5
+                                            radius: 3
+                                            color: Colors.alpha(Colors.secondary, 0.20)
+
+                                            Rectangle {
+                                                width: Math.round(parent.width * Cava.rightLevel)
+                                                height: parent.height
+                                                radius: 3
+                                                color: Colors.secondary
+                                                Behavior on width { NumberAnimation { duration: 45 } }
+                                            }
+                                        }
+
+                                        Text {
+                                            Layout.preferredWidth: 28
+                                            horizontalAlignment: Text.AlignRight
+                                            text: Math.round(Cava.rightLevel * 100) + "%"
+                                            font.family: Metrics.fontMain
+                                            font.pixelSize: 9
+                                            font.weight: Font.DemiBold
+                                            color: Colors.secondary
+                                        }
+                                    }
+                                }
                             }
                         }
                     }

@@ -4,6 +4,7 @@ import QtQuick.Effects
 import Qt5Compat.GraphicalEffects
 import Quickshell
 import Quickshell.Wayland
+import Quickshell.Widgets
 import "../theme"
 import "../components"
 import "../services"
@@ -100,6 +101,74 @@ PanelWindow {
 
         Behavior on color { ColorAnimation { duration: 120 } }
         Behavior on border.color { ColorAnimation { duration: 300 } }
+
+        ClippingRectangle {
+            id: barVisualizerClip
+            anchors.fill: parent
+            anchors.margins: Metrics.borderSize
+            radius: Math.max(0, Metrics.radius - Metrics.borderSize)
+            bottomLeftRadius: (barSurface.bottomLeftRadius > 0) ? Math.max(0, Metrics.radius - Metrics.borderSize) : 0
+            color: "transparent"
+            readonly property bool visShow: Cava.barEnabled && (Cava.barWantsRun || Cava.hasSignal)
+            visible: Cava.barEnabled && (Cava.hasSignal || visSingle.opacity > 0.01 || visSplitLeft.opacity > 0.01)
+
+            // Full / Left / Right zone renderer
+            AudioVisualizer {
+                id: visSingle
+                visible: Cava.barZone !== "split"
+                x: (Cava.barZone === "right") ? Math.max(0, clockPill.x + clockPill.width + 16) : 0
+                y: 0
+                width: {
+                    if (Cava.barZone === "left") return Math.max(0, clockPill.x - 16);
+                    if (Cava.barZone === "right") return Math.max(0, parent.width - x);
+                    return parent.width;
+                }
+                height: parent.height
+                style: Cava.barStyle
+                align: Cava.barAlign
+                channel: Cava.barChannel
+                reverseFreq: Cava.barReverse
+                barCount: Cava.barBars
+                fillOpacity: Cava.barOpacity
+                maxHeightRatio: 0.84
+                opacity: (Cava.barZone !== "split" && barVisualizerClip.visShow) ? 1.0 : 0.0
+            }
+
+            // Split zone renderer: true stereo flanks around center clock
+            AudioVisualizer {
+                id: visSplitLeft
+                visible: Cava.barZone === "split"
+                x: 0
+                y: 0
+                width: Math.max(0, clockPill.x - 16)
+                height: parent.height
+                style: Cava.barStyle
+                align: Cava.barAlign
+                channel: (Cava.barChannel === "stereo") ? "left" : Cava.barChannel
+                reverseFreq: !Cava.barReverse
+                barCount: Math.max(12, Math.round(Cava.barBars * 0.5))
+                fillOpacity: Cava.barOpacity
+                maxHeightRatio: 0.84
+                opacity: (Cava.barZone === "split" && barVisualizerClip.visShow) ? 1.0 : 0.0
+            }
+
+            AudioVisualizer {
+                id: visSplitRight
+                visible: Cava.barZone === "split"
+                x: Math.max(0, clockPill.x + clockPill.width + 16)
+                y: 0
+                width: Math.max(0, parent.width - x)
+                height: parent.height
+                style: Cava.barStyle
+                align: Cava.barAlign
+                channel: (Cava.barChannel === "stereo") ? "right" : Cava.barChannel
+                reverseFreq: Cava.barReverse
+                barCount: Math.max(12, Math.round(Cava.barBars * 0.5))
+                fillOpacity: Cava.barOpacity
+                maxHeightRatio: 0.84
+                opacity: (Cava.barZone === "split" && barVisualizerClip.visShow) ? 1.0 : 0.0
+            }
+        }
 
         MouseArea {
             anchors.fill: parent
