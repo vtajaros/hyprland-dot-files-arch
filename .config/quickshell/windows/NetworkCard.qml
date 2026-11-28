@@ -1,5 +1,6 @@
 import QtQuick
 import QtQuick.Layouts
+import Qt5Compat.GraphicalEffects
 import Quickshell
 import "../theme"
 import "../components"
@@ -30,6 +31,7 @@ PopupPanel {
     onOpenChanged: {
         if (open) {
             Network.refresh();
+            if (Network.connected) Network.checkConnectivity(false);
         } else {
             passwordPromptSsid = "";
             passwordInputText = "";
@@ -85,7 +87,7 @@ PopupPanel {
                 }
             }
 
-            // Settings (nm-connection-editor) Button
+            // Settings (HyprDeck Settings → Network tab) Button
             Rectangle {
                 implicitWidth: 26
                 implicitHeight: 24
@@ -111,7 +113,11 @@ PopupPanel {
                     cursorShape: Qt.PointingHandCursor
                     onClicked: {
                         root.close();
-                        Quickshell.execDetached(["nm-connection-editor"]);
+                        Quickshell.execDetached([
+                            Quickshell.env("HOME") + "/Shared/Projects/hyprdeck/scripts/hyprdeck-settings",
+                            "--open",
+                            "--page", "network"
+                        ]);
                     }
                 }
             }
@@ -154,13 +160,20 @@ PopupPanel {
 
         // ---------------- Active Connection Banner ----------------
         Rectangle {
-            visible: Network.connected
+            id: activeBanner
+            visible: Network.connected || Network.kind === "linked"
             Layout.fillWidth: true
-            implicitHeight: 40
+            implicitHeight: 42
             radius: 8
-            color: Colors.alpha(Colors.accent, 0.14)
+            readonly property color bannerAccent: Network.isLimited
+                ? Colors.critical
+                : (Network.connected ? Colors.accent : Colors.muted)
+            color: Colors.alpha(bannerAccent, 0.14)
             border.width: 1
-            border.color: Colors.alpha(Colors.accent, 0.55)
+            border.color: Colors.alpha(bannerAccent, 0.55)
+
+            Behavior on color { ColorAnimation { duration: 150 } }
+            Behavior on border.color { ColorAnimation { duration: 150 } }
 
             RowLayout {
                 anchors.fill: parent
@@ -168,11 +181,45 @@ PopupPanel {
                 anchors.rightMargin: 10
                 spacing: 8
 
-                Text {
-                    text: Network.kind === "ethernet" ? "󰈀" : Network.wifiIconFor(Network.signalStrength)
-                    font.family: Metrics.fontMain
-                    font.pixelSize: 16
-                    color: Colors.accent
+                Item {
+                    width: 18
+                    height: 18
+                    Layout.alignment: Qt.AlignVCenter
+
+                    Image {
+                        id: bannerSvgIcon
+                        width: 16
+                        height: 16
+                        anchors.centerIn: parent
+                        source: Network.iconSource
+                        fillMode: Image.PreserveAspectFit
+                        sourceSize.width: Math.round(16 * Screen.devicePixelRatio)
+                        sourceSize.height: Math.round(16 * Screen.devicePixelRatio)
+                        smooth: true
+                        visible: false
+                    }
+
+                    ColorOverlay {
+                        anchors.fill: bannerSvgIcon
+                        source: bannerSvgIcon
+                        visible: Network.iconSource.toString() !== ""
+                        color: Qt.rgba(activeBanner.bannerAccent.r, activeBanner.bannerAccent.g, activeBanner.bannerAccent.b, 1.0)
+                        opacity: activeBanner.bannerAccent.a
+
+                        Behavior on color { ColorAnimation { duration: 150 } }
+                        Behavior on opacity { NumberAnimation { duration: 150 } }
+                    }
+
+                    Text {
+                        anchors.centerIn: parent
+                        visible: Network.iconSource.toString() === ""
+                        text: Network.icon
+                        font.family: Metrics.fontMain
+                        font.pixelSize: 16
+                        color: activeBanner.bannerAccent
+
+                        Behavior on color { ColorAnimation { duration: 150 } }
+                    }
                 }
 
                 ColumnLayout {
@@ -182,7 +229,9 @@ PopupPanel {
                     Text {
                         text: Network.kind === "ethernet"
                             ? ("Ethernet (" + Network.interfaceName + ")")
-                            : (Network.ssid || "Connected")
+                            : (Network.kind === "linked"
+                                ? (Network.ssid || Network.interfaceName || "Connecting…")
+                                : (Network.ssid || "Connected"))
                         font.family: Metrics.fontMain
                         font.pixelSize: 12
                         font.weight: Font.Bold
@@ -192,12 +241,53 @@ PopupPanel {
                     }
 
                     Text {
-                        text: Network.kind === "ethernet"
-                            ? "Wired Connection"
-                            : ("Connected • " + Network.signalStrength + "% Signal")
+                        text: {
+                            if (Network.kind === "ethernet") return "Wired • " + Network.statusDetail;
+                            if (Network.kind === "wifi") return Network.statusDetail + " • " + Network.signalStrength + "% Signal";
+                            return "No IP address";
+                        }
                         font.family: Metrics.fontMain
                         font.pixelSize: 10
-                        color: Colors.accent
+                        color: activeBanner.bannerAccent
+                        elide: Text.ElideRight
+                        Layout.fillWidth: true
+
+                        Behavior on color { ColorAnimation { duration: 150 } }
+                    }
+                }
+
+                // Quick Recheck Button
+                Rectangle {
+                    visible: Network.connected
+                    implicitWidth: recheckLbl.implicitWidth + 12
+                    implicitHeight: 22
+                    radius: 5
+                    color: (Network.checkingConnectivity || recheckMouse.containsMouse)
+                        ? activeBanner.bannerAccent
+                        : Colors.alpha(activeBanner.bannerAccent, 0.16)
+                    border.width: 1
+                    border.color: Colors.alpha(activeBanner.bannerAccent, 0.45)
+
+                    Behavior on color { ColorAnimation { duration: 120 } }
+
+                    Text {
+                        id: recheckLbl
+                        anchors.centerIn: parent
+                        text: Network.checkingConnectivity ? "󰑐 Checking…" : "󰑐 Check"
+                        font.family: Metrics.fontMain
+                        font.pixelSize: 10
+                        font.weight: Font.Bold
+                        color: (Network.checkingConnectivity || recheckMouse.containsMouse)
+                            ? Colors.bg
+                            : activeBanner.bannerAccent
+                    }
+
+                    MouseArea {
+                        id: recheckMouse
+                        anchors.fill: parent
+                        hoverEnabled: true
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: Network.checkConnectivity(true)
                     }
                 }
 
@@ -206,9 +296,9 @@ PopupPanel {
                     implicitWidth: discLbl.implicitWidth + 14
                     implicitHeight: 22
                     radius: 5
-                    color: discMouse.containsMouse ? Colors.accent : Colors.alpha(Colors.accent, 0.16)
+                    color: discMouse.containsMouse ? activeBanner.bannerAccent : Colors.alpha(activeBanner.bannerAccent, 0.16)
                     border.width: 1
-                    border.color: Colors.alpha(Colors.accent, 0.45)
+                    border.color: Colors.alpha(activeBanner.bannerAccent, 0.45)
 
                     Behavior on color { ColorAnimation { duration: 120 } }
 
@@ -219,7 +309,7 @@ PopupPanel {
                         font.family: Metrics.fontMain
                         font.pixelSize: 10
                         font.weight: Font.Bold
-                        color: discMouse.containsMouse ? Colors.bg : Colors.accent
+                        color: discMouse.containsMouse ? Colors.bg : activeBanner.bannerAccent
                     }
 
                     MouseArea {

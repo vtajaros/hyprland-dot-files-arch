@@ -244,7 +244,7 @@ hl.bind(mainMod .. " + SHIFT + B",      hl.dsp.exec_cmd("systemctl --user restar
 hl.bind(mainMod .. " + V",              hl.dsp.exec_cmd("quickshell ipc call popups toggle audio"))
 
 -- Screenshots & Recording
-hl.bind("Print",                        hl.dsp.exec_cmd('grim -t png /tmp/spectacle-clipboard.png && wl-copy -t image/png < /tmp/spectacle-clipboard.png && notify-send -a Spectacle -i /tmp/spectacle-clipboard.png "Screenshot Copied" "Fullscreen screenshot copied to clipboard."'))
+hl.bind("Print",                        hl.dsp.exec_cmd("/home/delata/.local/bin/screenshot-capture fullscreen"))
 -- previous: hl.bind("Print",                        hl.dsp.exec_cmd("grim - | wl-copy"))
 hl.bind("SHIFT + Print",                hl.dsp.exec_cmd("/home/delata/.local/bin/spectacle-hypr -m"))
 hl.bind("ALT + Print",                  hl.dsp.exec_cmd("/home/delata/.local/bin/spectacle-hypr -a"))
@@ -254,6 +254,7 @@ hl.bind(mainMod .. ' + SHIFT + S',      hl.dsp.exec_cmd("/home/delata/.local/bin
 hl.bind(mainMod .. " + SHIFT + R",      hl.dsp.exec_cmd("/home/delata/.local/bin/spectacle-hypr -R r"))
 hl.bind(mainMod .. " + CTRL + R",       hl.dsp.exec_cmd("/home/delata/.local/bin/spectacle-hypr -R s"))
 hl.bind(mainMod .. " + ALT + R",        hl.dsp.exec_cmd("/home/delata/.local/bin/spectacle-hypr --stop-recording"))
+hl.bind(mainMod .. " + F1",             hl.dsp.exec_cmd("quickshell ipc call screenshots toggle"))
 
 -- Session Management
 hl.bind(mainMod .. " + SHIFT + L",      hl.dsp.exec_cmd("hyprlock"))

@@ -7,3 +7,6 @@ BluetoothCard 1.0 BluetoothCard.qml
 NetworkCard 1.0 NetworkCard.qml
 HksCard 1.0 HksCard.qml
 PowerMenuCard 1.0 PowerMenuCard.qml
+ScreenshotFlashOverlay 1.0 ScreenshotFlashOverlay.qml
+ScreenshotChip 1.0 ScreenshotChip.qml
+ScreenshotDrawer 1.0 ScreenshotDrawer.qml

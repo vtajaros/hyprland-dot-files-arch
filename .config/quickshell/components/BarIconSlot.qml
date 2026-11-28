@@ -1,4 +1,5 @@
 import QtQuick
+import Qt5Compat.GraphicalEffects
 import "../theme"
 
 // Uniform hardware group icon/label slot adapted from Omarchy's BarIconButton slot pattern
@@ -7,13 +8,17 @@ Item {
     id: root
 
     property string text: ""
+    property url iconSource: ""
+    property int iconSize: 15
     property string tooltipText: ""
     property bool dimmed: false
     property bool warning: false
+    property bool alert: false
     property bool critical: false
     property int paddingX: 6
     property int fontSize: Metrics.fontSize
 
+    readonly property bool hasIcon: iconSource.toString() !== ""
     readonly property bool hovered: mouseArea.containsMouse
 
     signal clicked(var mouse)
@@ -22,7 +27,7 @@ Item {
     signal scrolled(int delta)
     signal hoverChanged(bool isHovered)
 
-    implicitWidth: visible ? (label.implicitWidth + paddingX * 2) : 0
+    implicitWidth: visible ? ((hasIcon ? iconSize : label.implicitWidth) + paddingX * 2) : 0
     implicitHeight: visible ? Metrics.barHeight : 0
 
     property bool blinkPhase: false
@@ -38,8 +43,9 @@ Item {
     readonly property color textColor: {
         if (hovered) return Colors.alpha(Colors.fg, 0.95);
         if (critical) return blinkPhase ? Colors.fg : Colors.critical;
+        if (alert) return Colors.critical;
         if (warning) return Colors.warning;
-        if (dimmed) return Colors.alpha(Colors.fg, 0.45);
+        if (dimmed) return Colors.alpha(Colors.accent, 0.48);
         return Colors.accent;
     }
 
@@ -52,9 +58,38 @@ Item {
         Behavior on color { ColorAnimation { duration: 200 } }
     }
 
+    Image {
+        id: iconImage
+        width: root.iconSize
+        height: root.iconSize
+        anchors.centerIn: parent
+        source: root.iconSource
+        fillMode: Image.PreserveAspectFit
+        sourceSize.width: Math.round(root.iconSize * Screen.devicePixelRatio)
+        sourceSize.height: Math.round(root.iconSize * Screen.devicePixelRatio)
+        smooth: true
+        visible: false
+    }
+
+    ColorOverlay {
+        anchors.fill: iconImage
+        source: iconImage
+        visible: root.hasIcon
+        color: Qt.rgba(root.textColor.r, root.textColor.g, root.textColor.b, 1.0)
+        opacity: root.textColor.a
+
+        Behavior on color {
+            ColorAnimation { duration: 200; easing.type: Easing.OutCubic }
+        }
+        Behavior on opacity {
+            NumberAnimation { duration: 200; easing.type: Easing.OutCubic }
+        }
+    }
+
     Text {
         id: label
         anchors.centerIn: parent
+        visible: !root.hasIcon
         text: root.text
         textFormat: Text.PlainText
         font.family: Metrics.fontMain

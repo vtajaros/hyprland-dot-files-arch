@@ -1,23 +1,108 @@
 #!/usr/bin/env bash
-# Wrapper for Spectacle-Hyprland: forces --new-instance (-i) for screenshot
-# launches so keybinds never exit early into a lingering instance, while
-# keeping the single D-Bus instance for recording start/stop toggles.
+# Wrapper for Spectacle-Hyprland:
+# - Keeps single D-Bus instance and default notifications for recording (-R/--record/--stop-recording)
+# - Runs -i directly for annotation editor (-E/--edit-existing)
+# - For screenshot captures: forces -i -n (silent), captures clipboard/saved file,
+#   re-hosts clipboard via wl-copy so it outlives Spectacle, and triggers Quickshell's
+#   Android-style flash + corner chip + screenshot drawer.
 # Restore original symlink with:
 #   ln -sfn /home/delata/Shared/Projects/hypr-spectacle/build/bin/spectacle /home/delata/.local/bin/spectacle-hypr
 SPECTACLE_HYPR_BIN="${SPECTACLE_HYPR_BIN:-/home/delata/Shared/Projects/hypr-spectacle/build/bin/spectacle}"
 
-use_new_instance=1
+mode="screenshot"
+is_recording=0
+is_edit=0
 for arg in "$@"; do
     case "$arg" in
         -R|--record|--record=*|--stop-recording)
-            use_new_instance=0
+            is_recording=1
             break
+            ;;
+        -E|--edit-existing|--edit-existing=*)
+            is_edit=1
+            ;;
+        -r|--region)
+            mode="region"
+            ;;
+        -m|--current)
+            mode="monitor"
+            ;;
+        -a|--activewindow|-u|--windowundercursor)
+            mode="window"
+            ;;
+        -f|--fullscreen)
+            mode="fullscreen"
             ;;
     esac
 done
 
-if [ "$use_new_instance" -eq 1 ]; then
-    exec "$SPECTACLE_HYPR_BIN" -i "$@"
-else
+if [ "$is_recording" -eq 1 ]; then
     exec "$SPECTACLE_HYPR_BIN" "$@"
 fi
+
+if [ "$is_edit" -eq 1 ]; then
+    exec "$SPECTACLE_HYPR_BIN" -i "$@"
+fi
+
+CACHE_DIR="$HOME/.cache/quickshell/screenshots"
+SAVED_DIR="$HOME/Pictures/Screenshots"
+mkdir -p "$CACHE_DIR"
+
+latest_saved_info() {
+    find "$SAVED_DIR" -maxdepth 1 -type f -name '*.png' -printf '%T@ %p\n' 2>/dev/null | sort -nr | head -n 1 || true
+}
+
+tmpd="$(mktemp -d)"
+watch_pid=""
+cleanup() {
+    if [ -n "$watch_pid" ]; then
+        kill "$watch_pid" 2>/dev/null || true
+    fi
+    rm -rf "$tmpd"
+}
+trap cleanup EXIT
+
+before_hash="$(wl-paste --type image/png 2>/dev/null | sha256sum | awk '{print $1}' || true)"
+before_saved="$(latest_saved_info)"
+
+# Scoped clipboard watcher catches Spectacle's image before Spectacle exits after 250ms
+wl-paste --type image/png --watch bash -c '
+    f="$1/latest.png.tmp"
+    cat > "$f" 2>/dev/null || exit 0
+    [ -s "$f" ] || { rm -f "$f"; exit 0; }
+    h="$(sha256sum "$f" | awk "{print \$1}")"
+    if [ "$h" != "$2" ]; then
+        mv -f "$f" "$1/captured.png"
+    else
+        rm -f "$f"
+    fi
+' _ "$tmpd" "$before_hash" >/dev/null 2>&1 &
+watch_pid=$!
+
+"$SPECTACLE_HYPR_BIN" -i -n "$@"
+rc=$?
+
+# Give wl-paste --watch a tiny moment to flush if Spectacle copied right before exiting
+sleep 0.08
+kill "$watch_pid" 2>/dev/null || true
+wait "$watch_pid" 2>/dev/null || true
+watch_pid=""
+
+after_saved="$(latest_saved_info)"
+saved_path=""
+if [ -n "$after_saved" ] && [ "$after_saved" != "$before_saved" ]; then
+    saved_path="${after_saved#* }"
+fi
+
+if [ -s "$tmpd/captured.png" ]; then
+    stamp="$(date +%Y%m%d_%H%M%S_%3N)"
+    cache_path="$CACHE_DIR/Capture_${stamp}.png"
+    mv -f "$tmpd/captured.png" "$cache_path"
+    wl-copy -t image/png < "$cache_path" >/dev/null 2>&1
+    ls -1t "$CACHE_DIR"/*.png 2>/dev/null | tail -n +21 | xargs -r rm -f || true
+    quickshell ipc call screenshots capture "$cache_path" "$mode" "$saved_path" >/dev/null 2>&1 || true
+elif [ -n "$saved_path" ] && [ -s "$saved_path" ]; then
+    quickshell ipc call screenshots capture "$saved_path" "$mode" "$saved_path" >/dev/null 2>&1 || true
+fi
+
+exit "$rc"

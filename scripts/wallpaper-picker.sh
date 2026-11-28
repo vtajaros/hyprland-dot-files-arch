@@ -8,6 +8,7 @@ set -u
 WALL_DIR="/mnt/BEWD/wallpaper bg/goated"
 DEFAULT_WALL="$WALL_DIR/wallhaven-9o2m18.png"
 STATE="$HOME/.cache/current_wallpaper"
+STATE_PATH="$HOME/.cache/current_wallpaper_path"
 THUMB_DIR="$HOME/.cache/wallpaper-thumbs"
 ENV_FILE="$HOME/.cache/matugen/hypr-colors.env"
 DEFAULTS="$HOME/.config/matugen/defaults/colors.css"
@@ -157,6 +158,10 @@ apply() {
     [ -f "$img" ] || { echo "No such file: $img" >&2; exit 1; }
     ensure_daemon || { echo "awww-daemon not responding" >&2; exit 1; }
 
+    # Update state symlink and inotify-watched path immediately so live previews react right away
+    ln -sfn "$img" "$STATE"
+    printf '%s\n' "$img" > "$STATE_PATH"
+
     if [ "$mode" = "instant" ]; then
         awww img "$img" --transition-type none
     else
@@ -198,7 +203,6 @@ apply() {
     systemctl --user try-restart walker.service >/dev/null 2>&1 &
     dunstctl reload >/dev/null 2>&1 || true
     killall -USR1 kitty 2>/dev/null || true
-    ln -sfn "$img" "$STATE"
 }
 
 make_thumbs() {

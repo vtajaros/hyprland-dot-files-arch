@@ -281,13 +281,20 @@ PanelWindow {
             BarIconSlot {
                 id: networkSlot
                 text: Network.icon
+                iconSource: Network.iconSource
+                iconSize: 15
+                alert: Network.isAlert
                 dimmed: Network.dimmed
                 tooltipText: Network.tooltip
+                onTooltipTextChanged: {
+                    if (hovered) barTooltip.show(networkSlot, tooltipText);
+                }
                 onHoverChanged: function(isHovered) {
                     if (isHovered) barTooltip.show(networkSlot, tooltipText);
                     else barTooltip.hide(networkSlot);
                 }
                 onClicked: Popups.toggle("network")
+                onMiddleClicked: Network.checkConnectivity(true)
                 onRightClicked: Quickshell.execDetached(["nm-connection-editor"])
             }
 

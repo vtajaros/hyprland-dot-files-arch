@@ -29,6 +29,25 @@ ShellRoot {
         }
     }
 
+    // Android-style screenshot shutter flash + shrinking thumbnail overlay
+    Variants {
+        model: Quickshell.screens
+
+        ScreenshotFlashOverlay {
+            required property var modelData
+            screen: modelData
+        }
+    }
+
+    // Bottom-right screenshot preview chip + Super+F1 screenshot drawer (primary screen)
+    ScreenshotChip {
+        screen: Quickshell.screens[0] || null
+    }
+
+    ScreenshotDrawer {
+        screen: Quickshell.screens[0] || null
+    }
+
     // Native right-side hardware popup cards (AudioCard, BluetoothCard, NetworkCard)
     // are instantiated inside Bar.qml directly anchored to their respective bar icon slots.
 
@@ -239,12 +258,17 @@ ShellRoot {
                 },
                 network: {
                     kind: Network.kind,
+                    connectivity: Network.connectivity,
+                    hasInternet: Network.hasInternet,
+                    isLimited: Network.isLimited,
+                    latencyMs: Network.latencyMs,
                     wifiEnabled: Network.wifiEnabled,
                     interfaceName: Network.interfaceName,
                     ssid: Network.ssid,
                     signalStrength: Network.signalStrength,
                     networksCount: Network.networks.length,
                     icon: Network.icon,
+                    iconSource: Network.iconSource.toString(),
                     tooltip: Network.tooltip
                 },
                 tray: {
@@ -254,6 +278,10 @@ ShellRoot {
                     activeName: Popups.activeName
                 }
             });
+        }
+        function checkNetwork(): string {
+            Network.checkConnectivity(true);
+            return status();
         }
         function stepVolume(delta: int): string {
             Audio.stepVolume(delta);
@@ -276,6 +304,28 @@ ShellRoot {
         function toggle(kind: string): string { return Osd.toggle(kind); }
         function status(): string { return Osd.statusJson(); }
         function hide(): string { Osd.hide(); return Osd.statusJson(); }
+    }
+
+    IpcHandler {
+        target: "screenshots"
+        function capture(path: string, mode: string, savedPath: string): string {
+            return Screenshots.capture(path, mode, savedPath);
+        }
+        function toggle(): string {
+            Screenshots.toggleDrawer();
+            return Screenshots.statusJson();
+        }
+        function open(): string {
+            Screenshots.openDrawer();
+            return Screenshots.statusJson();
+        }
+        function close(): string {
+            Screenshots.closeDrawer();
+            return Screenshots.statusJson();
+        }
+        function status(): string {
+            return Screenshots.statusJson();
+        }
     }
 
     // Pre-warm HKS window in the background so clicking the Power Menu gear opens it immediately

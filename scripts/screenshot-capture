@@ -1,0 +1,21 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+MODE="${1:-fullscreen}"
+CACHE_DIR="$HOME/.cache/quickshell/screenshots"
+mkdir -p "$CACHE_DIR"
+
+STAMP="$(date +%Y%m%d_%H%M%S_%3N)"
+CACHE_PATH="$CACHE_DIR/Capture_${STAMP}.png"
+
+# Capture first so the flash overlay is never included in the screenshot
+grim -t png "$CACHE_PATH"
+
+# Copy to Wayland clipboard (redirected so wl-copy daemon does not hold stdout/stderr open)
+wl-copy -t image/png < "$CACHE_PATH" >/dev/null 2>&1
+
+# Prune rolling cache to the 20 newest captures
+ls -1t "$CACHE_DIR"/*.png 2>/dev/null | tail -n +21 | xargs -r rm -f || true
+
+# Trigger Quickshell flash + shrinking thumbnail + corner chip
+quickshell ipc call screenshots capture "$CACHE_PATH" "$MODE" "" >/dev/null 2>&1 || true
