@@ -341,13 +341,13 @@ PanelWindow {
             Item {
                 id: trayContainer
                 visible: Tray.count > 0
-                implicitWidth: visible ? (trayRow.implicitWidth + 12) : 0
+                implicitWidth: visible ? trayRow.implicitWidth : 0
                 implicitHeight: Metrics.barHeight
 
                 Row {
                     id: trayRow
                     anchors.centerIn: parent
-                    spacing: 4
+                    spacing: 0
 
                     Repeater {
                         model: Tray.items
@@ -355,7 +355,7 @@ PanelWindow {
                         Item {
                             id: trayItemDelegate
                             required property var modelData
-                            width: 24
+                            width: trayItemDelegate.isMono ? 24 : 26
                             height: Metrics.barHeight
 
                             readonly property bool isMono: Tray.isMonochrome(trayItemDelegate.modelData)
