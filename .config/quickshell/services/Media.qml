@@ -60,6 +60,60 @@ Singleton {
         return shortName.split(".")[0].toLowerCase();
     }
 
+    function _matchBrowserOrPlayer(text) {
+        var s = String(text || "");
+        if (!s) return null;
+        if (/brave/i.test(s)) return { key: "brave", name: "Brave", icon: "\uDB81\uDD9F", isBrowser: true }; // 󰖟
+        if (/vivaldi/i.test(s)) return { key: "vivaldi", name: "Vivaldi", icon: "\uDB81\uDD9F", isBrowser: true };
+        if (/opera/i.test(s)) return { key: "opera", name: "Opera", icon: "\uDB81\uDD9F", isBrowser: true };
+        if (/(?:microsoft-?edge|msedge|\bedge\b)/i.test(s)) return { key: "edge", name: "Edge", icon: "\uDB80\uDDE9", isBrowser: true }; // 󰇩
+        if (/(?:zen-?browser|\bzen\b)/i.test(s)) return { key: "zen", name: "Zen", icon: "\uDB80\uDE39", isBrowser: true };
+        if (/librewolf/i.test(s)) return { key: "librewolf", name: "LibreWolf", icon: "\uDB80\uDE39", isBrowser: true };
+        if (/waterfox/i.test(s)) return { key: "waterfox", name: "Waterfox", icon: "\uDB80\uDE39", isBrowser: true };
+        if (/(?:firefox|mozilla)/i.test(s)) return { key: "firefox", name: "Firefox", icon: "\uDB80\uDE39", isBrowser: true }; // 󰈹
+        if (/(?:google-?chrome|\bchrome\b)/i.test(s)) return { key: "chrome", name: "Chrome", icon: "\uDB80\uDEAF", isBrowser: true }; // 󰊯
+        if (/chromium/i.test(s)) return { key: "chromium", name: "Chromium", icon: "\uDB80\uDEAF", isBrowser: true }; // 󰊯
+        if (/spotify/i.test(s)) return { key: "spotify", name: "Spotify", icon: "\uDB81\uDCC7", isBrowser: false }; // 󰓇
+        if (/\bmpv\b/i.test(s)) return { key: "mpv", name: "mpv", icon: "\uDB81\uDC39", isBrowser: false }; // 󰐹
+        if (/\bvlc\b/i.test(s)) return { key: "vlc", name: "VLC", icon: "\uDB81\uDD7C", isBrowser: false }; // 󰕼
+        return null;
+    }
+
+    function _detectPlayerInfo(p) {
+        if (!p) {
+            return { key: "", name: "No Player", icon: "\uDB80\uDF86", isBrowser: false, isPbi: false };
+        }
+        var base = _playerBaseName(p);
+        var isPbi = base.indexOf("plasma-browser-integration") !== -1;
+        var desktopEntry = String(p.desktopEntry || "");
+        var identity = String(p.identity || "");
+
+        // 1. Check authoritative MPRIS DesktopEntry and Identity first (e.g. Brave vs Firefox)
+        var matched = _matchBrowserOrPlayer(desktopEntry) || _matchBrowserOrPlayer(identity);
+
+        // 2. Fall back to D-Bus short/base name if not generic plasma-browser-integration
+        if (!matched && !isPbi) {
+            matched = _matchBrowserOrPlayer(_playerShortName(p));
+        }
+
+        if (matched) {
+            return {
+                key: matched.key,
+                name: matched.name,
+                icon: matched.icon,
+                isBrowser: matched.isBrowser,
+                isPbi: isPbi
+            };
+        }
+
+        if (isPbi) {
+            return { key: "browser", name: "Browser", icon: "\uDB81\uDD9F", isBrowser: true, isPbi: true };
+        }
+
+        var fallbackName = identity || (base ? (base.charAt(0).toUpperCase() + base.slice(1)) : "Player");
+        return { key: base || fallbackName.toLowerCase(), name: fallbackName, icon: "\uDB80\uDF86", isBrowser: false, isPbi: false };
+    }
+
     function _decodeLocalPath(url) {
         if (!url) return "";
         var s = String(url).trim();
@@ -186,13 +240,9 @@ Singleton {
         rawTitle = cleaned.title;
         rawArtist = cleaned.artist;
 
-        var base = _playerBaseName(p);
-        if (!rawTitle && !rawArtist && base) {
-            if (base === "vlc") rawTitle = "VLC";
-            else if (base === "mpv") rawTitle = "mpv";
-            else if (base.indexOf("spotify") !== -1) rawTitle = "Spotify";
-            else if (base.indexOf("plasma-browser-integration") !== -1) rawTitle = "Firefox";
-            else rawTitle = base.charAt(0).toUpperCase() + base.slice(1);
+        var info = _detectPlayerInfo(p);
+        if (!rawTitle && !rawArtist && info.name) {
+            rawTitle = info.name;
         }
 
         return {
@@ -219,11 +269,12 @@ Singleton {
         }
 
         var base = _playerBaseName(p);
-        if (base === "spotify" || base === "mpv" || base === "vlc") {
+        var info = _detectPlayerInfo(p);
+        if (info.key === "spotify" || info.key === "mpv" || info.key === "vlc") {
             score += 300;
-        } else if (base.indexOf("plasma-browser-integration") !== -1) {
+        } else if (info.isPbi) {
             score += 250;
-        } else if (base === "firefox" || base === "chrome" || base === "chromium" || base === "brave") {
+        } else if (info.isBrowser) {
             score += 50;
         }
 
@@ -234,7 +285,7 @@ Singleton {
         var lowerTitle = meta.title.toLowerCase();
         if (lowerTitle.indexOf(" - playlist by ") !== -1) {
             score -= 400;
-        } else if (meta.title && lowerTitle !== base) {
+        } else if (meta.title && lowerTitle !== base && lowerTitle !== info.key) {
             score += 50;
         }
 
@@ -265,25 +316,27 @@ Singleton {
         }
         if (dedup.length === 0) dedup = list.slice();
 
-        // 2. Prefer plasma-browser-integration over raw browser MPRIS so YouTube seeking/position works accurately
-        var hasPbi = false;
+        // 2. Hide a raw browser MPRIS entry only when plasma-browser-integration represents that same browser
+        var pbiBrowserKeys = {};
+        var hasPbiBrowser = false;
         for (var k = 0; k < dedup.length; k++) {
-            if (_playerBaseName(dedup[k]).indexOf("plasma-browser-integration") !== -1) {
-                hasPbi = true;
-                break;
+            var pInfo = _detectPlayerInfo(dedup[k]);
+            if (pInfo.isPbi && pInfo.isBrowser && pInfo.key !== "browser") {
+                pbiBrowserKeys[pInfo.key] = true;
+                hasPbiBrowser = true;
             }
         }
-        if (hasPbi) {
-            var withoutRawBrowsers = [];
+        if (hasPbiBrowser) {
+            var withoutDuplicateBrowsers = [];
             for (var m = 0; m < dedup.length; m++) {
-                var b = _playerBaseName(dedup[m]);
-                if (b === "firefox" || b === "brave" || b === "chrome" || b === "chromium") {
+                var dInfo = _detectPlayerInfo(dedup[m]);
+                if (!dInfo.isPbi && dInfo.isBrowser && pbiBrowserKeys[dInfo.key]) {
                     continue;
                 }
-                withoutRawBrowsers.push(dedup[m]);
+                withoutDuplicateBrowsers.push(dedup[m]);
             }
-            if (withoutRawBrowsers.length > 0) {
-                dedup = withoutRawBrowsers;
+            if (withoutDuplicateBrowsers.length > 0) {
+                dedup = withoutDuplicateBrowsers;
             }
         }
 
@@ -384,17 +437,13 @@ Singleton {
     function formatPlayerName(p) {
         var target = p || root.activePlayer;
         if (!target) return "No Player";
-        var base = _playerBaseName(target);
+        var info = _detectPlayerInfo(target);
         var meta = _extractTrackMeta(target);
-        if (_isSpotifyWeb(target, meta) || base.indexOf("spotify") !== -1) return "Spotify";
+        if (_isSpotifyWeb(target, meta) || info.key === "spotify") return "Spotify";
         if (_isYouTubeWeb(target, meta)) {
             return String(meta.url || "").toLowerCase().indexOf("music.youtube.com") !== -1 ? "YT Music" : "YouTube";
         }
-        if (base.indexOf("plasma-browser-integration") !== -1) return "Firefox";
-        if (base === "vlc") return "VLC";
-        if (base === "mpv") return "mpv";
-        if (!base) return String(target.identity || "Player");
-        return base.charAt(0).toUpperCase() + base.slice(1);
+        return info.name;
     }
 
     function playerIconFor(p, forBarPill) {
@@ -404,16 +453,11 @@ Singleton {
         if (forBarPill && !isPl) {
             return "\uf04c"; //  classic FontAwesome pause icon in bar pill
         }
-        var base = _playerBaseName(target);
+        var info = _detectPlayerInfo(target);
         var meta = _extractTrackMeta(target);
-        if (_isSpotifyWeb(target, meta) || base.indexOf("spotify") !== -1) return "\uDB81\uDCC7"; // 󰓇 (nf-md-spotify U+F04C7)
+        if (_isSpotifyWeb(target, meta) || info.key === "spotify") return "\uDB81\uDCC7"; // 󰓇 (nf-md-spotify U+F04C7)
         if (_isYouTubeWeb(target, meta)) return "\uDB81\uDDC3"; // 󰗃 (nf-md-youtube U+F05C3)
-        if (base.indexOf("firefox") !== -1 || base.indexOf("plasma-browser-integration") !== -1) return "\uDB80\uDE39"; // 󰈹
-        if (base.indexOf("mpv") !== -1) return "\uDB81\uDC39"; // 󰐹
-        if (base.indexOf("vlc") !== -1) return "\uDB81\uDD7C"; // 󰕼
-        if (base.indexOf("brave") !== -1) return "\uDB81\uDD9F"; // 󰖟
-        if (base.indexOf("chrome") !== -1 || base.indexOf("chromium") !== -1) return "\uDB80\uDEAF"; // 󰊯
-        return "\uDB80\uDF86"; // 󰎆
+        return info.icon;
     }
 
     readonly property bool isPlaying: activePlayer

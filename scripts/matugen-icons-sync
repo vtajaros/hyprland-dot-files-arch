@@ -3,7 +3,7 @@
 # Usage: matugen-icons-sync [--force]
 set -euo pipefail
 
-COLORS="$HOME/.config/waybar/colors.css"
+COLORS="$HOME/.config/quickshell/theme/colors.json"
 TEMPLATE="$HOME/.local/share/icons/.papirus-template"
 THEME="$HOME/.local/share/icons/Papirus-Dynamic"
 STAMP="$HOME/.cache/matugen-icons-sync.accent"
@@ -11,8 +11,8 @@ STAMP="$HOME/.cache/matugen-icons-sync.accent"
 [ -d "$TEMPLATE" ] || { echo "missing template: $TEMPLATE" >&2; exit 1; }
 
 # a) current accent
-accent=$(sed -nE 's/^@define-color[[:space:]]+accent[[:space:]]+(#[0-9a-fA-F]{6}).*/\1/p' "$COLORS" | head -n1)
-[ -n "$accent" ] || { echo "no @accent found in $COLORS" >&2; exit 1; }
+accent=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1])).get("accent",""))' "$COLORS" 2>/dev/null || true)
+[[ "$accent" =~ ^#[0-9a-fA-F]{6}$ ]] || { echo "no accent found in $COLORS" >&2; exit 1; }
 accent=$(printf '%s' "$accent" | tr 'A-F' 'a-f')
 
 if [ "${1:-}" != "--force" ] && [ -f "$STAMP" ] && [ "$(cat "$STAMP")" = "$accent" ] && [ -d "$THEME/48x48" ]; then

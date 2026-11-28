@@ -1,9 +1,5 @@
 [config]
 
-[templates.waybar]
-input_path = "~/.config/matugen/templates/waybar-colors.css"
-output_path = "~/.config/waybar/colors.css"
-
 [templates.dunst]
 input_path = "~/.config/matugen/templates/dunst-colors.conf"
 output_path = "~/.config/dunst/dunstrc.d/90-matugen.conf"
@@ -37,7 +33,7 @@ input_path = "~/.config/matugen/templates/quickshell-colors.json"
 output_path = "~/.config/quickshell/theme/colors.json"
 
 [templates.walker]
-input_path = "~/.config/matugen/templates/waybar-colors.css"
+input_path = "~/.config/matugen/templates/gtk-colors.css"
 output_path = "~/.config/walker/themes/matugen/colors.css"
 
 

@@ -1,28 +1,17 @@
 #!/usr/bin/env bash
 # =============================================================================
-# Interactive Wi-Fi Discovery Menu
-# Triggered from Waybar network pill
+# Interactive Wi-Fi Discovery Menu (Rofi)
 # =============================================================================
 set -u
 
-# 1. Toggle check: if already running (wifi-popup or rofi), kill it and exit cleanly
-if pgrep -f "wifi-popup.py" >/dev/null 2>&1; then
-    pkill -f "wifi-popup.py"
-    exit 0
-fi
+# 1. Toggle check: if already running, kill it and exit cleanly
 if pgrep -x rofi >/dev/null 2>&1; then
     pkill -x rofi
     exit 0
 fi
 
-# 2. Option A (Preferred): PyGObject GTK3 popup matching calendar & mpris popups
-WIFI_POPUP="$HOME/.config/waybar/scripts/wifi-popup.py"
-if [ "${1:-}" != "--rofi" ] && [ -f "$WIFI_POPUP" ]; then
-    exec python3 "$WIFI_POPUP" "$@"
-fi
-
 # -----------------------------------------------------------------------------
-# Rofi Fallback Mode (with tight 8px vertical offset below Waybar)
+# Rofi Menu (with tight 8px vertical offset below top bar)
 # -----------------------------------------------------------------------------
 THEME="$HOME/.config/rofi/wifi.rasi"
 ROFI_POS=(

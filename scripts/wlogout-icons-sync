@@ -5,7 +5,7 @@
 # =============================================================================
 set -euo pipefail
 
-COLORS="$HOME/.config/waybar/colors.css"
+COLORS="$HOME/.config/quickshell/theme/colors.json"
 WLOGOUT_DIR="$HOME/.config/wlogout"
 ICONS_DIR="$WLOGOUT_DIR/icons"
 TEMPLATES_DIR="$WLOGOUT_DIR/templates"
@@ -38,7 +38,7 @@ done
 
 if [ -z "$accent" ]; then
     if [ -f "$COLORS" ]; then
-        accent=$(sed -nE 's/^@define-color[[:space:]]+accent[[:space:]]+(#[0-9a-fA-F]{6}).*/\1/p' "$COLORS" | head -n1)
+        accent=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1])).get("accent",""))' "$COLORS" 2>/dev/null || true)
     fi
 fi
 

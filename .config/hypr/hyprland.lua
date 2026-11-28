@@ -488,44 +488,6 @@ hl.windowrulev2('float',        'title:' .. util_title)
 hl.windowrulev2('size 900 650', 'title:' .. util_title)
 hl.windowrulev2('center',       'title:' .. util_title)
 
--- Waybar Calendar Popup: float centered directly below the top Waybar clock on all workspaces
-hl.windowrulev2('float',           'class:^(waybar-calendar-popup|calendar-popup\\.py)$')
-hl.windowrulev2('move 50%-174 56', 'class:^(waybar-calendar-popup|calendar-popup\\.py)$')
-hl.windowrulev2('float',           'title:^Waybar Calendar$')
-hl.windowrulev2('move 50%-174 56', 'title:^Waybar Calendar$')
-
--- Waybar MPRIS Media Player Popup: float below Waybar mpris capsule on the right
-hl.windowrulev2('float',        'class:^(waybar-mpris-popup|mpris-popup\\.py)$')
-hl.windowrulev2('size 465 225', 'class:^(waybar-mpris-popup|mpris-popup\\.py)$')
-hl.windowrulev2('move 100%-520 56', 'class:^(waybar-mpris-popup|mpris-popup\\.py)$')
-hl.windowrulev2('float',        'title:^Waybar Media Player$')
-hl.windowrulev2('size 465 225', 'title:^Waybar Media Player$')
-hl.windowrulev2('move 100%-520 56', 'title:^Waybar Media Player$')
-
--- Waybar Wi-Fi Popup: float below Waybar network pill on the right
-hl.windowrulev2('float',           'class:^(waybar-wifi-popup|wifi-popup\\.py)$')
-hl.windowrulev2('size 340 380',    'class:^(waybar-wifi-popup|wifi-popup\\.py)$')
-hl.windowrulev2('move 100%-354 56', 'class:^(waybar-wifi-popup|wifi-popup\\.py)$')
-hl.windowrulev2('float',           'title:^Waybar Wi-Fi$')
-hl.windowrulev2('size 340 380',    'title:^Waybar Wi-Fi$')
-hl.windowrulev2('move 100%-354 56', 'title:^Waybar Wi-Fi$')
-
--- Waybar Bluetooth Popup: float below Waybar hardware pill on the right
-hl.windowrulev2('float',           'class:^(waybar-bluetooth-popup|bluetooth-popup\\.py)$')
-hl.windowrulev2('size 340 400',    'class:^(waybar-bluetooth-popup|bluetooth-popup\\.py)$')
-hl.windowrulev2('move 100%-354 56', 'class:^(waybar-bluetooth-popup|bluetooth-popup\\.py)$')
-hl.windowrulev2('float',           'title:^Waybar Bluetooth$')
-hl.windowrulev2('size 340 400',    'title:^Waybar Bluetooth$')
-hl.windowrulev2('move 100%-354 56', 'title:^Waybar Bluetooth$')
-
--- Waybar Volume Mixer Popup: float below Waybar hardware pill on the right
-hl.windowrulev2('float',           'class:^(waybar-volume-mixer|volume-mixer-popup\\.py)$')
-hl.windowrulev2('size 360 460',    'class:^(waybar-volume-mixer|volume-mixer-popup\\.py)$')
-hl.windowrulev2('move 100%-374 56', 'class:^(waybar-volume-mixer|volume-mixer-popup\\.py)$')
-hl.windowrulev2('float',           'title:^Waybar Volume Mixer$')
-hl.windowrulev2('size 360 460',    'title:^Waybar Volume Mixer$')
-hl.windowrulev2('move 100%-374 56', 'title:^Waybar Volume Mixer$')
-
 -- Pavucontrol: ample height & width so stream labels and bottom dropdown are never truncated
 hl.windowrulev2('float',        'class:^(org\\.pulseaudio\\.pavucontrol|pavucontrol)$')
 hl.windowrulev2('size 960 740', 'class:^(org\\.pulseaudio\\.pavucontrol|pavucontrol)$')

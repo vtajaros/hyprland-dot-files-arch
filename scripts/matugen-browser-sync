@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Sync Matugen dark palette from ~/.config/waybar/colors.css to ~/.cache/wal/colors.json and Pywalfox."""
+"""Sync Matugen dark palette from ~/.config/quickshell/theme/colors.json to ~/.cache/wal/colors.json and Pywalfox."""
 
 from __future__ import annotations
 
@@ -11,7 +11,7 @@ import subprocess
 import tempfile
 from pathlib import Path
 
-COLORS_CSS = Path.home() / ".config/waybar/colors.css"
+COLORS_JSON = Path.home() / ".config/quickshell/theme/colors.json"
 WALLPAPER_LINK = Path.home() / ".cache/current_wallpaper"
 WAL_COLORS_JSON = Path.home() / ".cache/wal/colors.json"
 
@@ -27,16 +27,20 @@ DEFAULTS = {
     "critical": "#cc241d",
 }
 
-DEFINE_RE = re.compile(r"^@define-color\s+([A-Za-z0-9_-]+)\s+(#[0-9a-fA-F]{6})\s*;")
+HEX_RE = re.compile(r"^#[0-9a-fA-F]{6}$")
 
 
-def parse_colors_css(path: Path) -> dict[str, str]:
+def load_colors_json(path: Path) -> dict[str, str]:
     colors = dict(DEFAULTS)
     if path.is_file():
-        for line in path.read_text(encoding="utf-8", errors="replace").splitlines():
-            m = DEFINE_RE.match(line.strip())
-            if m:
-                colors[m.group(1)] = m.group(2).lower()
+        try:
+            data = json.loads(path.read_text(encoding="utf-8", errors="replace"))
+            if isinstance(data, dict):
+                for key, val in data.items():
+                    if isinstance(val, str) and HEX_RE.match(val.strip()):
+                        colors[key] = val.strip().lower()
+        except (OSError, json.JSONDecodeError):
+            pass
     return colors
 
 
@@ -65,7 +69,7 @@ def atomic_write(path: Path, text: str) -> None:
 
 
 def main() -> int:
-    c = parse_colors_css(COLORS_CSS)
+    c = load_colors_json(COLORS_JSON)
     payload = {
         "wallpaper": resolve_wallpaper(WALLPAPER_LINK),
         "alpha": "100",

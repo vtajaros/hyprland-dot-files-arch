@@ -109,14 +109,6 @@ bool saveJsonFile(const QString &path, const QJsonObject &obj) {
     return file.commit();
 }
 
-void syncLegacyIfPresent(const QString &primaryPath, const QJsonObject &events) {
-    QString home = QDir::homePath();
-    QString legacyPath = home + "/.config/waybar/scripts/calendar-events.json";
-    if (primaryPath != legacyPath && QFile::exists(legacyPath)) {
-        saveJsonFile(legacyPath, events);
-    }
-}
-
 int cmdSync(const QString &regionCode, int startYear, int endYear, const QString &jsonPath, bool removeOldFirst) {
     KHolidays::HolidayRegion region(regionCode);
     if (!region.isValid()) {
@@ -174,7 +166,6 @@ int cmdSync(const QString &regionCode, int startYear, int endYear, const QString
         std::cerr << "Failed to save json: " << jsonPath.toStdString() << std::endl;
         return 1;
     }
-    syncLegacyIfPresent(jsonPath, events);
 
     QJsonObject res;
     res["status"] = "ok";
@@ -216,7 +207,6 @@ int cmdRemove(const QString &jsonPath) {
         std::cerr << "Failed to save json: " << jsonPath.toStdString() << std::endl;
         return 1;
     }
-    syncLegacyIfPresent(jsonPath, events);
 
     QJsonObject res;
     res["status"] = "ok";

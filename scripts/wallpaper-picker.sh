@@ -23,14 +23,13 @@ ensure_daemon() {
 
 # Reject palettes whose background is bright (keeps bars/notifications dark & readable)
 palette_ok() {
-    python3 - "$HOME/.config/waybar/colors.css" <<'EOF'
-import re, sys
-css = open(sys.argv[1]).read()
+    python3 - "$HOME/.config/quickshell/theme/colors.json" <<'EOF'
+import json, sys
+c = json.load(open(sys.argv[1]))
 def lum(h):
     r, g, b = [int(h[i:i+2], 16) / 255 for i in (1, 3, 5)]
     f = lambda c: c / 12.92 if c <= 0.03928 else ((c + 0.055) / 1.055) ** 2.4
     return 0.2126 * f(r) + 0.7152 * f(g) + 0.0722 * f(b)
-c = dict(re.findall(r"@define-color\s+(\w+)\s+(#[0-9a-fA-F]{6})", css))
 ratio = lambda a, b: (max(lum(a), lum(b)) + 0.05) / (min(lum(a), lum(b)) + 0.05)
 ok = lum(c["bg"]) < 0.05 and ratio(c["fg"], c["bg"]) >= 7 and ratio(c["accent"], c["bg"]) >= 4.5
 sys.exit(0 if ok else 1)
@@ -38,7 +37,6 @@ EOF
 }
 
 use_defaults() {
-    cp "$DEFAULTS" "$HOME/.config/waybar/colors.css"
     mkdir -p "$HOME/.config/quickshell/theme"
     cp "$HOME/.config/matugen/defaults/quickshell-colors.json" "$HOME/.config/quickshell/theme/colors.json" 2>/dev/null || true
     mkdir -p "$HOME/.config/walker/themes/matugen"

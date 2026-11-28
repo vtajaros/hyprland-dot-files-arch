@@ -7,7 +7,6 @@ Singleton {
     id: root
 
     readonly property string dataPath: Quickshell.env("HOME") + "/.config/quickshell/data/calendar-events.json"
-    readonly property string waybarLegacyPath: Quickshell.env("HOME") + "/.config/waybar/scripts/calendar-events.json"
 
     property var events: ({})
     property int revision: 0
@@ -30,7 +29,6 @@ Singleton {
         var serialized = JSON.stringify(root.events, null, 2) + "\n";
         _savingInternally = true;
         eventsFile.setText(serialized);
-        legacyEventsFile.setText(serialized);
         _savingInternally = false;
         root.revision++;
     }
@@ -95,12 +93,5 @@ Singleton {
                 eventsFile.reload();
             }
         }
-    }
-
-    FileView {
-        id: legacyEventsFile
-        path: root.waybarLegacyPath
-        watchChanges: false
-        atomicWrites: true
     }
 }
