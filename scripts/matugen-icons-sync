@@ -1,91 +1,408 @@
-#!/usr/bin/env bash
-# Recolor the Papirus-Dynamic icon theme to the current Matugen @accent.
-# Usage: matugen-icons-sync [--force]
-set -euo pipefail
+#!/usr/bin/env python3
+"""Recolor the Papirus-Dynamic icon theme to the current Matugen @accent.
 
-COLORS="$HOME/.config/quickshell/theme/colors.json"
-TEMPLATE="$HOME/.local/share/icons/.papirus-template"
-THEME="$HOME/.local/share/icons/Papirus-Dynamic"
-STAMP="$HOME/.cache/matugen-icons-sync.accent"
+Usage: matugen-icons-sync [--force]
+"""
 
-[ -d "$TEMPLATE" ] || { echo "missing template: $TEMPLATE" >&2; exit 1; }
+from __future__ import annotations
 
-# a) current accent
-accent=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1])).get("accent",""))' "$COLORS" 2>/dev/null || true)
-[[ "$accent" =~ ^#[0-9a-fA-F]{6}$ ]] || { echo "no accent found in $COLORS" >&2; exit 1; }
-accent=$(printf '%s' "$accent" | tr 'A-F' 'a-f')
+import fcntl
+import json
+import multiprocessing as mp
+import os
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
 
-if [ "${1:-}" != "--force" ] && [ -f "$STAMP" ] && [ "$(cat "$STAMP")" = "$accent" ] && [ -d "$THEME/48x48" ]; then
-    exit 0
-fi
+COLORS = Path.home() / ".config/quickshell/theme/colors.json"
+TEMPLATE = Path.home() / ".local/share/icons/.papirus-template"
+THEME = Path.home() / ".local/share/icons/Papirus-Dynamic"
+STAMP = Path.home() / ".cache/matugen-icons-sync.accent"
+LOCK_FILE = Path.home() / ".cache/matugen-icons-sync.lock"
+RECOLOR_CACHE = Path.home() / ".cache/matugen-icons-sync.recolor-list.json"
+ICON_CACHE_KCACHE = Path.home() / ".cache/icon-cache.kcache"
+DUNST_HEADSET = Path.home() / ".config/dunst/icons/audio-headset-accent.svg"
+WLOGOUT_SYNC = Path.home() / ".local/bin/wlogout-icons-sync"
+GTK_RELOAD_LOCK = Path.home() / ".cache/gtk-icon-reload.lock"
 
-# b) darker (-20%) and lighter (+35% toward white) shades
-r=$((16#${accent:1:2})); g=$((16#${accent:3:2})); b=$((16#${accent:5:2}))
-dark=$(printf '#%02x%02x%02x' $((r*80/100)) $((g*80/100)) $((b*80/100)))
-light=$(printf '#%02x%02x%02x' $((r+(255-r)*35/100)) $((g+(255-g)*35/100)) $((b+(255-b)*35/100)))
-glyph="#1d1d1d"
+HEX_RE = re.compile(r"^#[0-9a-fA-F]{6}$")
+DUNST_FILL_RE = re.compile(r'fill="#[0-9a-fA-F]{6}"')
 
-# c) fresh copy of the pristine template, then recolor
-for s in "$TEMPLATE"/*/; do
-    n=$(basename "$s")
-    mkdir -p "$THEME/$n"
-    cp -a "$s." "$THEME/$n/"
-done
+SOURCE_HEX_COLORS = (
+    "#5294e2", "#4877b1", "#1d344f",
+    "#4bae4f", "#4caf50", "#66bb6a", "#009688", "#388e3c",
+    "#ff9800", "#fe9700", "#ab47bc", "#9c27b0", "#9c40d3",
+    "#f57c00", "#ffbd63",
+    "#607d8b", "#455a64", "#546e7a", "#4d646f", "#59737f",
+    "#7e57c2", "#5e35b1", "#7282d9",
+)
+SCAN_HEX_RE = re.compile("|".join(re.escape(c) for c in SOURCE_HEX_COLORS), re.IGNORECASE)
 
-sedscript=$(mktemp)
-whitescript=$(mktemp); trap 'rm -f "$sedscript" "$whitescript"' EXIT
-{
-    # folders: front/back/glyph (white paper tab #e4e4e4 stays)
-    echo "s/#5294e2/$accent/Ig; s/#4877b1/$dark/Ig; s/#1d344f/$glyph/Ig"
-    # archive green
-    for c in 4bae4f 4caf50 66bb6a 009688; do echo "s/#$c/$accent/Ig"; done
-    for c in 388e3c; do echo "s/#$c/$dark/Ig"; done
-    # audio / media orange & purple
-    for c in ff9800 fe9700 ab47bc 9c27b0 9c40d3; do echo "s/#$c/$accent/Ig"; done
-    echo "s/#f57c00/$dark/Ig; s/#ffbd63/$light/Ig"
-    # executable / binary slate
-    for c in 607d8b 455a64 546e7a; do echo "s/#$c/$accent/Ig"; done
-    echo "s/#4d646f/$dark/Ig; s/#59737f/$dark/Ig"
-    # network purple/blue
-    echo "s/#7e57c2/$accent/Ig; s/#5e35b1/$dark/Ig; s/#7282d9/$accent/Ig"
-} > "$sedscript"
-find "$THEME" -name '*.svg' -print0 | xargs -0 -r sed -i -f "$sedscript"
+# Globals populated before fork() for worker processes
+_WORKER_REPL_MAP: dict[str, str] = {}
+_WORKER_HEX_RE: re.Pattern[str] = SCAN_HEX_RE
+_WORKER_WHITE_MAP: dict[str, str] = {}
+_WORKER_WHITE_RE: re.Pattern[str] | None = None
 
-# Recolor Papirus-white places SVGs (e.g. inode-directory, stock_folder, folder-home)
-{
-    echo "s/fill:#e4e4e4/fill:$accent/Ig"
-    echo "s/fill:#cccccc/fill:$dark/Ig"
-    echo "s/fill:#4f4f4f/fill:$glyph/Ig"
-    echo 's/style="fill:#ffffff"/style="fill:#e4e4e4"/Ig'
-} > "$whitescript"
-find "$THEME" -path '*/places/*.svg' -exec grep -lZ 'fill:#cccccc' {} + | xargs -0 -r sed -i -f "$whitescript"
 
-if [ -f "$THEME/16x16/places/folder.svg" ]; then
-    cp -f "$THEME/16x16/places/folder.svg" "$THEME/16x16/places/inode-directory.svg"
-fi
+def atomic_write_bytes(path: Path, data: bytes) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    fd, tmp_name = tempfile.mkstemp(prefix=f".{path.name}.", dir=str(path.parent))
+    try:
+        with os.fdopen(fd, "wb") as f:
+            f.write(data)
+        os.replace(tmp_name, path)
+    except BaseException:
+        try:
+            os.unlink(tmp_name)
+        except OSError:
+            pass
+        raise
 
-# d) icon cache
-gtk-update-icon-cache -f -t "$THEME" >/dev/null 2>&1 || true
-rm -f "$HOME/.cache/icon-cache.kcache"
 
-# Update dunst custom accent icons
-DUNST_HEADSET="$HOME/.config/dunst/icons/audio-headset-accent.svg"
-if [ -f "$DUNST_HEADSET" ]; then
-    sed -i -E "s/fill=\"#[0-9a-fA-F]{6}\"/fill=\"$accent\"/g" "$DUNST_HEADSET"
-fi
+def atomic_write_text(path: Path, text: str) -> None:
+    atomic_write_bytes(path, text.encode("utf-8"))
 
-# Update wlogout custom accent icons
-if [ -x "$HOME/.local/bin/wlogout-icons-sync" ]; then
-    "$HOME/.local/bin/wlogout-icons-sync" "$accent" >/dev/null 2>&1 || true
-fi
 
-mkdir -p "$(dirname "$STAMP")"; printf '%s' "$accent" > "$STAMP"
+def read_accent() -> str:
+    try:
+        data = json.loads(COLORS.read_text(encoding="utf-8", errors="replace"))
+        accent = data.get("accent", "") if isinstance(data, dict) else ""
+    except (OSError, json.JSONDecodeError):
+        accent = ""
+    if not isinstance(accent, str) or not HEX_RE.match(accent.strip()):
+        print(f"no accent found in {COLORS}", file=sys.stderr)
+        raise SystemExit(1)
+    return accent.strip().lower()
 
-# e) notify running GTK/KDE apps to reload the icon theme live without quitting
-xfconf-query -c xsettings -p /Net/IconThemeName -s "Papirus-Dark" 2>/dev/null || true
-gsettings set org.gnome.desktop.interface icon-theme "Papirus-Dark" 2>/dev/null || true
-sleep 0.2
-xfconf-query -c xsettings -p /Net/IconThemeName -s "Papirus-Dynamic" 2>/dev/null || true
-gsettings set org.gnome.desktop.interface icon-theme "Papirus-Dynamic" 2>/dev/null || true
-dbus-send --type=signal /KGlobalSettings org.kde.KGlobalSettings.notifyChange int32:4 int32:0 >/dev/null 2>&1 || true
-echo "Papirus-Dynamic: accent $accent  dark $dark  light $light"
+
+def compute_shades(accent: str) -> tuple[str, str, str]:
+    r = int(accent[1:3], 16)
+    g = int(accent[3:5], 16)
+    b = int(accent[5:7], 16)
+    dark = f"#{r * 80 // 100:02x}{g * 80 // 100:02x}{b * 80 // 100:02x}"
+    light = (
+        f"#{r + (255 - r) * 35 // 100:02x}"
+        f"{g + (255 - g) * 35 // 100:02x}"
+        f"{b + (255 - b) * 35 // 100:02x}"
+    )
+    return dark, light, "#1d1d1d"
+
+
+def seed_missing_theme_files(force: bool) -> None:
+    THEME.mkdir(parents=True, exist_ok=True)
+    for entry in TEMPLATE.iterdir():
+        if not entry.is_dir():
+            continue
+        dst_root = THEME / entry.name
+        if not dst_root.exists():
+            shutil.copytree(entry, dst_root, symlinks=True)
+        elif force:
+            for root, dirs, files in os.walk(entry):
+                rel = os.path.relpath(root, entry)
+                target_dir = dst_root if rel == "." else dst_root / rel
+                target_dir.mkdir(parents=True, exist_ok=True)
+                for d in dirs:
+                    (target_dir / d).mkdir(exist_ok=True)
+                for fn in files:
+                    dst_file = target_dir / fn
+                    if not dst_file.exists():
+                        shutil.copy2(os.path.join(root, fn), dst_file)
+
+
+def load_or_build_recolor_list(force: bool) -> list[tuple[str, bool]]:
+    tmpl_mtime_ns = TEMPLATE.stat().st_mtime_ns
+    if not force and RECOLOR_CACHE.is_file():
+        try:
+            cached = json.loads(RECOLOR_CACHE.read_text(encoding="utf-8"))
+            if (
+                isinstance(cached, dict)
+                and cached.get("version") == 1
+                and cached.get("template_mtime_ns") == tmpl_mtime_ns
+                and isinstance(cached.get("items"), list)
+            ):
+                return [(str(rel), bool(is_places)) for rel, is_places in cached["items"]]
+        except (OSError, json.JSONDecodeError, ValueError, TypeError):
+            pass
+
+    items: list[tuple[str, bool]] = []
+    for root, _, files in os.walk(TEMPLATE):
+        rel_root = os.path.relpath(root, TEMPLATE)
+        if rel_root == ".":
+            continue
+        is_places = os.path.basename(root) == "places"
+        for fn in files:
+            if not fn.endswith(".svg"):
+                continue
+            src = os.path.join(root, fn)
+            try:
+                with open(src, "r", encoding="utf-8", errors="surrogateescape") as f:
+                    data = f.read()
+            except OSError:
+                continue
+            if SCAN_HEX_RE.search(data) or (is_places and "fill:#cccccc" in data.lower()):
+                items.append((os.path.join(rel_root, fn), is_places))
+
+    payload = {
+        "version": 1,
+        "template_mtime_ns": tmpl_mtime_ns,
+        "items": [[rel, is_places] for rel, is_places in items],
+    }
+    atomic_write_text(RECOLOR_CACHE, json.dumps(payload))
+    return items
+
+
+def _recolor_worker(chunk: list[tuple[str, bool]]) -> int:
+    pid = os.getpid()
+    repl_map = _WORKER_REPL_MAP
+    hex_re = _WORKER_HEX_RE
+    white_map = _WORKER_WHITE_MAP
+    white_re = _WORKER_WHITE_RE
+    tmpl_str = str(TEMPLATE)
+    theme_str = str(THEME)
+    count = 0
+
+    for rel, is_places in chunk:
+        src = os.path.join(tmpl_str, rel)
+        dst = os.path.join(theme_str, rel)
+        with open(src, "r", encoding="utf-8", errors="surrogateescape") as f:
+            data = f.read()
+        if hex_re.search(data):
+            data = hex_re.sub(lambda m: repl_map[m.group(0).lower()], data)
+        if is_places and white_re is not None and "fill:#cccccc" in data.lower():
+            data = white_re.sub(lambda m: white_map[m.group(0).lower()], data)
+        os.makedirs(os.path.dirname(dst), exist_ok=True)
+        tmp_dst = f"{dst}.tmp.{pid}"
+        try:
+            with open(tmp_dst, "w", encoding="utf-8", errors="surrogateescape") as f:
+                f.write(data)
+            os.replace(tmp_dst, dst)
+        except BaseException:
+            try:
+                os.unlink(tmp_dst)
+            except OSError:
+                pass
+            raise
+        count += 1
+    return count
+
+
+def recolor_svgs(items: list[tuple[str, bool]], accent: str, dark: str, light: str, glyph: str) -> None:
+    global _WORKER_REPL_MAP, _WORKER_HEX_RE, _WORKER_WHITE_MAP, _WORKER_WHITE_RE
+
+    _WORKER_REPL_MAP = {
+        "#5294e2": accent, "#4877b1": dark, "#1d344f": glyph,
+        "#4bae4f": accent, "#4caf50": accent, "#66bb6a": accent, "#009688": accent, "#388e3c": dark,
+        "#ff9800": accent, "#fe9700": accent, "#ab47bc": accent, "#9c27b0": accent, "#9c40d3": accent,
+        "#f57c00": dark, "#ffbd63": light,
+        "#607d8b": accent, "#455a64": accent, "#546e7a": accent, "#4d646f": dark, "#59737f": dark,
+        "#7e57c2": accent, "#5e35b1": dark, "#7282d9": accent,
+    }
+    _WORKER_HEX_RE = re.compile("|".join(re.escape(k) for k in _WORKER_REPL_MAP), re.IGNORECASE)
+    _WORKER_WHITE_MAP = {
+        "fill:#e4e4e4": f"fill:{accent}",
+        "fill:#cccccc": f"fill:{dark}",
+        "fill:#4f4f4f": f"fill:{glyph}",
+        'style="fill:#ffffff"': 'style="fill:#e4e4e4"',
+    }
+    _WORKER_WHITE_RE = re.compile("|".join(re.escape(k) for k in _WORKER_WHITE_MAP), re.IGNORECASE)
+
+    if not items:
+        return
+
+    workers = min(6, os.cpu_count() or 2, len(items))
+    chunks = [items[i::workers] for i in range(workers)]
+    ctx = mp.get_context("fork")
+    with ctx.Pool(workers) as pool:
+        pool.map(_recolor_worker, chunks)
+
+
+def notify_kde_icon_changed() -> None:
+    for group in range(6):
+        try:
+            subprocess.run(
+                [
+                    "dbus-send",
+                    "--type=signal",
+                    "/KIconLoader",
+                    "org.kde.KIconLoader.iconChanged",
+                    f"int32:{group}",
+                ],
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+                timeout=2,
+                check=False,
+            )
+        except OSError:
+            pass
+
+
+def refresh_dolphin_thumbnails() -> None:
+    # Terminate idle thumbnail kioworkers so KIO spawns fresh ones that read the new folder.svg
+    try:
+        subprocess.run(
+            ["pkill", "-KILL", "-f", r"/kio/thumbnail\.so"],
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            timeout=2,
+            check=False,
+        )
+    except (OSError, subprocess.TimeoutExpired):
+        pass
+
+    qdbus_bin = shutil.which("qdbus6")
+    if not qdbus_bin:
+        return
+
+    try:
+        services_out = subprocess.run(
+            [qdbus_bin],
+            capture_output=True,
+            text=True,
+            timeout=2,
+            check=False,
+        ).stdout
+    except (OSError, subprocess.TimeoutExpired):
+        return
+
+    dolphin_svcs = [
+        line.strip()
+        for line in services_out.splitlines()
+        if line.strip().startswith("org.kde.dolphin-")
+    ]
+    for svc in dolphin_svcs:
+        try:
+            paths_out = subprocess.run(
+                [qdbus_bin, svc, "/dolphin"],
+                capture_output=True,
+                text=True,
+                timeout=2,
+                check=False,
+            ).stdout
+        except (OSError, subprocess.TimeoutExpired):
+            continue
+
+        windows = [
+            line.strip()
+            for line in paths_out.splitlines()
+            if re.match(r"^/dolphin/Dolphin_\d+$", line.strip())
+        ] or ["/dolphin/Dolphin_1"]
+        for win in windows:
+            try:
+                subprocess.run(
+                    [qdbus_bin, svc, win, "org.kde.KMainWindow.activateAction", "view_redisplay"],
+                    stdout=subprocess.DEVNULL,
+                    stderr=subprocess.DEVNULL,
+                    timeout=2,
+                    check=False,
+                )
+            except (OSError, subprocess.TimeoutExpired):
+                pass
+
+
+def spawn_gtk_icon_reload() -> None:
+    cmd = (
+        f'exec 8>"{GTK_RELOAD_LOCK}"; '
+        'flock -n 8 || exit 0; '
+        'xfconf-query -c xsettings -p /Net/IconThemeName -s "Papirus-Dark" 2>/dev/null || true; '
+        'gsettings set org.gnome.desktop.interface icon-theme "Papirus-Dark" 2>/dev/null || true; '
+        'sleep 0.2; '
+        'xfconf-query -c xsettings -p /Net/IconThemeName -s "Papirus-Dynamic" 2>/dev/null || true; '
+        'gsettings set org.gnome.desktop.interface icon-theme "Papirus-Dynamic" 2>/dev/null || true'
+    )
+    try:
+        subprocess.Popen(
+            ["bash", "-c", cmd],
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            start_new_session=True,
+            close_fds=True,
+        )
+    except OSError:
+        pass
+
+
+def main() -> int:
+    force = "--force" in sys.argv[1:]
+
+    if not TEMPLATE.is_dir():
+        print(f"missing template: {TEMPLATE}", file=sys.stderr)
+        return 1
+
+    LOCK_FILE.parent.mkdir(parents=True, exist_ok=True)
+    with open(LOCK_FILE, "w", encoding="utf-8") as lock_fd:
+        fcntl.flock(lock_fd.fileno(), fcntl.LOCK_EX)
+
+        accent = read_accent()
+
+        if (
+            not force
+            and STAMP.is_file()
+            and STAMP.read_text(encoding="utf-8", errors="replace").strip() == accent
+            and (THEME / "48x48").is_dir()
+        ):
+            return 0
+
+        dark, light, glyph = compute_shades(accent)
+
+        seed_missing_theme_files(force)
+        items = load_or_build_recolor_list(force)
+        recolor_svgs(items, accent, dark, light, glyph)
+
+        folder_16 = THEME / "16x16/places/folder.svg"
+        if folder_16.is_file():
+            atomic_write_bytes(THEME / "16x16/places/inode-directory.svg", folder_16.read_bytes())
+
+        try:
+            subprocess.run(
+                ["gtk-update-icon-cache", "-f", "-t", str(THEME)],
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+                timeout=10,
+                check=False,
+            )
+        except (OSError, subprocess.TimeoutExpired):
+            pass
+
+        try:
+            ICON_CACHE_KCACHE.unlink()
+        except FileNotFoundError:
+            pass
+
+        if DUNST_HEADSET.is_file():
+            try:
+                content = DUNST_HEADSET.read_text(encoding="utf-8", errors="replace")
+                updated = DUNST_FILL_RE.sub(f'fill="{accent}"', content)
+                if updated != content:
+                    atomic_write_text(DUNST_HEADSET, updated)
+            except OSError:
+                pass
+
+        atomic_write_text(STAMP, accent)
+
+        if WLOGOUT_SYNC.is_file() and os.access(WLOGOUT_SYNC, os.X_OK):
+            try:
+                subprocess.Popen(
+                    [str(WLOGOUT_SYNC), accent],
+                    stdin=subprocess.DEVNULL,
+                    stdout=subprocess.DEVNULL,
+                    stderr=subprocess.DEVNULL,
+                    start_new_session=True,
+                    close_fds=True,
+                )
+            except OSError:
+                pass
+
+        notify_kde_icon_changed()
+        refresh_dolphin_thumbnails()
+        spawn_gtk_icon_reload()
+        print(f"Papirus-Dynamic: accent {accent}  dark {dark}  light {light}")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

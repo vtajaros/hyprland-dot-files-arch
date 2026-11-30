@@ -12,6 +12,13 @@ STATE_PATH="$HOME/.cache/current_wallpaper_path"
 THUMB_DIR="$HOME/.cache/wallpaper-thumbs"
 ENV_FILE="$HOME/.cache/matugen/hypr-colors.env"
 DEFAULTS="$HOME/.config/matugen/defaults/colors.css"
+REQ_FILE="$HOME/.cache/wallpaper-apply.req"
+AWWW_LOCK="$HOME/.cache/wallpaper-awww.lock"
+THEME_LOCK="$HOME/.cache/wallpaper-theme.lock"
+
+is_stale() {
+    [ "$(cat "$REQ_FILE" 2>/dev/null || true)" != "$1" ]
+}
 
 ensure_daemon() {
     pgrep -x awww-daemon >/dev/null || { setsid awww-daemon >/dev/null 2>&1 & }
@@ -42,6 +49,8 @@ use_defaults() {
     cp "$HOME/.config/matugen/defaults/quickshell-colors.json" "$HOME/.config/quickshell/theme/colors.json" 2>/dev/null || true
     mkdir -p "$HOME/.config/walker/themes/matugen"
     cp "$DEFAULTS" "$HOME/.config/walker/themes/matugen/colors.css"
+    mkdir -p "$HOME/.cache/matugen"
+    cp "$DEFAULTS" "$HOME/.cache/matugen/gtk-colors.css"
     cat > "$ENV_FILE" <<'EOF'
 BG=121619
 SURFACE=1b2126
@@ -158,51 +167,81 @@ apply() {
     [ -f "$img" ] || { echo "No such file: $img" >&2; exit 1; }
     ensure_daemon || { echo "awww-daemon not responding" >&2; exit 1; }
 
-    # Update state symlink and inotify-watched path immediately so live previews react right away
-    ln -sfn "$img" "$STATE"
-    printf '%s\n' "$img" > "$STATE_PATH"
+    # Claim latest request token atomically before any work so rapid switches supersede older runs
+    local req_id="$$-$(date +%s%N)"
+    mkdir -p "$(dirname "$REQ_FILE")"
+    printf '%s\n' "$req_id" > "${REQ_FILE}.tmp.$$" && mv -f "${REQ_FILE}.tmp.$$" "$REQ_FILE"
 
-    if [ "$mode" = "instant" ]; then
-        awww img "$img" --transition-type none
-    else
-        awww img "$img" --transition-type wipe --transition-fps 60 --transition-duration 1.2
-    fi
+    local awww_rc=0
+    (
+        flock 8
+        is_stale "$req_id" && exit 10
 
-    # True-tone color extraction: measure image saturation to prevent M3 synthetic blue fallback
-    local sat int_sat matugen_ok=1
-    sat=$(magick "$img" -colorspace HSL -format "%[fx:mean.g*100]" info: 2>/dev/null || echo "50")
-    int_sat="${sat%%.*}"
-    int_sat="${int_sat:-50}"
+        # Update state symlink and inotify-watched path immediately so live previews react right away
+        ln -sfn "$img" "$STATE"
+        printf '%s\n' "$img" > "$STATE_PATH"
 
-    if [ "$int_sat" -lt 10 ]; then
-        # Low saturation / monochrome / manga sketches (< 10%):
-        # Use scheme-neutral with Parchment fallback and closest-to-fallback selection
-        if matugen image "$img" --mode dark --type scheme-neutral --prefer closest-to-fallback --fallback-color c4bca6 -q </dev/null; then
-            matugen_ok=0
+        if [ "$mode" = "instant" ]; then
+            awww img "$img" --transition-type none
+        else
+            awww img "$img" --transition-type wipe --transition-fps 60 --transition-duration 1.2
         fi
-    else
-        # Normal colorful wallpaper (>= 10%):
-        # Use scheme-content for faithful hue preservation without synthetic shift
-        if matugen image "$img" --mode dark --type scheme-content --source-color-index 0 -q </dev/null; then
-            matugen_ok=0
+    ) 8>"$AWWW_LOCK" || awww_rc=$?
+
+    if [ "$awww_rc" -eq 10 ] || is_stale "$req_id"; then
+        return 0
+    fi
+
+    local rc=0
+    (
+        flock 9
+        is_stale "$req_id" && exit 10
+
+        # True-tone color extraction: measure image saturation to prevent M3 synthetic blue fallback
+        local sat int_sat matugen_ok=1
+        sat=$(magick -define jpeg:size=256x256 "$img" -thumbnail 128x128 -colorspace HSL -format "%[fx:mean.g*100]" info: 2>/dev/null || echo "50")
+        int_sat="${sat%%.*}"
+        int_sat="${int_sat:-50}"
+
+        if [ "$int_sat" -lt 10 ]; then
+            # Low saturation / monochrome / manga sketches (< 10%):
+            # Use scheme-neutral with Parchment fallback and closest-to-fallback selection
+            if matugen image "$img" --mode dark --type scheme-neutral --prefer closest-to-fallback --fallback-color c4bca6 -q </dev/null; then
+                matugen_ok=0
+            fi
+        else
+            # Normal colorful wallpaper (>= 10%):
+            # Use scheme-content for faithful hue preservation without synthetic shift
+            if matugen image "$img" --mode dark --type scheme-content --source-color-index 0 -q </dev/null; then
+                matugen_ok=0
+            fi
         fi
+
+        if [ "$matugen_ok" -eq 0 ] && palette_ok; then
+            :
+        else
+            echo "Matugen palette unavailable or low-contrast; using Parchment/Sage defaults" >&2
+            use_defaults
+        fi
+
+        is_stale "$req_id" && exit 10
+
+        apply_borders
+        dunstctl reload >/dev/null 2>&1 || true
+        killall -USR1 kitty 2>/dev/null || true
+
+        # Sync icons before KDE palette reload so KIconLoader never caches stale icons under the new palette
+        "$HOME/.local/bin/matugen-icons-sync" 9>&- >/dev/null 2>&1 || true
+        is_stale "$req_id" && exit 10
+        "$HOME/.local/bin/matugen-kde-sync" 9>&- >/dev/null 2>&1 || true
+    ) 9>"$THEME_LOCK" || rc=$?
+
+    if [ "$rc" -eq 10 ] || is_stale "$req_id"; then
+        return 0
     fi
 
-    if [ "$matugen_ok" -eq 0 ] && palette_ok; then
-        :
-    else
-        echo "Matugen palette unavailable or low-contrast; using Parchment/Sage defaults" >&2
-        use_defaults
-    fi
-
-    apply_borders
-    "$HOME/.local/bin/matugen-icons-sync" >/dev/null 2>&1 &
-    "$HOME/.local/bin/matugen-kde-sync" >/dev/null 2>&1 &
     "$HOME/.local/bin/matugen-browser-sync" >/dev/null 2>&1 &
-    "$HOME/.local/bin/wlogout-icons-sync" >/dev/null 2>&1 &
     systemctl --user try-restart walker.service >/dev/null 2>&1 &
-    dunstctl reload >/dev/null 2>&1 || true
-    killall -USR1 kitty 2>/dev/null || true
 }
 
 make_thumbs() {
