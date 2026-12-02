@@ -11,9 +11,10 @@ Singleton {
     id: root
 
     readonly property int stereoBins: 80
-    readonly property string dataDir: (Quickshell.env("HOME") || "/home/delata") + "/.config/quickshell/data"
+    readonly property string homeDir: Quickshell.env("HOME") || (Quickshell.env("USER") ? ("/home/" + Quickshell.env("USER")) : "")
+    readonly property string dataDir: homeDir + "/.config/quickshell/data"
     readonly property string settingsPath: dataDir + "/cava-settings.json"
-    readonly property string cacheDir: (Quickshell.env("HOME") || "/home/delata") + "/.cache/quickshell"
+    readonly property string cacheDir: homeDir + "/.cache/quickshell"
 
     // Player (MediaCard) settings
     property bool cardEnabled: true
@@ -24,6 +25,7 @@ Singleton {
     property bool cardInvert: false
     property int cardBars: 40               // 16 .. 96 (step 4)
     property real cardOpacity: 0.24         // 0.05 .. 0.60
+    property int cardSensitivity: 100       // 50 .. 200 (%)
 
     // Top Bar global/both settings
     property bool barEnabled: true
@@ -77,6 +79,21 @@ Singleton {
     property bool hasSignal: false
 
     property bool _savingInternally: false
+    property int _cavaBackoffMs: 250
+
+    Timer {
+        id: saveCooldownTimer
+        interval: 250
+        repeat: false
+        onTriggered: root._savingInternally = false
+    }
+
+    Timer {
+        id: persistTimer
+        interval: 200
+        repeat: false
+        onTriggered: root._writePersist()
+    }
 
     Component.onCompleted: {
         Quickshell.execDetached(["mkdir", "-p", root.dataDir, root.cacheDir]);
@@ -124,6 +141,10 @@ Singleton {
     }
 
     function _persist() {
+        persistTimer.restart();
+    }
+
+    function _writePersist() {
         var payload = {
             cardEnabled: root.cardEnabled,
             cardStyle: root.cardStyle,
@@ -133,6 +154,7 @@ Singleton {
             cardInvert: root.cardInvert,
             cardBars: root.cardBars,
             cardOpacity: Math.round(root.cardOpacity * 100) / 100,
+            cardSensitivity: root.cardSensitivity,
 
             barEnabled: root.barEnabled,
             barStyle: root.barStyle,
@@ -168,7 +190,7 @@ Singleton {
         };
         _savingInternally = true;
         settingsFile.setText(JSON.stringify(payload, null, 2) + "\n");
-        _savingInternally = false;
+        saveCooldownTimer.restart();
     }
 
     function _applyLoaded(raw) {
@@ -227,6 +249,9 @@ Singleton {
 
             if (typeof d.allAudio === "boolean") root.allAudio = d.allAudio;
             if (typeof d.sensitivity === "number") root.sensitivity = Math.round(_clamp(d.sensitivity, 50, 200));
+            root.cardSensitivity = (typeof d.cardSensitivity === "number")
+                ? Math.round(_clamp(d.cardSensitivity, 50, 200))
+                : root.sensitivity;
             if (typeof d.smooth === "boolean" && root.smooth !== d.smooth) {
                 root.smooth = d.smooth;
                 needRestart = true;
@@ -248,6 +273,7 @@ Singleton {
     function setCardInvert(v) { root.cardInvert = Boolean(v); root.frameTick++; _persist(); }
     function setCardBars(v) { var n = _snapBars(v, 16, 96); if (root.cardBars === n) return; root.cardBars = n; root.frameTick++; _persist(); }
     function setCardOpacity(v) { root.cardOpacity = _clamp(v, 0.05, 0.60); root.frameTick++; _persist(); }
+    function setCardSensitivity(pct) { var n = Math.round(_clamp(pct, 50, 200)); if (root.cardSensitivity === n) return; root.cardSensitivity = n; root.frameTick++; _persist(); }
 
     // Top Bar global/Both setters (also keep Split L/R synced cleanly)
     function setBarEnabled(v) { root.barEnabled = Boolean(v); _persist(); }
@@ -351,6 +377,7 @@ Singleton {
         root.cardInvert = false;
         root.cardBars = 40;
         root.cardOpacity = 0.24;
+        root.cardSensitivity = 100;
 
         root.barEnabled = true;
         root.barStyle = "mirror";
@@ -424,6 +451,15 @@ Singleton {
     }
 
     Timer {
+        id: cavaBackoffTimer
+        interval: root._cavaBackoffMs
+        repeat: false
+        onTriggered: {
+            root._cavaBackoffMs = Math.min(10000, root._cavaBackoffMs * 2);
+        }
+    }
+
+    Timer {
         id: decayTimer
         interval: 33
         repeat: true
@@ -455,16 +491,19 @@ Singleton {
 
     Process {
         id: cavaProc
-        running: root.shouldRun && !restartTimer.running
+        running: root.shouldRun && !restartTimer.running && !cavaBackoffTimer.running
         command: [
             "bash", "-c",
-            "mkdir -p \"$HOME/.cache/quickshell\" && cat > \"$HOME/.cache/quickshell/cava.conf\" <<'EOF'\n"
+            "cd_dir=\"$1\"; mkdir -p \"$cd_dir\" && tmp=\"$cd_dir/cava.conf.tmp.$$\" && cat > \"$tmp\" <<'EOF'\n"
             + root.buildConfig()
-            + "\nEOF\nexec cava -p \"$HOME/.cache/quickshell/cava.conf\""
+            + "\nEOF\nmv -f \"$tmp\" \"$cd_dir/cava.conf\" && exec cava -p \"$cd_dir/cava.conf\"",
+            "qs-cava",
+            root.cacheDir
         ]
 
         stdout: SplitParser {
             onRead: function(line) {
+                root._cavaBackoffMs = 250;
                 if (!line) return;
                 var parts = line.split(";");
                 var bins = root.stereoBins;
@@ -505,6 +544,11 @@ Singleton {
                 root.frameTick++;
             }
         }
+        onExited: {
+            if (root.shouldRun && !restartTimer.running && !cavaBackoffTimer.running) {
+                cavaBackoffTimer.restart();
+            }
+        }
     }
 
     FileView {
@@ -512,10 +556,11 @@ Singleton {
         path: root.settingsPath
         watchChanges: true
         atomicWrites: true
+        onSaved: saveCooldownTimer.restart()
         onLoaded: root._applyLoaded(settingsFile.text())
         onLoadFailed: function(error) {
             if (error === FileViewError.FileNotFound) {
-                root._persist();
+                root._writePersist();
             }
         }
         onFileChanged: {

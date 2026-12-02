@@ -17,7 +17,7 @@ PopupPanel {
     topOffset: Metrics.reservedStrip + 8
     cardWidth: 340
     cardHeight: 400
-    cardRadius: 10
+    cardRadius: ShellConfig.popupRadius
     cardPadding: 14
     morphEnabled: true
     fuseWithBar: true
@@ -30,23 +30,24 @@ PopupPanel {
         }
     }
 
+    Component.onDestruction: {
+        if (open) Bluetooth.stopScan();
+    }
+
     component DeviceRow: Rectangle {
         id: devRow
         required property var dev
         Layout.fillWidth: true
         height: 46
         radius: 8
-        color: rowHover.containsMouse ? Colors.elevated : Colors.surface
+        color: rowHover.hovered ? Metrics.popupElevated : Metrics.popupSurface
         border.width: dev.connected ? 1 : 0
         border.color: Colors.alpha(Colors.accent, 0.5)
 
         Behavior on color { ColorAnimation { duration: 120 } }
 
-        MouseArea {
+        HoverHandler {
             id: rowHover
-            anchors.fill: parent
-            hoverEnabled: true
-            acceptedButtons: Qt.NoButton
         }
 
         RowLayout {
@@ -95,7 +96,9 @@ PopupPanel {
                 implicitWidth: actionLbl.implicitWidth + 16
                 implicitHeight: 24
                 radius: 6
-                color: actionMouse.containsMouse ? Colors.accent : Colors.alpha(Colors.accent, 0.16)
+                readonly property bool rowBusy: devRow.dev.pending !== ""
+                opacity: rowBusy ? 0.55 : 1.0
+                color: (!rowBusy && actionMouse.containsMouse) ? Colors.accent : Colors.alpha(Colors.accent, 0.16)
                 border.width: 1
                 border.color: Colors.alpha(Colors.accent, 0.45)
 
@@ -108,15 +111,17 @@ PopupPanel {
                     font.family: Metrics.fontMain
                     font.pixelSize: 10
                     font.weight: Font.Bold
-                    color: actionMouse.containsMouse ? Colors.bg : Colors.accent
+                    color: (!parent.rowBusy && actionMouse.containsMouse) ? Colors.bg : Colors.accent
                 }
 
                 MouseArea {
                     id: actionMouse
                     anchors.fill: parent
+                    enabled: devRow.dev.pending === ""
                     hoverEnabled: true
-                    cursorShape: Qt.PointingHandCursor
+                    cursorShape: enabled ? Qt.PointingHandCursor : Qt.ArrowCursor
                     onClicked: {
+                        if (devRow.dev.pending !== "") return;
                         if (devRow.dev.connected) {
                             Bluetooth.disconnectDevice(devRow.dev.address);
                         } else {
@@ -210,8 +215,8 @@ PopupPanel {
 
             // Power Toggle Pill Switch
             Rectangle {
-                width: 42
-                height: 22
+                Layout.preferredWidth: 42
+                Layout.preferredHeight: 22
                 radius: 11
                 color: Bluetooth.enabled ? Colors.accent : Colors.surface
                 border.width: 1
@@ -240,7 +245,7 @@ PopupPanel {
 
         Rectangle {
             Layout.fillWidth: true
-            height: 1
+            Layout.preferredHeight: 1
             color: Colors.alpha(Colors.accent, 0.35)
         }
 

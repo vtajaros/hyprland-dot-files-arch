@@ -11,15 +11,39 @@ Singleton {
     // Bind top-level property so Quickshell.Services.Mpris initializes its D-Bus watcher immediately
     readonly property var rawPlayers: (Mpris.players && Mpris.players.values) ? Mpris.players.values : []
 
-    readonly property string artCacheDir: (Quickshell.env("HOME") || "/home/delata") + "/.cache/quickshell/art"
-    readonly property string albumArtScript: (Quickshell.env("HOME") || "/home/delata") + "/.config/quickshell/scripts/fetch-album-art.py"
-    readonly property string localThumbScript: (Quickshell.env("HOME") || "/home/delata") + "/.config/quickshell/scripts/resolve-local-thumbnail.py"
+    readonly property string homeDir: Quickshell.env("HOME") || (Quickshell.env("USER") ? ("/home/" + Quickshell.env("USER")) : "")
+    readonly property string artCacheDir: homeDir + "/.cache/quickshell/art"
+    readonly property string albumArtScript: homeDir + "/.config/quickshell/scripts/fetch-album-art.py"
+    readonly property string localThumbScript: homeDir + "/.config/quickshell/scripts/resolve-local-thumbnail.py"
+    readonly property int _maxCacheEntries: 200
+    readonly property int _failedWebTtlMs: 300000
     property var resolvedLocalArt: ({})
     property var failedLocalArt: ({})
     property var failedRawArtUrls: ({})
     property string pendingArtSource: ""
     property string pendingArtRawUrl: ""
     property string pendingArtCache: ""
+
+    function _encodeFileUrl(p) {
+        return "file://" + String(p || "").split("/").map(function(seg) {
+            return encodeURIComponent(seg);
+        }).join("/");
+    }
+
+    function _pruneMap(obj, key, val) {
+        var next = Object.assign({}, obj || {});
+        if (key !== undefined && key !== null) {
+            next[key] = val;
+        }
+        var keys = Object.keys(next);
+        if (keys.length > root._maxCacheEntries) {
+            var dropCount = keys.length - root._maxCacheEntries;
+            for (var i = 0; i < dropCount; i++) {
+                delete next[keys[i]];
+            }
+        }
+        return next;
+    }
 
     property var resolvedWebArt: ({})
     property var failedWebArt: ({})
@@ -380,10 +404,15 @@ Singleton {
         var list = root.players;
         if (list.length === 0) return null;
 
-        if (root.userPinned && root.manualPlayerKey) {
+        if (root.manualPlayerKey) {
             for (var i = 0; i < list.length; i++) {
                 if (String(list[i].dbusName || "") === root.manualPlayerKey) {
-                    return list[i];
+                    var mp = list[i];
+                    var mpPlaying = (mp.playbackState === MprisPlaybackState.Playing || mp.isPlaying);
+                    if (root.userPinned || mpPlaying) {
+                        return mp;
+                    }
+                    break;
                 }
             }
         }
@@ -570,29 +599,24 @@ Singleton {
                 var kind = sep >= 0 ? out.slice(0, sep) : out;
                 var val = sep >= 0 ? out.slice(sep + 1).trim() : "";
                 if (kind === "OK" && sPath && val) {
-                    var nextMap = {};
-                    for (var k in root.resolvedLocalArt) nextMap[k] = root.resolvedLocalArt[k];
-                    nextMap[sPath] = val;
-                    root.resolvedLocalArt = nextMap;
+                    root.resolvedLocalArt = root._pruneMap(root.resolvedLocalArt, sPath, val);
                 } else if (sPath) {
-                    var failMap = {};
-                    for (var fk in root.failedLocalArt) failMap[fk] = root.failedLocalArt[fk];
-                    failMap[sPath] = true;
-                    root.failedLocalArt = failMap;
+                    root.failedLocalArt = root._pruneMap(root.failedLocalArt, sPath, true);
                 }
-
-                if (root.pendingArtSource !== "" && root.pendingArtCache !== "") {
-                    var nextSrc = root.pendingArtSource;
-                    var nextRaw = root.pendingArtRawUrl;
-                    var nextCache = root.pendingArtCache;
-                    root.pendingArtSource = "";
-                    root.pendingArtRawUrl = "";
-                    root.pendingArtCache = "";
-                    artExtractProc.srcPath = nextSrc;
-                    artExtractProc.rawUrl = nextRaw;
-                    artExtractProc.cachePath = nextCache;
-                    artExtractProc.running = true;
-                }
+            }
+        }
+        onExited: {
+            if (root.pendingArtSource !== "" && root.pendingArtCache !== "") {
+                var nextSrc = root.pendingArtSource;
+                var nextRaw = root.pendingArtRawUrl;
+                var nextCache = root.pendingArtCache;
+                root.pendingArtSource = "";
+                root.pendingArtRawUrl = "";
+                root.pendingArtCache = "";
+                artExtractProc.srcPath = nextSrc;
+                artExtractProc.rawUrl = nextRaw;
+                artExtractProc.cachePath = nextCache;
+                artExtractProc.running = true;
             }
         }
     }
@@ -623,7 +647,9 @@ Singleton {
 
         var needsWebFallback = (raw === "" && !meta.localPath && !meta.ytId);
         if (!pbiPath && !needsWebFallback) return;
-        if (root.resolvedWebArt[albumKey] || root.failedWebArt[albumKey]) return;
+        if (root.resolvedWebArt[albumKey]) return;
+        var failedTs = Number(root.failedWebArt[albumKey] || 0);
+        if (failedTs > 0 && (Date.now() - failedTs) < root._failedWebTtlMs) return;
 
         var cachePath = _cacheFileForLocalPath("webart|" + albumKey);
         if (!cachePath) return;
@@ -696,25 +722,19 @@ Singleton {
                     }
                     root.artRevision++;
                 } else if (kind === "WEB" && key && val) {
-                    var nextStale = Object.assign({}, root.staleRawArtKeys);
-                    nextStale[key] = true;
-                    root.staleRawArtKeys = nextStale;
-
-                    var nextWeb = Object.assign({}, root.resolvedWebArt);
-                    nextWeb[key] = "file://" + val;
-                    root.resolvedWebArt = nextWeb;
+                    root.staleRawArtKeys = root._pruneMap(root.staleRawArtKeys, key, true);
+                    root.resolvedWebArt = root._pruneMap(root.resolvedWebArt, key, root._encodeFileUrl(val));
                     root.artRevision++;
                 } else if (key) {
-                    var nextFail = Object.assign({}, root.failedWebArt);
-                    nextFail[key] = true;
-                    root.failedWebArt = nextFail;
+                    root.failedWebArt = root._pruneMap(root.failedWebArt, key, Date.now());
                 }
-
-                if (root._pendingWebReq) {
-                    var nxt = root._pendingWebReq;
-                    root._pendingWebReq = null;
-                    root._startWebArtProc(nxt);
-                }
+            }
+        }
+        onExited: {
+            if (root._pendingWebReq) {
+                var nxt = root._pendingWebReq;
+                root._pendingWebReq = null;
+                root._startWebArtProc(nxt);
             }
         }
     }
@@ -842,10 +862,10 @@ Singleton {
         }
     }
 
-    // Poll position smoothly while activePlayer exists
+    // Poll position smoothly only while the active player is playing
     Timer {
         interval: 500
-        running: root.hasPlayer
+        running: Boolean(root.activePlayer && (root.activePlayer.playbackState === MprisPlaybackState.Playing || root.activePlayer.isPlaying))
         repeat: true
         onTriggered: {
             root._checkAutoSwitch();

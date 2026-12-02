@@ -1,12 +1,13 @@
 Bar 1.0 Bar.qml
+BarSpacer 1.0 BarSpacer.qml
 MediaCard 1.0 MediaCard.qml
 CalendarCard 1.0 CalendarCard.qml
 OsdOverlay 1.0 OsdOverlay.qml
 AudioCard 1.0 AudioCard.qml
 BluetoothCard 1.0 BluetoothCard.qml
 NetworkCard 1.0 NetworkCard.qml
-HksCard 1.0 HksCard.qml
 PowerMenuCard 1.0 PowerMenuCard.qml
 ScreenshotFlashOverlay 1.0 ScreenshotFlashOverlay.qml
 ScreenshotChip 1.0 ScreenshotChip.qml
 ScreenshotDrawer 1.0 ScreenshotDrawer.qml
+NotificationPopup 1.0 NotificationPopup.qml

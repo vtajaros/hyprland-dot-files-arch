@@ -14,12 +14,12 @@ PopupPanel {
     topOffset: Metrics.reservedStrip + 8
     cardWidth: 228
     cardHeight: 332
-    cardRadius: 12
+    cardRadius: ShellConfig.popupRadius
     cardPadding: 14
     morphEnabled: true
     fuseWithBar: true
     fillets: true
-    filletLeft: false
+    filletLeft: isVerticalBar ? true : false
     filletRight: true
     overshoot: 1.05
     originWidth: (anchorItem && anchorItem.width > 0) ? anchorItem.width : 180
@@ -51,8 +51,8 @@ PopupPanel {
             // Settings Gear Button (Opens HKS Window) - Rightmost
             Rectangle {
                 Layout.alignment: Qt.AlignRight | Qt.AlignVCenter
-                width: 30
-                height: 30
+                Layout.preferredWidth: 30
+                Layout.preferredHeight: 30
                 radius: 7
                 color: hksHover.containsMouse ? Colors.alpha(Colors.accent, 0.25) : Colors.alpha(Colors.surface, 0.8)
                 border.width: 1
@@ -84,7 +84,7 @@ PopupPanel {
         // Subtle divider
         Rectangle {
             Layout.fillWidth: true
-            height: 1
+            Layout.preferredHeight: 1
             color: Colors.alpha(Colors.muted, 0.15)
             Layout.topMargin: 2
             Layout.bottomMargin: 2
@@ -143,7 +143,7 @@ PopupPanel {
                 radius: 8
                 color: itemMouse.containsMouse
                     ? (modelData.isDangerous ? Colors.alpha(Colors.critical, 0.22) : Colors.alpha(modelData.accentColor, 0.16))
-                    : Colors.alpha(Colors.surface, 0.75)
+                    : Metrics.popupSurface
                 border.width: 1
                 border.color: itemMouse.containsMouse
                     ? (modelData.isDangerous ? Colors.alpha(Colors.critical, 0.65) : Colors.alpha(modelData.accentColor, 0.55))
@@ -172,8 +172,8 @@ PopupPanel {
                     // Icon container
                     Rectangle {
                         Layout.alignment: Qt.AlignVCenter
-                        width: 32
-                        height: 32
+                        Layout.preferredWidth: 32
+                        Layout.preferredHeight: 32
                         radius: 7
                         color: itemMouse.containsMouse
                             ? (btnRect.modelData.isDangerous ? Colors.alpha(Colors.critical, 0.32) : Colors.alpha(btnRect.modelData.accentColor, 0.28))

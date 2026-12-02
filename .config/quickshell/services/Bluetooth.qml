@@ -9,7 +9,7 @@ Singleton {
     id: root
 
     readonly property var adapter: Bluetooth.defaultAdapter
-    readonly property var devices: Bluetooth.devices ? Bluetooth.devices.values : []
+    readonly property var devices: (Bluetooth.devices && Bluetooth.devices.values) ? Bluetooth.devices.values : []
     readonly property bool enabled: !!(adapter && adapter.enabled)
     readonly property bool discovering: !!(adapter && adapter.discovering)
 
@@ -168,8 +168,9 @@ Singleton {
     function setPower(on) {
         if (adapter) {
             adapter.enabled = !!on;
+        } else {
+            Quickshell.execDetached(["bluetoothctl", "power", on ? "on" : "off"]);
         }
-        Quickshell.execDetached(["bluetoothctl", "power", on ? "on" : "off"]);
     }
 
     function togglePower() {
@@ -214,25 +215,31 @@ Singleton {
         pendingAddresses = next;
     }
 
+    function _isValidMac(address) {
+        return /^([0-9A-Fa-f]{2}:){5}[0-9A-Fa-f]{2}$/.test(String(address || ""));
+    }
+
     function connectDevice(address) {
-        if (!address) return;
-        markPending(address, "Connecting…");
-        var d = findDevice(address);
+        var addr = String(address || "");
+        if (!addr) return;
+        markPending(addr, "Connecting…");
+        var d = findDevice(addr);
         if (d && typeof d.connect === "function") {
             d.connect();
-        } else {
-            Quickshell.execDetached(["bluetoothctl", "connect", String(address)]);
+        } else if (_isValidMac(addr)) {
+            Quickshell.execDetached(["bluetoothctl", "connect", "--", addr]);
         }
     }
 
     function disconnectDevice(address) {
-        if (!address) return;
-        markPending(address, "Disconnecting…");
-        var d = findDevice(address);
+        var addr = String(address || "");
+        if (!addr) return;
+        markPending(addr, "Disconnecting…");
+        var d = findDevice(addr);
         if (d && typeof d.disconnect === "function") {
             d.disconnect();
-        } else {
-            Quickshell.execDetached(["bluetoothctl", "disconnect", String(address)]);
+        } else if (_isValidMac(addr)) {
+            Quickshell.execDetached(["bluetoothctl", "disconnect", "--", addr]);
         }
     }
 }

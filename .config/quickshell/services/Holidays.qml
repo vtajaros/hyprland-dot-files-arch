@@ -6,10 +6,11 @@ import Quickshell.Io
 Singleton {
     id: root
 
-    readonly property string helperPath: Quickshell.env("HOME") + "/.config/quickshell/scripts/calendar-holidays"
-    readonly property string settingsPath: Quickshell.env("HOME") + "/.config/quickshell/data/calendar-settings.json"
-    readonly property string eventsPath: Quickshell.env("HOME") + "/.config/quickshell/data/calendar-events.json"
-    readonly property string plasmaHolidayPath: Quickshell.env("HOME") + "/.config/plasma_calendar_holiday_regions"
+    readonly property string homeDir: Quickshell.env("HOME") || (Quickshell.env("USER") ? ("/home/" + Quickshell.env("USER")) : "")
+    readonly property string helperPath: homeDir + "/.config/quickshell/scripts/calendar-holidays"
+    readonly property string settingsPath: homeDir + "/.config/quickshell/data/calendar-settings.json"
+    readonly property string eventsPath: homeDir + "/.config/quickshell/data/calendar-events.json"
+    readonly property string plasmaHolidayPath: homeDir + "/.config/plasma_calendar_holiday_regions"
 
     property string currentRegion: "ph_en"
     property string currentRegionName: "Philippines"
@@ -17,6 +18,7 @@ Singleton {
     property bool showWeekNumbers: true
     property string clockDateFormat: "ddd, MMM dd"
     property string clockTimeFormat: "24h"
+    property bool calendarPopup12h: true
     property var availableRegions: []
     property var holidayDays: ({})
     property int loadedYear: new Date().getFullYear()
@@ -25,6 +27,15 @@ Singleton {
     property int revision: 0
 
     property bool _savingInternally: false
+    property int _pendingHolidayYear: 0
+    property string _loadedHolidaysRegion: ""
+
+    Timer {
+        id: saveCooldownTimer
+        interval: 250
+        repeat: false
+        onTriggered: root._savingInternally = false
+    }
 
     Component.onCompleted: {
         loadSettings();
@@ -55,6 +66,7 @@ Singleton {
                 if (typeof parsed.showWeekNumbers === "boolean") root.showWeekNumbers = parsed.showWeekNumbers;
                 if (parsed.clockDateFormat !== undefined) root.clockDateFormat = String(parsed.clockDateFormat);
                 if (parsed.clockTimeFormat) root.clockTimeFormat = parsed.clockTimeFormat;
+                if (typeof parsed.calendarPopup12h === "boolean") root.calendarPopup12h = parsed.calendarPopup12h;
                 return;
             } catch (e) {
                 console.warn("[Holidays] Failed to parse settings:", e);
@@ -82,11 +94,12 @@ Singleton {
             autoAddReminders: root.autoAddReminders,
             showWeekNumbers: root.showWeekNumbers,
             clockDateFormat: root.clockDateFormat,
-            clockTimeFormat: root.clockTimeFormat
+            clockTimeFormat: root.clockTimeFormat,
+            calendarPopup12h: root.calendarPopup12h
         };
         _savingInternally = true;
         settingsFile.setText(JSON.stringify(data, null, 2) + "\n");
-        _savingInternally = false;
+        saveCooldownTimer.restart();
         revision++;
     }
 
@@ -105,9 +118,20 @@ Singleton {
         saveSettings();
     }
 
+    function setCalendarPopup12h(val) {
+        root.calendarPopup12h = Boolean(val);
+        saveSettings();
+    }
+
+    function formatCalendarHeader(dateObj) {
+        var d = dateObj || new Date();
+        return Qt.formatDateTime(d, root.calendarPopup12h ? "h:mm AP  MM/dd/yy" : "HH:mm  MM/dd/yy");
+    }
+
     function normalizeDateFormat(fmt) {
-        if (!fmt) return "ddd, MMM dd";
-        var s = String(fmt);
+        if (fmt === undefined || fmt === null) return "ddd, MMM dd";
+        var s = String(fmt).trim();
+        if (s === "" || s === "none") return "";
         s = s.replace(/Y{3,4}/g, "yyyy");
         s = s.replace(/Y{2}/g, "yy");
         s = s.replace(/D{4}/g, "dddd");
@@ -154,7 +178,12 @@ Singleton {
     function loadHolidaysForYear(year) {
         if (!year) year = new Date().getFullYear();
         root.loadedYear = year;
-        if (getProc.running) return;
+        if (getProc.running) {
+            root._pendingHolidayYear = year;
+            return;
+        }
+        root._pendingHolidayYear = 0;
+        root._loadedHolidaysRegion = root.currentRegion;
         getProc.command = [root.helperPath, "get", root.currentRegion, String(year - 1), String(year + 1)];
         getProc.running = true;
     }
@@ -229,6 +258,13 @@ Singleton {
                 }
             }
         }
+        onExited: {
+            if (root._pendingHolidayYear > 0) {
+                var nxtYear = root._pendingHolidayYear;
+                root._pendingHolidayYear = 0;
+                root.loadHolidaysForYear(nxtYear);
+            }
+        }
     }
 
     // Process: sync holidays to reminders file
@@ -237,7 +273,6 @@ Singleton {
         stdout: StdioCollector {
             waitForEnd: true
             onStreamFinished: {
-                root.busy = false;
                 var raw = String(text || "").trim();
                 if (!raw) return;
                 try {
@@ -253,6 +288,12 @@ Singleton {
                 }
             }
         }
+        onExited: (code) => {
+            root.busy = false;
+            if (code !== 0) {
+                root.statusMessage = "Failed to sync holidays";
+            }
+        }
     }
 
     // Process: remove holidays from reminders file
@@ -261,7 +302,6 @@ Singleton {
         stdout: StdioCollector {
             waitForEnd: true
             onStreamFinished: {
-                root.busy = false;
                 var raw = String(text || "").trim();
                 if (!raw) return;
                 try {
@@ -276,16 +316,33 @@ Singleton {
                 }
             }
         }
+        onExited: (code) => {
+            root.busy = false;
+            if (code !== 0) {
+                root.statusMessage = "Failed to remove holidays";
+            }
+        }
     }
 
     FileView {
         id: settingsFile
         path: root.settingsPath
+        blockLoading: true
         watchChanges: true
         atomicWrites: true
+        onSaved: saveCooldownTimer.restart()
         onLoaded: {
             if (!root._savingInternally) {
+                var prevReg = root.currentRegion;
                 root.loadSettings();
+                if (root.currentRegion !== prevReg || root._loadedHolidaysRegion !== root.currentRegion) {
+                    root.loadHolidaysForYear(root.loadedYear);
+                }
+            }
+        }
+        onFileChanged: {
+            if (!root._savingInternally) {
+                settingsFile.reload();
             }
         }
     }
@@ -293,6 +350,7 @@ Singleton {
     FileView {
         id: plasmaFile
         path: root.plasmaHolidayPath
+        blockLoading: true
         watchChanges: false
     }
 }

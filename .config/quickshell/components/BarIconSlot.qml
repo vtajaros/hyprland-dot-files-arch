@@ -15,6 +15,7 @@ Item {
     property bool warning: false
     property bool alert: false
     property bool critical: false
+    property string iconStyle: "tinted"
     property int paddingX: 6
     property int fontSize: Metrics.fontSize
 
@@ -46,6 +47,8 @@ Item {
         if (alert) return Colors.critical;
         if (warning) return Colors.warning;
         if (dimmed) return Colors.alpha(Colors.accent, 0.48);
+        if (iconStyle === "original") return Colors.fg;
+        if (iconStyle === "tinted") return Colors.mix(Colors.fg, Colors.accent, 0.55);
         return Colors.accent;
     }
 

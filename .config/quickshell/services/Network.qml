@@ -157,16 +157,38 @@ Singleton {
         _lastNotifiedState = newState;
 
         if (title !== "") {
+            var safeTitle = String(title).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+            var safeBody = String(body).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
             Quickshell.execDetached([
                 "notify-send",
                 "-u", "normal",
                 "-a", "Network",
                 "-h", "string:x-dunst-stack-tag:qs-network",
                 "-i", iconName,
-                title,
-                body
+                "--",
+                safeTitle,
+                safeBody
             ]);
         }
+    }
+
+    function _splitNmcliLine(line) {
+        var out = [];
+        var cur = "";
+        for (var i = 0; i < line.length; i++) {
+            var ch = line.charAt(i);
+            if (ch === "\\" && i + 1 < line.length) {
+                cur += line.charAt(i + 1);
+                i++;
+            } else if (ch === ":") {
+                out.push(cur);
+                cur = "";
+            } else {
+                cur += ch;
+            }
+        }
+        out.push(cur);
+        return out;
     }
 
     function parseWifiList(wifiLines, savedMap) {
@@ -176,32 +198,37 @@ Singleton {
         for (var i = 0; i < wifiLines.length; i++) {
             var line = wifiLines[i].trim();
             if (!line) continue;
-            var parts = line.split(":");
+            var parts = _splitNmcliLine(line);
             if (parts.length < 5) continue;
 
             var inUse = parts[0] === "*";
             var secRaw = parts[1] ? parts[1].trim() : "";
             var sec = secRaw !== "" && secRaw !== "--" ? secRaw : "Open";
             var secured = sec !== "Open";
-            var apSsid = parts.slice(2, parts.length - 2).join(":").replace(/\\:/g, ":");
+            var apSsid = parts.slice(2, parts.length - 2).join(":");
             var bars = parts[parts.length - 2] || "";
             var sig = parseInt(parts[parts.length - 1], 10);
             if (isNaN(sig)) sig = 0;
 
             if (!apSsid || apSsid === "--") continue;
+            var normSec = sec.indexOf("WPA") !== -1 ? "WPA" : sec;
             if (seen[apSsid]) {
-                // Keep active or stronger AP entry
-                if (inUse && !seen[apSsid].inUse) {
-                    seen[apSsid].inUse = true;
-                    seen[apSsid].signal = sig;
-                    seen[apSsid].icon = root.wifiIconFor(sig);
+                // Keep active or stronger BSSID AP entry
+                var existing = seen[apSsid];
+                if ((inUse && !existing.inUse) || (inUse === existing.inUse && sig > existing.signal)) {
+                    existing.inUse = inUse;
+                    existing.signal = sig;
+                    existing.bars = bars;
+                    existing.security = normSec;
+                    existing.secured = secured;
+                    existing.icon = root.wifiIconFor(sig);
                 }
                 continue;
             }
 
             var item = {
                 ssid: apSsid,
-                security: sec.indexOf("WPA") !== -1 ? "WPA" : sec,
+                security: normSec,
                 secured: secured,
                 bars: bars,
                 signal: sig,
@@ -227,22 +254,20 @@ Singleton {
         id: statusProc
         command: [
             "bash", "-c",
-            "nmcli radio wifi; echo '---DEV---'; " +
-            "nmcli -t -f DEVICE,TYPE,STATE,CONNECTION device status; echo '---SAVED---'; " +
-            "nmcli -t -f NAME,TYPE connection show 2>/dev/null || true; echo '---WIFI---'; " +
+            "nmcli radio wifi; printf '\\036'; " +
+            "nmcli -t -f DEVICE,TYPE,STATE,CONNECTION device status; printf '\\036'; " +
+            "nmcli -t -f NAME,TYPE connection show 2>/dev/null || true; printf '\\036'; " +
             "nmcli -t -c no --fields IN-USE,SECURITY,SSID,BARS,SIGNAL device wifi list --rescan no 2>/dev/null || true"
         ]
         stdout: StdioCollector {
             waitForEnd: true
             onStreamFinished: {
                 var raw = String(text || "");
-                var s1 = raw.split("---DEV---");
-                var radioStr = (s1[0] || "").trim().toLowerCase();
-                var s2 = (s1[1] || "").split("---SAVED---");
-                var devLines = (s2[0] || "").trim().split("\n");
-                var s3 = (s2[1] || "").split("---WIFI---");
-                var savedLines = (s3[0] || "").trim().split("\n");
-                var wifiLines = (s3[1] || "").trim().split("\n");
+                var secs = raw.split("\x1e");
+                var radioStr = (secs[0] || "").trim().toLowerCase();
+                var devLines = (secs[1] || "").trim().split("\n");
+                var savedLines = (secs[2] || "").trim().split("\n");
+                var wifiLines = (secs[3] || "").trim().split("\n");
 
                 root.wifiEnabled = radioStr.indexOf("disabled") === -1;
 
@@ -250,9 +275,9 @@ Singleton {
                 for (var s = 0; s < savedLines.length; s++) {
                     var sline = savedLines[s].trim();
                     if (!sline) continue;
-                    var sparts = sline.split(":");
+                    var sparts = root._splitNmcliLine(sline);
                     if (sparts.length >= 2) {
-                        var cname = sparts.slice(0, sparts.length - 1).join(":").replace(/\\:/g, ":");
+                        var cname = sparts.slice(0, sparts.length - 1).join(":");
                         savedMap[cname] = true;
                     }
                 }
@@ -266,7 +291,7 @@ Singleton {
                 for (var i = 0; i < devLines.length; i++) {
                     var line = devLines[i].trim();
                     if (!line) continue;
-                    var fields = line.split(":");
+                    var fields = root._splitNmcliLine(line);
                     var dev = fields[0] || "";
                     var type = fields[1] || "";
                     var state = fields[2] || "";
@@ -413,15 +438,31 @@ Singleton {
     function toggleWifiRadio() {
         var nextState = !wifiEnabled;
         wifiEnabled = nextState;
-        radioProc.targetArg = nextState ? "on" : "off";
-        if (!radioProc.running) radioProc.running = true;
+        var arg = nextState ? "on" : "off";
+        if (radioProc.running) {
+            radioProc.pendingArg = arg;
+            return;
+        }
+        radioProc.pendingArg = "";
+        radioProc.targetArg = arg;
+        radioProc.running = true;
     }
 
     Process {
         id: radioProc
         property string targetArg: "on"
+        property string pendingArg: ""
         command: ["nmcli", "radio", "wifi", radioProc.targetArg]
-        onExited: root.refresh()
+        onExited: {
+            if (radioProc.pendingArg !== "") {
+                var nxt = radioProc.pendingArg;
+                radioProc.pendingArg = "";
+                radioProc.targetArg = nxt;
+                radioProc.running = true;
+                return;
+            }
+            root.refresh();
+        }
     }
 
     function rescanWifi() {
@@ -453,11 +494,13 @@ Singleton {
     }
 
     function connectToSsid(targetSsid, password) {
-        if (!targetSsid || connectProc.running) return;
-        connectingSsid = targetSsid;
-        statusMessage = "Connecting to " + targetSsid + "…";
-        connectProc.targetSsid = targetSsid;
+        var s = String(targetSsid || "");
+        if (!s || s.charAt(0) === "-" || /[\r\n\0]/.test(s) || connectProc.running) return;
+        connectingSsid = s;
+        statusMessage = "Connecting to " + s + "…";
+        connectProc.targetSsid = s;
         connectProc.targetPwd = password ? String(password) : "";
+        connectProc.stdinEnabled = true;
         connectProc.running = true;
     }
 
@@ -465,40 +508,68 @@ Singleton {
         id: connectProc
         property string targetSsid: ""
         property string targetPwd: ""
-        command: connectProc.targetPwd !== ""
-            ? ["nmcli", "dev", "wifi", "connect", connectProc.targetSsid, "password", connectProc.targetPwd]
-            : ["nmcli", "dev", "wifi", "connect", connectProc.targetSsid]
-        stdout: StdioCollector {
-            waitForEnd: true
-            onStreamFinished: {
-                var out = String(text || "").trim();
-                root.connectingSsid = "";
-                if (out.indexOf("successfully activated") !== -1) {
-                    root.statusMessage = "Connected to " + connectProc.targetSsid;
-                } else if (out !== "") {
-                    root.statusMessage = out.split("\n")[0];
-                } else {
-                    root.statusMessage = "";
-                }
-                clearMsgTimer.restart();
-                root.refresh();
+        stdinEnabled: true
+        command: [
+            "python3", "-c",
+            "import os, shutil, subprocess, sys, tempfile\n" +
+            "ssid = sys.argv[1]\n" +
+            "pw = sys.stdin.read()\n" +
+            "if pw.endswith('\\n'): pw = pw[:-1]\n" +
+            "if pw.endswith('\\r'): pw = pw[:-1]\n" +
+            "tmp_dir = None\n" +
+            "try:\n" +
+            "    argv = ['nmcli', 'device', 'wifi', 'connect', ssid]\n" +
+            "    if pw:\n" +
+            "        tmp_dir = tempfile.mkdtemp(prefix='qs_nm_')\n" +
+            "        os.chmod(tmp_dir, 0o700)\n" +
+            "        pw_path = os.path.join(tmp_dir, 'passwd')\n" +
+            "        fd = os.open(pw_path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)\n" +
+            "        try:\n" +
+            "            os.write(fd, f'802-11-wireless-security.psk:{pw}\\n'.encode('utf-8'))\n" +
+            "        finally:\n" +
+            "            os.close(fd)\n" +
+            "        argv.extend(['passwd-file', pw_path])\n" +
+            "    res = subprocess.run(argv, stdin=subprocess.DEVNULL)\n" +
+            "    sys.exit(res.returncode)\n" +
+            "finally:\n" +
+            "    if tmp_dir:\n" +
+            "        shutil.rmtree(tmp_dir, ignore_errors=True)\n",
+            connectProc.targetSsid
+        ]
+        onStarted: {
+            var pw = connectProc.targetPwd || "";
+            connectProc.targetPwd = "";
+            if (pw.length > 0) {
+                connectProc.write(pw + "\n");
             }
+            connectProc.stdinEnabled = false;
         }
-        stderr: StdioCollector {
-            waitForEnd: true
-            onStreamFinished: {
-                var err = String(text || "").trim();
-                if (err !== "") {
-                    root.connectingSsid = "";
-                    root.statusMessage = "Failed: " + err.split("\n")[0];
-                    clearMsgTimer.restart();
-                }
+        stdout: StdioCollector { id: connOut; waitForEnd: true }
+        stderr: StdioCollector { id: connErr; waitForEnd: true }
+        onExited: (code) => {
+            connectProc.targetPwd = "";
+            connectProc.stdinEnabled = true;
+            root.connectingSsid = "";
+            var out = String(connOut.text || "").trim();
+            var err = String(connErr.text || "").trim();
+            if (code === 0 && out.indexOf("successfully activated") !== -1) {
+                root.statusMessage = "Connected to " + connectProc.targetSsid;
+            } else if (code === 0 && out !== "") {
+                root.statusMessage = out.split("\n")[0];
+            } else if (err !== "") {
+                root.statusMessage = "Failed: " + err.split("\n")[0];
+            } else if (code !== 0) {
+                root.statusMessage = "Failed to connect (exit " + code + ")";
+            } else {
+                root.statusMessage = "";
             }
+            clearMsgTimer.restart();
+            root.refresh();
         }
     }
 
     function disconnectWifi() {
-        if (!interfaceName) return;
+        if (kind !== "wifi" || !interfaceName || interfaceName.charAt(0) === "-" || /[\r\n\0]/.test(interfaceName)) return;
         statusMessage = "Disconnecting…";
         Quickshell.execDetached(["nmcli", "device", "disconnect", interfaceName]);
         clearMsgTimer.restart();
@@ -511,6 +582,18 @@ Singleton {
         onTriggered: root.statusMessage = ""
     }
 
+    property int _monitorBackoffMs: 1000
+
+    Timer {
+        id: monitorRestartTimer
+        interval: root._monitorBackoffMs
+        repeat: false
+        onTriggered: {
+            root._monitorBackoffMs = Math.min(30000, root._monitorBackoffMs * 2);
+            monitorProc.running = true;
+        }
+    }
+
     // Event-driven listener on NetworkManager state changes
     Process {
         id: monitorProc
@@ -518,7 +601,13 @@ Singleton {
         running: true
         stdout: SplitParser {
             onRead: function(_line) {
+                root._monitorBackoffMs = 1000;
                 debounceTimer.restart();
+            }
+        }
+        onExited: {
+            if (!monitorRestartTimer.running) {
+                monitorRestartTimer.restart();
             }
         }
     }

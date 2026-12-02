@@ -39,10 +39,19 @@ def artist_matches(candidate: str, wanted_full: str, wanted_primary: str) -> boo
     return False
 
 
+MAX_JSON_BYTES = 1 * 1024 * 1024
+MAX_IMAGE_BYTES = 10 * 1024 * 1024
+
+
 def fetch_json(url: str) -> dict:
+    if urllib.parse.urlparse(url).scheme != "https":
+        raise ValueError("Only HTTPS URLs are permitted")
     req = urllib.request.Request(url, headers={"User-Agent": UA})
     with urllib.request.urlopen(req, timeout=5) as resp:
-        return json.loads(resp.read().decode("utf-8", errors="replace"))
+        raw = resp.read(MAX_JSON_BYTES + 1)
+    if len(raw) > MAX_JSON_BYTES:
+        raise ValueError("JSON response exceeded size limit")
+    return json.loads(raw.decode("utf-8", errors="replace"))
 
 
 def search_deezer(artist: str, album: str, title: str) -> str:
@@ -54,9 +63,7 @@ def search_deezer(artist: str, album: str, title: str) -> str:
     t_norm = norm(clean_title)
 
     # 1. Album search when album metadata is known
-    for alb_term in [album, clean_album]:
-        if not alb_term:
-            continue
+    for alb_term in dict.fromkeys(x for x in (album, clean_album) if x):
         try:
             q = urllib.parse.urlencode({"q": f"{p_artist} {alb_term}", "limit": "8"})
             data = fetch_json(f"https://api.deezer.com/search/album?{q}")
@@ -83,9 +90,7 @@ def search_deezer(artist: str, album: str, title: str) -> str:
             pass
 
     # 2. Track search fallback
-    for t_term in [title, clean_title]:
-        if not t_term:
-            continue
+    for t_term in dict.fromkeys(x for x in (title, clean_title) if x):
         try:
             q = urllib.parse.urlencode({"q": f"{p_artist} {t_term}", "limit": "8"})
             data = fetch_json(f"https://api.deezer.com/search?{q}")
@@ -159,13 +164,17 @@ def search_itunes(artist: str, album: str, title: str) -> str:
 def download_image(url: str, cache_path: str) -> bool:
     if not url or not cache_path:
         return False
-    os.makedirs(os.path.dirname(cache_path), exist_ok=True)
+    if urllib.parse.urlparse(url).scheme != "https":
+        return False
+    cache_dir = os.path.dirname(cache_path)
+    if cache_dir:
+        os.makedirs(cache_dir, exist_ok=True)
     tmp_path = f"{cache_path}.tmp.{os.getpid()}"
     try:
         req = urllib.request.Request(url, headers={"User-Agent": UA})
         with urllib.request.urlopen(req, timeout=8) as resp:
-            data = resp.read()
-        if len(data) < 1000:
+            data = resp.read(MAX_IMAGE_BYTES + 1)
+        if len(data) < 1000 or len(data) > MAX_IMAGE_BYTES:
             return False
         with open(tmp_path, "wb") as f:
             f.write(data)

@@ -3,12 +3,14 @@ import QtQuick
 import Quickshell
 import Quickshell.Hyprland as QSH
 
+import "../theme"
+
 // Reactive wrapper around Quickshell.Hyprland
 Singleton {
     id: root
 
-    // Number of persistent workspaces shown in the bar (matches Waybar "persistent-workspaces" 1..5)
-    readonly property int workspaceCount: 5
+    // Number of persistent workspaces shown in the bar (reactive via ShellConfig)
+    readonly property int workspaceCount: ShellConfig.workspaceCount
 
     // Focused workspace ID (-1 until Hyprland reports one)
     readonly property int activeWorkspaceId: {
@@ -33,13 +35,15 @@ Singleton {
     }
 
     function focusWorkspace(id) {
+        var targetId = parseInt(id, 10);
+        if (isNaN(targetId) || targetId <= 0) return;
         // Try activating through existing workspace object first
         if (QSH.Hyprland.workspaces && QSH.Hyprland.workspaces.values) {
             var list = QSH.Hyprland.workspaces.values;
             for (var i = 0; i < list.length; i++) {
                 var ws = list[i];
-                var wid = ws.id > 0 ? ws.id : parseInt(ws.name);
-                if (wid === id) {
+                var wid = ws.id > 0 ? ws.id : parseInt(ws.name, 10);
+                if (wid === targetId) {
                     try {
                         ws.activate();
                         return;
@@ -49,11 +53,12 @@ Singleton {
             }
         }
         // For uncreated workspaces on Hyprland 0.57+ Lua config
-        dispatch("hl.dsp.focus({ workspace = " + id + " })");
+        dispatch("hl.dsp.focus({ workspace = " + targetId + " })");
     }
 
     // Cycle the focused workspace by delta within 1..workspaceCount (wraps around)
     function cycleWorkspace(delta) {
+        if (workspaceCount <= 0) return;
         var cur = activeWorkspaceId > 0 ? activeWorkspaceId : 1;
         var next = ((cur - 1 + delta) % workspaceCount + workspaceCount) % workspaceCount + 1;
         focusWorkspace(next);

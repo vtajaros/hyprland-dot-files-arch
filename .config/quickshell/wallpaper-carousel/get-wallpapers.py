@@ -23,22 +23,32 @@ def process_wallpaper(item):
         accent_path = os.path.join(THUMB_DIR, f"{key}.accent")
 
         # Generate 750x470 thumbnail if missing
-        if not os.path.exists(thumb_path):
-            subprocess.run([
-                "ffmpeg", "-loglevel", "error", "-y", "-i", full_path,
-                "-frames:v", "1",
-                "-vf", "scale=750:470:force_original_aspect_ratio=increase,crop=750:470",
-                "-q:v", "2", thumb_path
-            ], check=False)
-        if not os.path.exists(thumb_path):
+        if not os.path.isfile(thumb_path):
+            tmp_thumb = f"{thumb_path}.tmp.{os.getpid()}.jpg"
+            try:
+                subprocess.run([
+                    "ffmpeg", "-loglevel", "error", "-y", "-i", full_path,
+                    "-frames:v", "1",
+                    "-vf", "scale=750:470:force_original_aspect_ratio=increase,crop=750:470",
+                    "-q:v", "2", tmp_thumb
+                ], check=False)
+                if os.path.isfile(tmp_thumb) and os.path.getsize(tmp_thumb) > 0:
+                    os.replace(tmp_thumb, thumb_path)
+            finally:
+                try:
+                    if os.path.exists(tmp_thumb):
+                        os.unlink(tmp_thumb)
+                except OSError:
+                    pass
+        if not os.path.isfile(thumb_path):
             thumb_path = full_path
 
         # Extract and cache Matugen primary dark accent color
         accent = "#c4bca6"
-        if os.path.exists(accent_path):
+        if os.path.isfile(accent_path):
             try:
                 with open(accent_path, "r") as f:
-                    accent = f.read().strip()
+                    accent = f.read().strip() or accent
             except Exception:
                 pass
         else:
@@ -54,8 +64,17 @@ def process_wallpaper(item):
                 if res.returncode == 0:
                     data = json.loads(res.stdout)
                     accent = data["colors"]["primary"]["dark"]["color"]
-                    with open(accent_path, "w") as f:
-                        f.write(accent)
+                    tmp_acc = f"{accent_path}.tmp.{os.getpid()}"
+                    try:
+                        with open(tmp_acc, "w") as f:
+                            f.write(accent)
+                        os.replace(tmp_acc, accent_path)
+                    finally:
+                        try:
+                            if os.path.exists(tmp_acc):
+                                os.unlink(tmp_acc)
+                        except OSError:
+                            pass
             except Exception:
                 pass
     except Exception:

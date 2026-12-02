@@ -11,3 +11,5 @@ singleton Holidays 1.0 Holidays.qml
 singleton Osd 1.0 Osd.qml
 singleton Cava 1.0 Cava.qml
 singleton Screenshots 1.0 Screenshots.qml
+singleton Clipboard 1.0 Clipboard.qml
+singleton Notifications 1.0 Notifications.qml

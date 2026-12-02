@@ -19,16 +19,26 @@ PanelWindow {
     property real thumbW: 196
     property real thumbH: 112
 
-    readonly property real startW: Math.round(root.width * 0.62)
-    readonly property real startH: Math.round(root.height * 0.62)
-    readonly property real startX: Math.round((root.width - startW) / 2)
-    readonly property real startY: Math.round((root.height - startH) / 2)
+    readonly property real screenW: root.width > 0 ? root.width : (root.screen ? root.screen.width : 1920)
+    readonly property real screenH: root.height > 0 ? root.height : (root.screen ? root.screen.height : 1080)
+    readonly property real startW: Math.round(screenW * 0.62)
+    readonly property real startH: Math.round(screenH * 0.62)
+    readonly property real startX: Math.round((screenW - startW) / 2)
+    readonly property real startY: Math.round((screenH - startH) / 2)
 
-    // Matches ScreenshotChip (width 220, margin 20, card height 172, padding 12)
+    // Matches ScreenshotChip (width 220, margin 20 + reservedStrip, card height 172, padding 12)
+    readonly property real _rightMargin: (ShellConfig.barPosition === "right") ? (Metrics.reservedStrip + 20) : 20
+    readonly property real _bottomMargin: (ShellConfig.barPosition === "bottom") ? (Metrics.reservedStrip + 20) : 20
     readonly property real targetW: 196
     readonly property real targetH: 112
-    readonly property real targetX: Math.max(0, root.width - 220 - 20 + 12)
-    readonly property real targetY: Math.max(0, root.height - 172 - 20 + 12)
+    readonly property real targetX: Math.max(0, screenW - 220 - _rightMargin + 12)
+    readonly property real targetY: Math.max(0, screenH - 172 - _bottomMargin + 12)
+
+    function _encodeFileUrl(p) {
+        return "file://" + String(p || "").split("/").map(function(seg) {
+            return encodeURIComponent(seg);
+        }).join("/");
+    }
 
     visible: animActive
     color: "transparent"
@@ -51,7 +61,7 @@ PanelWindow {
         target: Screenshots
         function onCaptureSeqChanged() {
             if (!Screenshots.latestItem || !Screenshots.latestItem.path) return;
-            root.activePath = "file://" + Screenshots.latestItem.path;
+            root.activePath = root._encodeFileUrl(Screenshots.latestItem.path);
             captureAnim.restart();
         }
     }
@@ -176,8 +186,10 @@ PanelWindow {
             anchors.fill: parent
             anchors.margins: 2
             source: root.activePath
-            asynchronous: false
+            asynchronous: true
             cache: false
+            sourceSize.width: Math.max(196, Math.round(root.startW))
+            sourceSize.height: Math.max(112, Math.round(root.startH))
             fillMode: Image.PreserveAspectCrop
             smooth: true
         }

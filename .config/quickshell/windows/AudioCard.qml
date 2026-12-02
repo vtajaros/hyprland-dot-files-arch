@@ -17,7 +17,7 @@ PopupPanel {
     topOffset: Metrics.reservedStrip + 8
     cardWidth: 360
     cardHeight: 450
-    cardRadius: 10
+    cardRadius: ShellConfig.popupRadius
     cardPadding: 14
     morphEnabled: true
     fuseWithBar: true
@@ -99,7 +99,7 @@ PopupPanel {
 
         Rectangle {
             Layout.fillWidth: true
-            height: 1
+            Layout.preferredHeight: 1
             color: Colors.alpha(Colors.accent, 0.35)
         }
 
@@ -108,7 +108,7 @@ PopupPanel {
             Layout.fillWidth: true
             implicitHeight: masterCol.implicitHeight + 16
             radius: 8
-            color: Colors.surface
+            color: Metrics.popupSurface
             border.width: 1
             border.color: Colors.alpha(Colors.accent, 0.18)
 
@@ -133,7 +133,7 @@ PopupPanel {
 
                     Rectangle {
                         Layout.fillWidth: true
-                        height: 24
+                        Layout.preferredHeight: 24
                         radius: 6
                         color: sinkSelMouse.containsMouse ? Colors.alpha(Colors.accent, 0.15) : Colors.elevated
                         border.width: 1
@@ -147,6 +147,7 @@ PopupPanel {
 
                             Text {
                                 text: Audio.description
+                                textFormat: Text.PlainText
                                 font.family: Metrics.fontMain
                                 font.pixelSize: 11
                                 font.weight: Font.DemiBold
@@ -174,65 +175,76 @@ PopupPanel {
                 }
 
                 // Expandable Output Sinks List
-                ColumnLayout {
+                Flickable {
                     Layout.fillWidth: true
+                    Layout.preferredHeight: Math.min(130, sinkListCol.implicitHeight)
                     visible: root.showSinkSelector && Audio.sinks.length > 0
-                    spacing: 3
+                    contentWidth: width
+                    contentHeight: sinkListCol.implicitHeight
+                    clip: true
+                    boundsBehavior: Flickable.StopAtBounds
 
-                    Repeater {
-                        model: Audio.sinks
+                    ColumnLayout {
+                        id: sinkListCol
+                        width: parent.width
+                        spacing: 3
 
-                        Rectangle {
-                            required property var modelData
-                            Layout.fillWidth: true
-                            height: 24
-                            radius: 5
-                            color: modelData.isDefault
-                                ? Colors.alpha(Colors.accent, 0.22)
-                                : (sinkItemMouse.containsMouse ? Colors.elevated : Colors.alpha(Colors.bg, 0.5))
-                            border.width: modelData.isDefault ? 1 : 0
-                            border.color: Colors.accent
+                        Repeater {
+                            model: Audio.sinks
 
-                            RowLayout {
-                                anchors.fill: parent
-                                anchors.leftMargin: 8
-                                anchors.rightMargin: 8
-                                spacing: 6
+                            Rectangle {
+                                required property var modelData
+                                Layout.fillWidth: true
+                                Layout.preferredHeight: 24
+                                radius: 5
+                                color: modelData.isDefault
+                                    ? Colors.alpha(Colors.accent, 0.22)
+                                    : (sinkItemMouse.containsMouse ? Colors.elevated : Colors.alpha(Colors.bg, 0.5))
+                                border.width: modelData.isDefault ? 1 : 0
+                                border.color: Colors.accent
 
-                                Text {
-                                    text: modelData.glyph
-                                    font.family: Metrics.fontMain
-                                    font.pixelSize: 12
-                                    color: Colors.accent
+                                RowLayout {
+                                    anchors.fill: parent
+                                    anchors.leftMargin: 8
+                                    anchors.rightMargin: 8
+                                    spacing: 6
+
+                                    Text {
+                                        text: modelData.glyph
+                                        font.family: Metrics.fontMain
+                                        font.pixelSize: 12
+                                        color: Colors.accent
+                                    }
+
+                                    Text {
+                                        text: modelData.description
+                                        textFormat: Text.PlainText
+                                        font.family: Metrics.fontMain
+                                        font.pixelSize: 11
+                                        font.weight: modelData.isDefault ? Font.Bold : Font.Normal
+                                        color: Colors.fg
+                                        elide: Text.ElideRight
+                                        Layout.fillWidth: true
+                                    }
+
+                                    Text {
+                                        visible: modelData.isDefault
+                                        text: "󰄬"
+                                        font.family: Metrics.fontMain
+                                        font.pixelSize: 11
+                                        color: Colors.accent
+                                    }
                                 }
 
-                                Text {
-                                    text: modelData.description
-                                    font.family: Metrics.fontMain
-                                    font.pixelSize: 11
-                                    font.weight: modelData.isDefault ? Font.Bold : Font.Normal
-                                    color: Colors.fg
-                                    elide: Text.ElideRight
-                                    Layout.fillWidth: true
-                                }
-
-                                Text {
-                                    visible: modelData.isDefault
-                                    text: "󰄬"
-                                    font.family: Metrics.fontMain
-                                    font.pixelSize: 11
-                                    color: Colors.accent
-                                }
-                            }
-
-                            MouseArea {
-                                id: sinkItemMouse
-                                anchors.fill: parent
-                                hoverEnabled: true
-                                cursorShape: Qt.PointingHandCursor
-                                onClicked: {
-                                    Audio.setDefaultSink(modelData.id, modelData.name);
-                                    root.showSinkSelector = false;
+                                MouseArea {
+                                    id: sinkItemMouse
+                                    anchors.fill: parent
+                                    hoverEnabled: true
+                                    cursorShape: Qt.PointingHandCursor
+                                    onClicked: {
+                                        Audio.setDefaultSink(modelData.id, modelData.name);
+                                        root.showSinkSelector = false;
+                                    }
                                 }
                             }
                         }
@@ -245,8 +257,8 @@ PopupPanel {
                     spacing: 8
 
                     Rectangle {
-                        width: 26
-                        height: 26
+                        Layout.preferredWidth: 26
+                        Layout.preferredHeight: 26
                         radius: 6
                         color: outMuteMouse.containsMouse ? Colors.alpha(Colors.accent, 0.15) : "transparent"
 
@@ -270,7 +282,7 @@ PopupPanel {
                     Item {
                         id: outSliderTrack
                         Layout.fillWidth: true
-                        height: 22
+                        Layout.preferredHeight: 22
 
                         Rectangle {
                             anchors.verticalCenter: parent.verticalCenter
@@ -302,12 +314,13 @@ PopupPanel {
                             hoverEnabled: true
                             cursorShape: Qt.PointingHandCursor
                             function applyPos(mx) {
-                                var pct = Math.round(Math.max(0, Math.min(1, mx / width)) * 100);
+                                var pct = Math.round(Math.max(0, Math.min(1, mx / Math.max(1, width))) * 100);
                                 Audio.setVolume(pct);
                             }
                             onPressed: function(mouse) { applyPos(mouse.x); }
                             onPositionChanged: function(mouse) { if (pressed) applyPos(mouse.x); }
                             onWheel: function(wheel) {
+                                if (wheel.angleDelta.y === 0) return;
                                 Audio.stepVolume(wheel.angleDelta.y > 0 ? 1 : -1);
                             }
                         }
@@ -326,7 +339,7 @@ PopupPanel {
 
                 Rectangle {
                     Layout.fillWidth: true
-                    height: 1
+                    Layout.preferredHeight: 1
                     color: Colors.alpha(Colors.elevated, 0.8)
                 }
 
@@ -345,7 +358,7 @@ PopupPanel {
 
                     Rectangle {
                         Layout.fillWidth: true
-                        height: 22
+                        Layout.preferredHeight: 22
                         radius: 6
                         color: srcSelMouse.containsMouse ? Colors.alpha(Colors.accent, 0.15) : Colors.elevated
                         border.width: 1
@@ -386,57 +399,68 @@ PopupPanel {
                     }
                 }
 
-                ColumnLayout {
+                Flickable {
                     Layout.fillWidth: true
+                    Layout.preferredHeight: Math.min(130, srcListCol.implicitHeight)
                     visible: root.showSourceSelector && Audio.sources.length > 1
-                    spacing: 3
+                    contentWidth: width
+                    contentHeight: srcListCol.implicitHeight
+                    clip: true
+                    boundsBehavior: Flickable.StopAtBounds
 
-                    Repeater {
-                        model: Audio.sources
+                    ColumnLayout {
+                        id: srcListCol
+                        width: parent.width
+                        spacing: 3
 
-                        Rectangle {
-                            required property var modelData
-                            Layout.fillWidth: true
-                            height: 24
-                            radius: 5
-                            color: modelData.isDefault
-                                ? Colors.alpha(Colors.accent, 0.22)
-                                : (srcItemMouse.containsMouse ? Colors.elevated : Colors.alpha(Colors.bg, 0.5))
-                            border.width: modelData.isDefault ? 1 : 0
-                            border.color: Colors.accent
+                        Repeater {
+                            model: Audio.sources
 
-                            RowLayout {
-                                anchors.fill: parent
-                                anchors.leftMargin: 8
-                                anchors.rightMargin: 8
-                                spacing: 6
+                            Rectangle {
+                                required property var modelData
+                                Layout.fillWidth: true
+                                Layout.preferredHeight: 24
+                                radius: 5
+                                color: modelData.isDefault
+                                    ? Colors.alpha(Colors.accent, 0.22)
+                                    : (srcItemMouse.containsMouse ? Colors.elevated : Colors.alpha(Colors.bg, 0.5))
+                                border.width: modelData.isDefault ? 1 : 0
+                                border.color: Colors.accent
 
-                                Text {
-                                    text: modelData.glyph
-                                    font.family: Metrics.fontMain
-                                    font.pixelSize: 12
-                                    color: Colors.accent
+                                RowLayout {
+                                    anchors.fill: parent
+                                    anchors.leftMargin: 8
+                                    anchors.rightMargin: 8
+                                    spacing: 6
+
+                                    Text {
+                                        text: modelData.glyph
+                                        font.family: Metrics.fontMain
+                                        font.pixelSize: 12
+                                        color: Colors.accent
+                                    }
+
+                                    Text {
+                                        text: modelData.description
+                                        textFormat: Text.PlainText
+                                        font.family: Metrics.fontMain
+                                        font.pixelSize: 11
+                                        font.weight: modelData.isDefault ? Font.Bold : Font.Normal
+                                        color: Colors.fg
+                                        elide: Text.ElideRight
+                                        Layout.fillWidth: true
+                                    }
                                 }
 
-                                Text {
-                                    text: modelData.description
-                                    font.family: Metrics.fontMain
-                                    font.pixelSize: 11
-                                    font.weight: modelData.isDefault ? Font.Bold : Font.Normal
-                                    color: Colors.fg
-                                    elide: Text.ElideRight
-                                    Layout.fillWidth: true
-                                }
-                            }
-
-                            MouseArea {
-                                id: srcItemMouse
-                                anchors.fill: parent
-                                hoverEnabled: true
-                                cursorShape: Qt.PointingHandCursor
-                                onClicked: {
-                                    Audio.setDefaultSource(modelData.id, modelData.name);
-                                    root.showSourceSelector = false;
+                                MouseArea {
+                                    id: srcItemMouse
+                                    anchors.fill: parent
+                                    hoverEnabled: true
+                                    cursorShape: Qt.PointingHandCursor
+                                    onClicked: {
+                                        Audio.setDefaultSource(modelData.id, modelData.name);
+                                        root.showSourceSelector = false;
+                                    }
                                 }
                             }
                         }
@@ -449,8 +473,8 @@ PopupPanel {
                     spacing: 8
 
                     Rectangle {
-                        width: 26
-                        height: 26
+                        Layout.preferredWidth: 26
+                        Layout.preferredHeight: 26
                         radius: 6
                         color: inMuteMouse.containsMouse ? Colors.alpha(Colors.accent, 0.15) : "transparent"
 
@@ -474,7 +498,7 @@ PopupPanel {
                     Item {
                         id: inSliderTrack
                         Layout.fillWidth: true
-                        height: 22
+                        Layout.preferredHeight: 22
 
                         Rectangle {
                             anchors.verticalCenter: parent.verticalCenter
@@ -506,12 +530,13 @@ PopupPanel {
                             hoverEnabled: true
                             cursorShape: Qt.PointingHandCursor
                             function applyPos(mx) {
-                                var pct = Math.round(Math.max(0, Math.min(1, mx / width)) * 100);
+                                var pct = Math.round(Math.max(0, Math.min(1, mx / Math.max(1, width))) * 100);
                                 Audio.setSourceVolume(pct);
                             }
                             onPressed: function(mouse) { applyPos(mouse.x); }
                             onPositionChanged: function(mouse) { if (pressed) applyPos(mouse.x); }
                             onWheel: function(wheel) {
+                                if (wheel.angleDelta.y === 0) return;
                                 var step = (wheel.angleDelta.y > 0 ? 1 : -1) * 2;
                                 Audio.setSourceVolume(Audio.sourceVolume + step);
                             }
@@ -574,7 +599,7 @@ PopupPanel {
                         Layout.fillWidth: true
                         implicitHeight: streamInner.implicitHeight + 12
                         radius: 8
-                        color: Colors.surface
+                        color: Metrics.popupSurface
                         border.width: 1
                         border.color: Colors.alpha(Colors.accent, 0.15)
 
@@ -592,6 +617,7 @@ PopupPanel {
 
                                 Text {
                                     text: streamCard.modelData.appName
+                                    textFormat: Text.PlainText
                                     font.family: Metrics.fontMain
                                     font.pixelSize: 11
                                     font.weight: Font.DemiBold
@@ -603,6 +629,7 @@ PopupPanel {
                                 Text {
                                     visible: streamCard.modelData.mediaName !== ""
                                     text: streamCard.modelData.mediaName
+                                    textFormat: Text.PlainText
                                     font.family: Metrics.fontMain
                                     font.pixelSize: 10
                                     color: Colors.muted
@@ -616,8 +643,8 @@ PopupPanel {
                                 spacing: 8
 
                                 Rectangle {
-                                    width: 24
-                                    height: 24
+                                    Layout.preferredWidth: 24
+                                    Layout.preferredHeight: 24
                                     radius: 5
                                     color: streamMuteMouse.containsMouse ? Colors.alpha(Colors.accent, 0.15) : "transparent"
 
@@ -640,7 +667,7 @@ PopupPanel {
 
                                 Item {
                                     Layout.fillWidth: true
-                                    height: 20
+                                    Layout.preferredHeight: 20
 
                                     Rectangle {
                                         anchors.verticalCenter: parent.verticalCenter
@@ -672,12 +699,13 @@ PopupPanel {
                                         hoverEnabled: true
                                         cursorShape: Qt.PointingHandCursor
                                         function applyPos(mx) {
-                                            var pct = Math.round(Math.max(0, Math.min(1, mx / width)) * 100);
+                                            var pct = Math.round(Math.max(0, Math.min(1, mx / Math.max(1, width))) * 100);
                                             Audio.setStreamVolume(streamCard.modelData.id, pct);
                                         }
                                         onPressed: function(mouse) { applyPos(mouse.x); }
                                         onPositionChanged: function(mouse) { if (pressed) applyPos(mouse.x); }
                                         onWheel: function(wheel) {
+                                            if (wheel.angleDelta.y === 0) return;
                                             var step = (wheel.angleDelta.y > 0 ? 1 : -1) * 2;
                                             Audio.setStreamVolume(streamCard.modelData.id, streamCard.modelData.volume + step);
                                         }

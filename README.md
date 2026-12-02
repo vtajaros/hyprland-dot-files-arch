@@ -30,24 +30,25 @@ A sleek, cohesive, and deeply customized desktop environment on Arch Linux featu
 
 ### 2. Primary Desktop Shell: Quickshell (QtQuick/QML)
 - **Systemd User Supervision**: Supervised natively via `quickshell.service` (`systemctl --user start quickshell.service`) with instant restart bound to `Super + Shift + B`.
-- **Primary Top Bar (`Bar.qml`)**:
-  - Floating pill aesthetic (`xywh: 14 8 1508 38` on 1536x960 display) maintaining an exact 46px reserved top workspace strip for tiled clients.
-  - Arch Distro Pill (toggles the native `PowerMenuCard`), rounded workspace pager with dynamic active indicators, center clock/calendar pill, hardware status pills (MPRIS marquee, audio, bluetooth, network, battery), and monochrome-override system tray (`Tray.qml` + `assets/tray/zoom-tray.svg`).
-  - **Media Source Icons**: The MPRIS marquee shows a Spotify (`nf-md-spotify`) or YouTube (`nf-md-youtube`) glyph when playback comes from Spotify Web / YouTube in the browser, instead of the generic browser icon.
+- **Primary Bar (`Bar.qml`, `ShellConfig.qml`)**:
+  - Configurable `top` / `bottom` / `left` / `right` docking with `floating`, `flush`, and `islands` shapes, concave frame corners, and an exact reserved workspace strip (`BarSpacer.qml`) for tiled clients.
+  - Arch Distro Pill (toggles `PowerMenuCard`), rounded workspace pager with dynamic active indicators, center clock/calendar pill, hardware status pills (MPRIS marquee, audio, bluetooth, network, battery), and monochrome-override system tray (`Tray.qml` + `assets/tray/zoom-tray.svg` with matched tray menu icons).
+  - **Media Source Icons & Continuous Marquee (`Marquee.qml`)**: Shows Spotify / YouTube / player glyphs and continuously scrolls playing track titles (including short titles with a `140px` minimum viewport) in both the bar pill and `MediaCard`.
   - **Top Bar Audio Visualizer**: Optional Cava waveform behind the bar (`components/AudioVisualizer.qml`) with `Full`, `Left`, `Right`, or `Split` zones (Split keeps the waveform clear of the center clock), independent Left/Right side settings, and amplitude invert.
   - Left-click on status pills toggles native overlay cards; right-click activates external fallback utilities (`pavucontrol`, `blueman-manager`, `nm-connection-editor`).
 - **Caelestia-Style Morphing Popups (`PopupPanel.qml` & `TrayMenu.qml`)**:
-  - Smooth spring-morphed popup cards and fused morphing system tray menus (`TrayMenu.qml`) seamlessly attached to the top bar using antialiased fillets.
+  - Smooth spring-morphed popup cards and fused morphing system tray menus (`TrayMenu.qml`) sharing a unified single-pass translucent glass layer (`barOpacity`) with the bar.
 - **Native Floating Popup Cards**:
   - **Session & Power Menu (`PowerMenuCard.qml`)**: Compact `228×332` card with a `user • Arch Linux` header + Hyprdeck settings gear button and Lock Screen, Suspend, Log Out, Restart, and Shut Down rows uniformly styled with the active Matugen wallpaper accent color (`Colors.accent`).
   - **Audio Mixer (`AudioCard.qml`)**: PipeWire-backed output sink switcher, input source switcher, and live per-application audio stream mixer. Bound to `Super + V`.
   - **Bluetooth Manager (`BluetoothCard.qml`)**: BlueZ adapter power toggle, active discovery/scanning, and connected/paired device management.
   - **Wi-Fi Network Manager (`NetworkCard.qml`)**: NetworkManager Wi-Fi radio power toggle, live SSID scanning with signal bars, and connection controls.
-  - **Calendar & Reminders (`CalendarCard.qml`)**: Month grid calendar with dynamic today highlight, customizable clock formats, and reminder drawer.
-  - **Media Player (`MediaCard.qml`)**: MPRIS controller with hardware-accelerated dual-text linear pixel marquee (38 px/s) and async `ffmpeg` center-crop thumbnail extraction for local `mpv` video/audio files.
+  - **Calendar & Reminders (`CalendarCard.qml`)**: Modular `410px` calendar (`CalendarReminderDrawer.qml`, `CalendarSettingsPanel.qml`, `CalendarDayTooltip.qml`) with live `12h` / `24h` header clock & short date (`h:mm AP MM/dd/yy`, click-to-jump-to-today), independent `12h/24h` toggle, KHolidays integration (`calendar-holidays`), and per-date reminder drawer.
+  - **Media Player (`MediaCard.qml`)**: MPRIS controller with shared `Marquee` scrolling for long and short titles and async `ffmpeg` center-crop thumbnail extraction for local `mpv` video/audio files.
     - **Album Art Refresh**: `scripts/fetch-album-art.py` detects stale `plasma-browser-integration` artwork (e.g. Spotify Web keeping the previous album cover) and falls back to Deezer → iTunes cover lookups; images load with `cache: false` so track changes always refresh.
     - **Visualizer Settings Drawer**: Framed settings panel with `Player | Top Bar | Audio` tabs — styles (`Wave`, `Bars`, `Mirror`, `Peaks`, `LED`, `Line`), anchor (`Bot`/`Top`/`Mid`), zones, channel mode (`Stereo`, `Mono`, `Left Only`, `Right Only`), bar count, opacity, invert, reverse, trigger (`Media Only` / `All Audio`), response (`Smooth` / `Snappy`), gain, and live L/R levels. Settings persist to `data/cava-settings.json`.
-  - **Hyprdeck Integration (`HksCard.qml`)**: Prewarmed `hyprdeck-window` / `hyprdeck-settings` daemon integration for keybind & theme management.
+  - **Native Notifications (`NotificationPopup.qml` & `services/Notifications.qml`)**: Native Quickshell notification toasts (`qs-popup-notifications`) with configurable corner placement, offsets, timeout, opacity, and edge-border hiding.
+  - **Clipboard & Screenshot Drawer (`ScreenshotDrawer.qml`, `services/Clipboard.qml`, `clipboard-capture.py`)**: Native clipboard history and screenshot drawer supporting `bottom-left`, `bottom-center`, and `bottom-right` placement.
 - **Stereo Cava Service (`services/Cava.qml`)**: Single shared PipeWire `cava` process feeding independent left/right channel values to both the player card and the top bar.
 - **Native In-Process OSD HUD (`OsdOverlay.qml` & `services/Osd.qml`)**:
   - LayerShell overlay HUD (`qs-osd`) with smooth progress bars and Nerd Font icons for Volume, Mic Mute, Screen Brightness, Touchpad Toggle, and Airplane Mode with zero process spawn overhead.

@@ -9,13 +9,34 @@ import "services"
 ShellRoot {
     id: root
 
-    // Instantiate the floating top bar on every connected screen
+    // Instantiate the floating/docked bar on every connected screen (re-creates cleanly on edge change)
     Variants {
         model: Quickshell.screens
 
-        Bar {
+        Loader {
+            id: barLoader
             required property var modelData
-            screen: modelData
+            property var barScreen: modelData
+            active: ShellConfig.loaded
+            sourceComponent: Component {
+                Item {
+                    BarSpacer {
+                        screen: barLoader.barScreen
+                    }
+                    Bar {
+                        screen: barLoader.barScreen
+                    }
+                }
+            }
+            Connections {
+                target: ShellConfig
+                function onBarPositionChanged() {
+                    if (!ShellConfig.loaded) return;
+                    Popups.closeAll();
+                    barLoader.active = false;
+                    Qt.callLater(function() { barLoader.active = true; });
+                }
+            }
         }
     }
 
@@ -45,6 +66,10 @@ ShellRoot {
     }
 
     ScreenshotDrawer {
+        screen: Quickshell.screens[0] || null
+    }
+
+    NotificationPopup {
         screen: Quickshell.screens[0] || null
     }
 
@@ -108,7 +133,7 @@ ShellRoot {
     IpcHandler {
         target: "calendar"
         function toggleSettings(): string {
-            var target = Popups._panels["calendar"];
+            var target = Popups._resolvePanel("calendar");
             if (target) {
                 if (!target.open) target.open = true;
                 target.settingsOpen = !target.settingsOpen;
@@ -325,6 +350,21 @@ ShellRoot {
         }
         function status(): string {
             return Screenshots.statusJson();
+        }
+    }
+
+    IpcHandler {
+        target: "notifications"
+        function dismissAll(): string {
+            Notifications.dismissAll();
+            return JSON.stringify({ count: Notifications.model.count });
+        }
+        function historyPop(): string {
+            var ok = Notifications.popHistory();
+            return JSON.stringify({ popped: ok, count: Notifications.model.count });
+        }
+        function count(): string {
+            return JSON.stringify({ count: Notifications.model.count });
         }
     }
 

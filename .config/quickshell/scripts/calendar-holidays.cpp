@@ -8,7 +8,9 @@
 #include <QFile>
 #include <QSaveFile>
 #include <QDir>
+#include <QFileInfo>
 #include <algorithm>
+#include <vector>
 
 struct RegionInfo {
     QString code;
@@ -89,13 +91,29 @@ int cmdGet(const QString &regionCode, int startYear, int endYear) {
     return 0;
 }
 
-QJsonObject loadJsonFile(const QString &path) {
-    QFile file(path);
-    if (file.open(QIODevice::ReadOnly)) {
-        QJsonDocument doc = QJsonDocument::fromJson(file.readAll());
-        if (doc.isObject()) return doc.object();
+QJsonObject loadJsonFile(const QString &path, bool *ok) {
+    if (!QFile::exists(path)) {
+        if (ok) *ok = true;
+        return QJsonObject();
     }
-    return QJsonObject();
+    QFile file(path);
+    if (!file.open(QIODevice::ReadOnly)) {
+        if (ok) *ok = false;
+        return QJsonObject();
+    }
+    QByteArray raw = file.readAll();
+    if (raw.trimmed().isEmpty()) {
+        if (ok) *ok = true;
+        return QJsonObject();
+    }
+    QJsonParseError err;
+    QJsonDocument doc = QJsonDocument::fromJson(raw, &err);
+    if (err.error != QJsonParseError::NoError || !doc.isObject()) {
+        if (ok) *ok = false;
+        return QJsonObject();
+    }
+    if (ok) *ok = true;
+    return doc.object();
 }
 
 bool saveJsonFile(const QString &path, const QJsonObject &obj) {
@@ -105,7 +123,10 @@ bool saveJsonFile(const QString &path, const QJsonObject &obj) {
     if (!file.open(QIODevice::WriteOnly)) {
         return false;
     }
-    file.write(QJsonDocument(obj).toJson(QJsonDocument::Indented));
+    const QByteArray bytes = QJsonDocument(obj).toJson(QJsonDocument::Indented);
+    if (file.write(bytes) != bytes.size()) {
+        return false;
+    }
     return file.commit();
 }
 
@@ -116,7 +137,12 @@ int cmdSync(const QString &regionCode, int startYear, int endYear, const QString
         return 1;
     }
 
-    QJsonObject events = loadJsonFile(jsonPath);
+    bool loadOk = false;
+    QJsonObject events = loadJsonFile(jsonPath, &loadOk);
+    if (!loadOk) {
+        std::cerr << "Failed to load existing calendar events json: " << jsonPath.toStdString() << std::endl;
+        return 1;
+    }
     int removedCount = 0;
 
     if (removeOldFirst) {
@@ -182,7 +208,12 @@ int cmdSync(const QString &regionCode, int startYear, int endYear, const QString
 }
 
 int cmdRemove(const QString &jsonPath) {
-    QJsonObject events = loadJsonFile(jsonPath);
+    bool loadOk = false;
+    QJsonObject events = loadJsonFile(jsonPath, &loadOk);
+    if (!loadOk) {
+        std::cerr << "Failed to load existing calendar events json: " << jsonPath.toStdString() << std::endl;
+        return 1;
+    }
     int removedCount = 0;
     QStringList keys = events.keys();
     for (const auto &k : keys) {
@@ -216,6 +247,16 @@ int cmdRemove(const QString &jsonPath) {
     return 0;
 }
 
+bool parseYearArg(const char *arg, int &outYear) {
+    bool ok = false;
+    int y = QString::fromUtf8(arg).toInt(&ok);
+    if (!ok || y < 1900 || y > 2200) {
+        return false;
+    }
+    outYear = y;
+    return true;
+}
+
 int main(int argc, char *argv[]) {
     if (argc < 2) {
         std::cerr << "Usage: calendar-holidays <regions|get|add|sync|remove> [args...]" << std::endl;
@@ -228,13 +269,33 @@ int main(int argc, char *argv[]) {
         return cmdRegions();
     } else if (cmd == "get" && argc >= 4) {
         QString reg = QString::fromUtf8(argv[2]);
-        int y1 = QString::fromUtf8(argv[3]).toInt();
-        int y2 = (argc >= 5) ? QString::fromUtf8(argv[4]).toInt() : y1;
+        int y1 = 0;
+        int y2 = 0;
+        if (!parseYearArg(argv[3], y1)) {
+            std::cerr << "Invalid start year" << std::endl;
+            return 1;
+        }
+        if (argc >= 5) {
+            if (!parseYearArg(argv[4], y2)) {
+                std::cerr << "Invalid end year" << std::endl;
+                return 1;
+            }
+        } else {
+            y2 = y1;
+        }
+        if (y1 > y2 || (y2 - y1) > 20) {
+            std::cerr << "Invalid year range" << std::endl;
+            return 1;
+        }
         return cmdGet(reg, y1, y2);
     } else if ((cmd == "sync" || cmd == "add") && argc >= 6) {
         QString reg = QString::fromUtf8(argv[2]);
-        int y1 = QString::fromUtf8(argv[3]).toInt();
-        int y2 = QString::fromUtf8(argv[4]).toInt();
+        int y1 = 0;
+        int y2 = 0;
+        if (!parseYearArg(argv[3], y1) || !parseYearArg(argv[4], y2) || y1 > y2 || (y2 - y1) > 20) {
+            std::cerr << "Invalid year range" << std::endl;
+            return 1;
+        }
         QString path = QString::fromUtf8(argv[5]);
         bool removeOld = (cmd == "sync");
         return cmdSync(reg, y1, y2, path, removeOld);

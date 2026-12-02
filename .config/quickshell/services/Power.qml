@@ -8,15 +8,15 @@ import Quickshell.Services.UPower
 Singleton {
     id: root
 
-    readonly property var devices: UPower.devices ? UPower.devices.values : []
+    readonly property var devices: (UPower.devices && UPower.devices.values) ? UPower.devices.values : []
     readonly property var displayDev: UPower.displayDevice
     readonly property bool sysOnBattery: UPower.onBattery
 
-    // Resolve BAT1 explicitly if present, falling back to UPower.displayDevice
+    // Prefer laptop battery device, falling back to UPower.displayDevice
     readonly property var device: {
         for (var i = 0; i < devices.length; i++) {
             var d = devices[i];
-            if (d && (d.nativePath === "BAT1" || d.isLaptopBattery)) return d;
+            if (d && d.isLaptopBattery) return d;
         }
         return displayDev;
     }
@@ -59,8 +59,8 @@ Singleton {
             && (state === UPowerDeviceState.Charging || !sysOnBattery);
     }
 
-    // Waybar style.css: #battery.full, #battery.plugged, #battery.empty are hidden
-    readonly property bool visibleInBar: isPresent && !fullyCharged && !chargeThresholdActive && percentage < 100
+    // Waybar style.css: #battery.full, #battery.plugged, #battery.empty are hidden; keep visible while discharging
+    readonly property bool visibleInBar: isPresent && (discharging || (!fullyCharged && !chargeThresholdActive && percentage < 100))
 
     readonly property bool isCritical: discharging && percentage <= 15
     readonly property bool isWarning: discharging && percentage <= 30 && percentage > 15

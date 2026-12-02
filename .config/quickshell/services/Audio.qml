@@ -10,7 +10,7 @@ Singleton {
 
     readonly property var sink: Pipewire.defaultAudioSink
     readonly property var source: Pipewire.defaultAudioSource
-    readonly property var nodes: Pipewire.nodes ? Pipewire.nodes.values : []
+    readonly property var nodes: (Pipewire.nodes && Pipewire.nodes.values) ? Pipewire.nodes.values : []
 
     // ---------------- Master Output (Sink) ----------------
     readonly property bool hasAudio: !!(sink && sink.audio)
@@ -50,7 +50,7 @@ Singleton {
     }
 
     PwObjectTracker {
-        objects: root.trackedObjects
+        objects: root.trackedObjects || []
     }
 
     function volumeIconFor(vol, isMuted) {
@@ -226,8 +226,9 @@ Singleton {
 
     // Waybar scroll-step: 2 (±2% per wheel step)
     function stepVolume(delta) {
-        if (!hasAudio) return;
-        var step = (delta > 0 ? 1 : -1) * 2;
+        var d = Number(delta);
+        if (!hasAudio || !d) return;
+        var step = (d > 0 ? 1 : -1) * 2;
         setVolume(volume + step);
     }
 
@@ -250,10 +251,11 @@ Singleton {
         if (n) {
             Pipewire.preferredDefaultAudioSink = n;
         }
-        if (nodeId !== undefined && nodeId !== null && nodeId >= 0) {
-            Quickshell.execDetached(["wpctl", "set-default", String(nodeId)]);
+        var numId = Number(nodeId);
+        if (nodeId !== undefined && nodeId !== null && isFinite(numId) && Math.floor(numId) === numId && numId >= 0) {
+            Quickshell.execDetached(["wpctl", "set-default", String(numId)]);
         } else if (nodeName) {
-            Quickshell.execDetached(["pactl", "set-default-sink", String(nodeName)]);
+            Quickshell.execDetached(["pactl", "set-default-sink", "--", String(nodeName)]);
         }
     }
 
@@ -262,10 +264,11 @@ Singleton {
         if (n && n.audio) {
             Pipewire.preferredDefaultAudioSource = n;
         }
-        if (nodeId !== undefined && nodeId !== null && nodeId >= 0) {
-            Quickshell.execDetached(["wpctl", "set-default", String(nodeId)]);
+        var numId = Number(nodeId);
+        if (nodeId !== undefined && nodeId !== null && isFinite(numId) && Math.floor(numId) === numId && numId >= 0) {
+            Quickshell.execDetached(["wpctl", "set-default", String(numId)]);
         } else if (nodeName) {
-            Quickshell.execDetached(["pactl", "set-default-source", String(nodeName)]);
+            Quickshell.execDetached(["pactl", "set-default-source", "--", String(nodeName)]);
         }
     }
 

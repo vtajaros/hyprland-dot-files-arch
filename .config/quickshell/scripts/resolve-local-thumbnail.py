@@ -55,6 +55,11 @@ def find_freedesktop_thumb(local_path: str, raw_url: str) -> str:
     if not os.path.isdir(thumb_root):
         return ""
 
+    try:
+        src_mtime = os.path.getmtime(local_path)
+    except OSError:
+        src_mtime = 0.0
+
     uris = _candidate_uris(local_path, raw_url)
     for size_dir in THUMB_SIZES:
         dir_path = os.path.join(thumb_root, size_dir)
@@ -64,7 +69,11 @@ def find_freedesktop_thumb(local_path: str, raw_url: str) -> str:
             digest = hashlib.md5(uri.encode("utf-8")).hexdigest()
             candidate = os.path.join(dir_path, f"{digest}.png")
             try:
-                if os.path.isfile(candidate) and os.path.getsize(candidate) > 200:
+                if (
+                    os.path.isfile(candidate)
+                    and os.path.getsize(candidate) > 200
+                    and os.path.getmtime(candidate) >= src_mtime
+                ):
                     return candidate
             except OSError:
                 pass
@@ -127,6 +136,7 @@ def main() -> int:
         return 0
 
     local_path, raw_url, cache_path = sys.argv[1:4]
+    local_path = os.path.abspath(local_path) if local_path else ""
     if not local_path or not os.path.isfile(local_path):
         print("FAIL|")
         return 0

@@ -12,8 +12,8 @@ PopupPanel {
     panelName: "media"
     topOffset: Metrics.reservedStrip + 8
     cardWidth: 465
-    cardHeight: root.settingsOpen ? Math.round(228 + settingsContainer.Layout.preferredHeight) : 225
-    cardRadius: 10
+    cardHeight: Math.round(225 + (3 + settingsTargetHeight) * settingsExpand)
+    cardRadius: ShellConfig.popupRadius
     cardPadding: 0
     morphEnabled: true
     fuseWithBar: true
@@ -21,15 +21,26 @@ PopupPanel {
     originWidth: (anchorItem && anchorItem.width > 0) ? anchorItem.width : 180
 
     property bool settingsOpen: false
+    property real settingsExpand: settingsOpen ? 1.0 : 0.0
+    readonly property real rawSettingsHeight: settingsCol.implicitHeight + 20
+    property real settingsTargetHeight: rawSettingsHeight
     property string settingsTab: "card" // "card" | "bar" | "audio"
     property string barEditTarget: "both" // "both" | "left" | "right" when Zone === "split"
     readonly property string activeBarTarget: (Cava.barZone === "split") ? root.barEditTarget : "both"
     property bool draggingSlider: false
     property real dragValue: 0
 
-    Behavior on cardHeight {
+    Behavior on settingsExpand {
         NumberAnimation {
-            duration: 190
+            duration: 240
+            easing.type: Easing.OutCubic
+        }
+    }
+
+    Behavior on settingsTargetHeight {
+        enabled: root.settingsOpen
+        NumberAnimation {
+            duration: 180
             easing.type: Easing.OutCubic
         }
     }
@@ -37,6 +48,10 @@ PopupPanel {
     onOpenChanged: {
         Cava.mediaPopupOpen = open;
         if (!open) settingsOpen = false;
+    }
+
+    Component.onDestruction: {
+        Cava.mediaPopupOpen = false;
     }
 
     // Native equal-width segmented control matching CalendarCard's tab/option bars
@@ -273,9 +288,12 @@ PopupPanel {
         anchors.leftMargin: Metrics.borderSize
         anchors.rightMargin: Metrics.borderSize
         height: Math.max(0, Math.min(parent.height - Metrics.borderSize, 224))
-        radius: root.settingsOpen ? 0 : Math.max(0, root.cardRadius - Metrics.borderSize)
-        topLeftRadius: 0
-        topRightRadius: 0
+        readonly property real clipR: Math.max(0, root.cardRadius - Metrics.borderSize) * (1.0 - Math.min(1.0, root.settingsExpand * 4))
+        radius: clipR
+        topLeftRadius: (root.effectiveFuse && (ShellConfig.barPosition === "top" || ShellConfig.barPosition === "left")) ? 0 : clipR
+        topRightRadius: (root.effectiveFuse && (ShellConfig.barPosition === "top" || ShellConfig.barPosition === "right")) ? 0 : clipR
+        bottomLeftRadius: (root.effectiveFuse && (ShellConfig.barPosition === "bottom" || ShellConfig.barPosition === "left")) ? 0 : clipR
+        bottomRightRadius: (root.effectiveFuse && (ShellConfig.barPosition === "bottom" || ShellConfig.barPosition === "right")) ? 0 : clipR
         color: "transparent"
         visible: Cava.cardEnabled && (Cava.hasSignal || cardVisualizer.opacity > 0.01)
 
@@ -292,6 +310,7 @@ PopupPanel {
             invert: Cava.cardInvert
             barCount: Cava.cardBars
             fillOpacity: Cava.cardOpacity
+            sensitivity: Cava.cardSensitivity / 100.0
             maxHeightRatio: 0.88
             opacity: (Cava.cardEnabled && (Cava.cardWantsRun || Cava.hasSignal)) ? 1.0 : 0.0
         }
@@ -305,11 +324,15 @@ PopupPanel {
         anchors.bottomMargin: 12
 
         ColumnLayout {
-            anchors.fill: parent
+            id: playerCol
+            anchors.top: parent.top
+            anchors.left: parent.left
+            anchors.right: parent.right
             spacing: 8
 
             // ---------------- Top Header: Player Switcher Pill + Status ----------------
             Item {
+                z: 10
                 Layout.fillWidth: true
                 Layout.preferredHeight: 28
 
@@ -358,7 +381,7 @@ PopupPanel {
 
                     Text {
                         anchors.verticalCenter: parent.verticalCenter
-                        text: Media.statusText
+                        text: "\uf001  " + (Media.isPlaying ? "Now Playing" : Media.statusText)
                         font.family: Metrics.fontMain
                         font.pixelSize: 11
                         font.weight: Font.DemiBold
@@ -394,7 +417,51 @@ PopupPanel {
                             anchors.fill: parent
                             hoverEnabled: true
                             cursorShape: Qt.PointingHandCursor
-                            onClicked: root.settingsOpen = !root.settingsOpen
+                            onEntered: visTooltipTimer.restart()
+                            onExited: {
+                                visTooltipTimer.stop();
+                                visTooltip.shown = false;
+                            }
+                            onClicked: {
+                                visTooltipTimer.stop();
+                                visTooltip.shown = false;
+                                root.settingsOpen = !root.settingsOpen;
+                            }
+                        }
+
+                        Timer {
+                            id: visTooltipTimer
+                            interval: 250
+                            repeat: false
+                            onTriggered: if (visBtnMouse.containsMouse) visTooltip.shown = true
+                        }
+
+                        Rectangle {
+                            id: visTooltip
+                            property bool shown: false
+                            anchors.top: parent.bottom
+                            anchors.topMargin: 6
+                            anchors.right: parent.right
+                            width: visTooltipLbl.implicitWidth + 16
+                            height: visTooltipLbl.implicitHeight + 10
+                            radius: 6
+                            color: Colors.surface
+                            border.width: 1
+                            border.color: Colors.alpha(Colors.accent, 0.35)
+                            opacity: shown ? 1.0 : 0.0
+                            visible: opacity > 0.01
+
+                            Behavior on opacity { NumberAnimation { duration: 120; easing.type: Easing.OutCubic } }
+
+                            Text {
+                                id: visTooltipLbl
+                                anchors.centerIn: parent
+                                text: "Visualizer Settings"
+                                font.family: Metrics.fontMain
+                                font.pixelSize: 10
+                                font.weight: Font.Medium
+                                color: Colors.fg
+                            }
                         }
                     }
                 }
@@ -414,7 +481,7 @@ PopupPanel {
                 Layout.preferredHeight: 162
                 spacing: 16
 
-                // 148x148 Rounded Album Art Container
+                // 148x148 Sharp Album Art Container
                 Item {
                     Layout.preferredWidth: 148
                     Layout.preferredHeight: 148
@@ -423,7 +490,7 @@ PopupPanel {
                     ClippingRectangle {
                         id: artClip
                         anchors.fill: parent
-                        radius: 10
+                        radius: ShellConfig.mediaArtRadius
                         color: Colors.surface
 
                         Image {
@@ -471,7 +538,7 @@ PopupPanel {
                     // Subtle inner border matching mpris-popup.py
                     Rectangle {
                         anchors.fill: parent
-                        radius: 10
+                        radius: ShellConfig.mediaArtRadius
                         color: "transparent"
                         border.width: 1
                         border.color: Colors.alpha(Colors.accent, 0.25)
@@ -484,111 +551,18 @@ PopupPanel {
                     Layout.alignment: Qt.AlignVCenter
                     spacing: 4
 
-                    // Smooth hardware-accelerated pixel-scrolling / elided Track Title (13px Bold)
-                    Item {
-                        id: titleViewport
+                    // Smooth hardware-accelerated pixel-scrolling Track Title (13px Bold)
+                    Marquee {
                         Layout.fillWidth: true
                         Layout.preferredHeight: 20
-                        clip: true
-
-                        readonly property string sepStr: "   \u2022   "
-                        readonly property real titleTextWidth: Math.ceil(titleMeasure.implicitWidth)
-                        readonly property real titleSepWidth: Math.ceil(titleSepMeasure.implicitWidth)
-                        readonly property bool shouldScroll: Media.isPlaying && titleTextWidth > titleViewport.width && titleViewport.width > 0
-
-                        // Hidden measurement labels
-                        Text {
-                            id: titleMeasure
-                            visible: false
-                            text: Media.title
-                            textFormat: Text.PlainText
-                            font.family: Metrics.fontMain
-                            font.pixelSize: 13
-                            font.weight: Font.Bold
-                        }
-
-                        Text {
-                            id: titleSepMeasure
-                            visible: false
-                            text: titleViewport.sepStr
-                            textFormat: Text.PlainText
-                            font.family: Metrics.fontMain
-                            font.pixelSize: 13
-                            font.weight: Font.Bold
-                        }
-
-                        // Static elided label when paused or short enough to fit
-                        Text {
-                            anchors.left: parent.left
-                            anchors.right: parent.right
-                            anchors.verticalCenter: parent.verticalCenter
-                            visible: !titleViewport.shouldScroll
-                            text: Media.title
-                            textFormat: Text.PlainText
-                            elide: Text.ElideRight
-                            font.family: Metrics.fontMain
-                            font.pixelSize: 13
-                            font.weight: Font.Bold
-                            color: Colors.accent
-                        }
-
-                        // Seamless hardware-accelerated scrolling marquee when playing & wider than viewport
-                        Row {
-                            id: titleScrollRow
-                            visible: titleViewport.shouldScroll
-                            height: parent.height
-                            x: 0
-
-                            onVisibleChanged: {
-                                if (!visible) x = 0;
-                            }
-
-                            Connections {
-                                target: Media
-                                function onTitleChanged() {
-                                    titleScrollAnim.restart();
-                                }
-                            }
-
-                            Text {
-                                anchors.verticalCenter: parent.verticalCenter
-                                text: Media.title
-                                textFormat: Text.PlainText
-                                font.family: Metrics.fontMain
-                                font.pixelSize: 13
-                                font.weight: Font.Bold
-                                color: Colors.accent
-                            }
-
-                            Text {
-                                anchors.verticalCenter: parent.verticalCenter
-                                text: titleViewport.sepStr
-                                textFormat: Text.PlainText
-                                font.family: Metrics.fontMain
-                                font.pixelSize: 13
-                                font.weight: Font.Bold
-                                color: Colors.accent
-                            }
-
-                            Text {
-                                anchors.verticalCenter: parent.verticalCenter
-                                text: Media.title
-                                textFormat: Text.PlainText
-                                font.family: Metrics.fontMain
-                                font.pixelSize: 13
-                                font.weight: Font.Bold
-                                color: Colors.accent
-                            }
-
-                            NumberAnimation on x {
-                                id: titleScrollAnim
-                                from: 0
-                                to: -(titleViewport.titleTextWidth + titleViewport.titleSepWidth)
-                                duration: Math.max(1000, Math.round(((titleViewport.titleTextWidth + titleViewport.titleSepWidth) / 38.0) * 1000))
-                                loops: Animation.Infinite
-                                running: root.open && titleViewport.shouldScroll
-                            }
-                        }
+                        rawText: Media.title
+                        playing: Media.isPlaying && root.open
+                        alwaysScrollWhenPlaying: true
+                        fillAvailableWidth: true
+                        fontSize: 13
+                        fontWeight: Font.Bold
+                        playingColor: Colors.accent
+                        pausedColor: Colors.accent
                     }
 
                     // Artist Label (11px DemiBold)
@@ -836,15 +810,28 @@ PopupPanel {
                     }
                 }
             }
+        }
 
-            // ---------------- Framed Visualizer Settings Panel (matches CalendarCard) ----------------
+        // ---------------- Framed Visualizer Settings Panel (smoothly clipped & animated) ----------------
+        Item {
+            id: settingsWrapper
+            anchors.top: playerCol.bottom
+            anchors.topMargin: Math.round(8 * root.settingsExpand)
+            anchors.left: parent.left
+            anchors.right: parent.right
+            height: Math.round(root.settingsTargetHeight * root.settingsExpand)
+            visible: root.settingsExpand > 0.001
+            clip: true
+            opacity: Math.min(1.0, root.settingsExpand * 1.4)
+
             Rectangle {
                 id: settingsContainer
-                visible: root.settingsOpen
-                Layout.fillWidth: true
-                Layout.preferredHeight: settingsCol.implicitHeight + 20
+                anchors.top: parent.top
+                anchors.left: parent.left
+                anchors.right: parent.right
+                height: root.settingsTargetHeight
                 radius: 8
-                color: Colors.alpha(Colors.surface, 0.94)
+                color: Metrics.popupSurface
                 border.width: 1
                 border.color: Colors.alpha(Colors.accent, 0.28)
 
@@ -903,8 +890,8 @@ PopupPanel {
 
                         Rectangle {
                             visible: root.settingsTab === "audio"
-                            width: resetLbl.implicitWidth + 14
-                            height: 20
+                            Layout.preferredWidth: resetLbl.implicitWidth + 14
+                            Layout.preferredHeight: 20
                             radius: 5
                             color: resetMouse.containsMouse ? Colors.alpha(Colors.accent, 0.18) : Colors.alpha(Colors.bg, 0.55)
                             border.width: 1
@@ -928,29 +915,6 @@ PopupPanel {
                                 onClicked: Cava.resetDefaults()
                             }
                         }
-
-                        Rectangle {
-                            width: 22
-                            height: 20
-                            radius: 4
-                            color: closeVisMouse.containsMouse ? Colors.alpha(Colors.accent, 0.15) : "transparent"
-
-                            Text {
-                                anchors.centerIn: parent
-                                text: "\u2715"
-                                font.family: Metrics.fontMain
-                                font.pixelSize: 11
-                                color: closeVisMouse.containsMouse ? Colors.accent : Colors.alpha(Colors.fg, 0.60)
-                            }
-
-                            MouseArea {
-                                id: closeVisMouse
-                                anchors.fill: parent
-                                hoverEnabled: true
-                                cursorShape: Qt.PointingHandCursor
-                                onClicked: root.settingsOpen = false
-                            }
-                        }
                     }
 
                     // 3-Tab Segmented Switcher
@@ -966,7 +930,7 @@ PopupPanel {
 
                     Rectangle {
                         Layout.fillWidth: true
-                        height: 1
+                        Layout.preferredHeight: 1
                         color: Colors.alpha(Colors.accent, 0.16)
                     }
 
@@ -1054,6 +1018,15 @@ PopupPanel {
                             minVal: 0.05
                             maxVal: 0.60
                             onEdited: function(v) { Cava.setCardOpacity(v); }
+                        }
+
+                        VisSlider {
+                            label: "Gain"
+                            value: Cava.cardSensitivity
+                            minVal: 50
+                            maxVal: 200
+                            displayValue: Math.round(Cava.cardSensitivity) + "%"
+                            onEdited: function(v) { Cava.setCardSensitivity(v); }
                         }
                     }
 
@@ -1239,7 +1212,7 @@ PopupPanel {
                         }
 
                         VisSlider {
-                            label: "Gain"
+                            label: "Bar Gain"
                             value: Cava.sensitivity
                             minVal: 50
                             maxVal: 200
@@ -1280,7 +1253,7 @@ PopupPanel {
 
                                         Rectangle {
                                             Layout.fillWidth: true
-                                            height: 5
+                                            Layout.preferredHeight: 5
                                             radius: 3
                                             color: Colors.alpha(Colors.secondary, 0.20)
 
@@ -1319,7 +1292,7 @@ PopupPanel {
 
                                         Rectangle {
                                             Layout.fillWidth: true
-                                            height: 5
+                                            Layout.preferredHeight: 5
                                             radius: 3
                                             color: Colors.alpha(Colors.secondary, 0.20)
 

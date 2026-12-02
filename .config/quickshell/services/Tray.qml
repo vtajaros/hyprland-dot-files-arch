@@ -7,7 +7,7 @@ import Quickshell.Services.SystemTray
 Singleton {
     id: root
 
-    readonly property var rawItems: SystemTray.items ? SystemTray.items.values : []
+    readonly property var rawItems: (SystemTray.items && SystemTray.items.values) ? SystemTray.items.values : []
 
     readonly property var items: {
         var list = [];
@@ -100,6 +100,54 @@ Singleton {
     function isMonochrome(item) {
         if (!item) return false;
         return hasThemedMonochromeIcon(item) || findOverride(item) !== "";
+    }
+
+    function _tokenMatch(haystack, token) {
+        if (!haystack || !token) return false;
+        var re = new RegExp("(^|[^a-z0-9])" + token + "([^a-z0-9]|$)");
+        return re.test(haystack);
+    }
+
+    function _findMenuOverride(menuItem, trayItem) {
+        if (!menuItem) return "";
+        var rawIcon = iconBaseName({ icon: String(menuItem.icon || "") });
+        var iconFile = rawIcon.split("/").pop();
+        var appHaystack = trayItem ? (
+            String(trayItem.id || "") + " " +
+            String(trayItem.title || "") + " " +
+            String(trayItem.tooltipTitle || "") + " " +
+            iconBaseName(trayItem)
+        ).toLowerCase() : "";
+
+        for (var i = 0; i < monochromeOverrides.length; i++) {
+            var entry = monochromeOverrides[i];
+            for (var j = 0; j < entry.match.length; j++) {
+                var tok = entry.match[j];
+                if (_tokenMatch(iconFile, tok) || _tokenMatch(appHaystack, tok)) {
+                    return entry.source;
+                }
+            }
+        }
+        return "";
+    }
+
+    function menuIconSource(menuItem, trayItem) {
+        if (!menuItem) return "";
+        var raw = String(menuItem.icon || "");
+        if (raw === "") return "";
+        var probe = { icon: raw };
+        if (hasThemedMonochromeIcon(probe)) return raw;
+        var ov = _findMenuOverride(menuItem, trayItem);
+        if (ov !== "") return ov;
+        return raw;
+    }
+
+    function isMenuIconMonochrome(menuItem, trayItem) {
+        if (!menuItem) return false;
+        var raw = String(menuItem.icon || "");
+        if (raw === "") return false;
+        var probe = { icon: raw };
+        return hasThemedMonochromeIcon(probe) || _findMenuOverride(menuItem, trayItem) !== "";
     }
 
     function isSymbolic(item) {

@@ -14,12 +14,33 @@ PopupWindow {
 
     anchor.window: barWindow
     anchor.rect.x: {
+        if (ShellConfig.barPosition === "left") {
+            var bxL = barWindow ? barWindow.barStripX : Metrics.barMargins.left;
+            return bxL + Metrics.barHeight + 6;
+        }
+        if (ShellConfig.barPosition === "right") {
+            var bxR = barWindow ? barWindow.barStripX : ((barWindow ? barWindow.width : 1536) - Metrics.barMargins.right - Metrics.barHeight);
+            return bxR - implicitWidth - 6;
+        }
         if (!targetItem || !barWindow) return 0;
         var pt = targetItem.mapToItem(barWindow.contentItem, 0, 0);
         var center = pt.x + targetItem.width / 2;
         return Math.max(8, Math.min(barWindow.width - implicitWidth - 8, Math.round(center - implicitWidth / 2)));
     }
-    anchor.rect.y: Metrics.barHeight + 6
+    anchor.rect.y: {
+        if (ShellConfig.isVertical) {
+            if (!targetItem || !barWindow) return 0;
+            var pt = targetItem.mapToItem(barWindow.contentItem, 0, 0);
+            var center = pt.y + targetItem.height / 2;
+            return Math.max(8, Math.min(barWindow.height - implicitHeight - 8, Math.round(center - implicitHeight / 2)));
+        }
+        if (ShellConfig.barPosition === "bottom") {
+            var byB = barWindow ? barWindow.barStripY : ((barWindow ? barWindow.height : 960) - Metrics.barMargins.bottom - Metrics.barHeight);
+            return byB - implicitHeight - 6;
+        }
+        var byT = barWindow ? barWindow.barStripY : Metrics.barMargins.top;
+        return byT + Metrics.barHeight + 6;
+    }
     anchor.rect.width: 1
     anchor.rect.height: 1
 
@@ -90,10 +111,10 @@ PopupWindow {
         id: tooltipBg
         implicitWidth: tooltipLabel.implicitWidth + 24
         implicitHeight: tooltipLabel.implicitHeight + 14
-        color: Colors.alpha(Colors.bg, 0.95)
-        border.width: 1
-        border.color: Colors.alpha(Colors.accent, 0.5)
-        radius: 10
+        color: Colors.alpha(Colors.shellBg, ShellConfig.barOpacity)
+        border.width: Metrics.borderSize > 0 ? 1 : 0
+        border.color: Metrics.borderSize > 0 ? Colors.border : "transparent"
+        radius: ShellConfig.popupRadius
 
         Text {
             id: tooltipLabel

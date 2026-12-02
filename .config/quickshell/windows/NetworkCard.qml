@@ -18,7 +18,7 @@ PopupPanel {
     topOffset: Metrics.reservedStrip + 8
     cardWidth: 340
     cardHeight: 380
-    cardRadius: 10
+    cardRadius: ShellConfig.popupRadius
     cardPadding: 14
     morphEnabled: true
     fuseWithBar: true
@@ -124,8 +124,8 @@ PopupPanel {
 
             // Wi-Fi Radio Toggle Switch
             Rectangle {
-                width: 42
-                height: 22
+                Layout.preferredWidth: 42
+                Layout.preferredHeight: 22
                 radius: 11
                 color: Network.wifiEnabled ? Colors.accent : Colors.surface
                 border.width: 1
@@ -154,7 +154,7 @@ PopupPanel {
 
         Rectangle {
             Layout.fillWidth: true
-            height: 1
+            Layout.preferredHeight: 1
             color: Colors.alpha(Colors.accent, 0.35)
         }
 
@@ -182,8 +182,8 @@ PopupPanel {
                 spacing: 8
 
                 Item {
-                    width: 18
-                    height: 18
+                    Layout.preferredWidth: 18
+                    Layout.preferredHeight: 18
                     Layout.alignment: Qt.AlignVCenter
 
                     Image {
@@ -384,7 +384,7 @@ PopupPanel {
                         radius: 8
                         color: modelData.inUse
                             ? Colors.alpha(Colors.accent, 0.14)
-                            : (apRowMouse.containsMouse ? Colors.elevated : Colors.surface)
+                            : (apRowMouse.containsMouse ? Metrics.popupElevated : Metrics.popupSurface)
                         border.width: modelData.inUse || showPwdPrompt ? 1 : 0
                         border.color: Colors.accent
 
@@ -411,6 +411,7 @@ PopupPanel {
 
                                 Text {
                                     text: apCard.modelData.ssid
+                                    textFormat: Text.PlainText
                                     font.family: Metrics.fontMain
                                     font.pixelSize: 12
                                     font.weight: apCard.modelData.inUse ? Font.Bold : Font.DemiBold
@@ -478,7 +479,7 @@ PopupPanel {
 
                                 Rectangle {
                                     Layout.fillWidth: true
-                                    height: 26
+                                    Layout.preferredHeight: 26
                                     radius: 6
                                     color: Colors.bg
                                     border.width: 1
@@ -495,23 +496,39 @@ PopupPanel {
                                         color: Colors.fg
                                         echoMode: TextInput.Password
                                         clip: true
-                                        onTextChanged: root.passwordInputText = text
+                                        onVisibleChanged: {
+                                            if (visible && apCard.showPwdPrompt) {
+                                                if (text !== root.passwordInputText) text = root.passwordInputText;
+                                                forceActiveFocus();
+                                            }
+                                        }
+                                        Component.onCompleted: {
+                                            if (apCard.showPwdPrompt && root.passwordInputText !== "") {
+                                                text = root.passwordInputText;
+                                                forceActiveFocus();
+                                            }
+                                        }
+                                        onTextEdited: root.passwordInputText = text
                                         Keys.onReturnPressed: {
-                                            if (text.trim() !== "") {
+                                            if (text !== "") {
                                                 var target = apCard.modelData.ssid;
-                                                var pwd = text.trim();
+                                                var pwd = text;
                                                 root.passwordPromptSsid = "";
+                                                root.passwordInputText = "";
                                                 Network.connectToSsid(target, pwd);
                                             }
                                         }
                                         Keys.onEscapePressed: {
                                             root.passwordPromptSsid = "";
+                                            root.passwordInputText = "";
+                                            root.focusPanel();
                                         }
 
                                         Text {
                                             visible: pwdInput.text.length === 0
                                             anchors.verticalCenter: parent.verticalCenter
                                             text: "Password for " + apCard.modelData.ssid + "…"
+                                            textFormat: Text.PlainText
                                             font.family: Metrics.fontMain
                                             font.pixelSize: 11
                                             color: Colors.muted
@@ -539,10 +556,11 @@ PopupPanel {
                                         anchors.fill: parent
                                         cursorShape: Qt.PointingHandCursor
                                         onClicked: {
-                                            var pwd = pwdInput.text.trim();
+                                            var pwd = pwdInput.text;
                                             if (pwd !== "") {
                                                 var target = apCard.modelData.ssid;
                                                 root.passwordPromptSsid = "";
+                                                root.passwordInputText = "";
                                                 Network.connectToSsid(target, pwd);
                                             }
                                         }
@@ -563,13 +581,16 @@ PopupPanel {
                                 if (apCard.modelData.inUse) return;
                                 if (apCard.modelData.saved || !apCard.modelData.secured) {
                                     root.passwordPromptSsid = "";
+                                    root.passwordInputText = "";
                                     Network.connectToSsid(apCard.modelData.ssid, "");
                                 } else {
                                     if (root.passwordPromptSsid === apCard.modelData.ssid) {
                                         root.passwordPromptSsid = "";
+                                        root.passwordInputText = "";
                                     } else {
-                                        root.passwordPromptSsid = apCard.modelData.ssid;
+                                        root.passwordInputText = "";
                                         pwdInput.text = "";
+                                        root.passwordPromptSsid = apCard.modelData.ssid;
                                         pwdInput.forceActiveFocus();
                                     }
                                 }

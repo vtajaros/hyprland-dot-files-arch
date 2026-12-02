@@ -1,6 +1,7 @@
 pragma Singleton
 import QtQuick
 import Quickshell
+import Quickshell.Hyprland as QSH
 import "."
 
 // One-popup-at-a-time coordinator adapted from Omarchy's requestPopout/releasePopout pattern.
@@ -14,21 +15,50 @@ Singleton {
     function registerPanel(name, panel) {
         if (!name || !panel) return;
         var next = Object.assign({}, root._panels);
-        next[name] = panel;
+        var list = Array.isArray(next[name]) ? next[name].slice(0) : [];
+        if (list.indexOf(panel) === -1) {
+            list.push(panel);
+        }
+        next[name] = list;
         root._panels = next;
     }
 
     function unregisterPanel(name, panel) {
         if (!name) return;
-        if (root._panels[name] === panel) {
-            var next = Object.assign({}, root._panels);
-            delete next[name];
-            root._panels = next;
+        var list = root._panels[name];
+        if (!Array.isArray(list)) return;
+        var filtered = [];
+        for (var i = 0; i < list.length; i++) {
+            if (list[i] && list[i] !== panel) filtered.push(list[i]);
         }
+        var next = Object.assign({}, root._panels);
+        if (filtered.length > 0) next[name] = filtered;
+        else delete next[name];
+        root._panels = next;
+    }
+
+    function _resolvePanel(name) {
+        var list = root._panels[name];
+        if (!Array.isArray(list) || list.length === 0) return null;
+        if (list.length === 1) return list[0];
+        if (root.activeName === name && root.activePopout && list.indexOf(root.activePopout) !== -1) {
+            return root.activePopout;
+        }
+        var mon = QSH.Hyprland.focusedMonitor;
+        var monName = mon ? String(mon.name || "") : "";
+        if (monName !== "") {
+            for (var i = 0; i < list.length; i++) {
+                var p = list[i];
+                if (p && p.barWindow && p.barWindow.screen && String(p.barWindow.screen.name || "") === monName) {
+                    return p;
+                }
+            }
+        }
+        return list[0];
     }
 
     function toggle(name) {
-        var target = root._panels[name];
+        var target = _resolvePanel(name);
         if (!target) {
             console.warn("[Popups] Panel not registered:", name);
             return false;
@@ -42,14 +72,14 @@ Singleton {
     }
 
     function open(name) {
-        var target = root._panels[name];
+        var target = _resolvePanel(name);
         if (!target) return false;
         target.open = true;
         return true;
     }
 
     function close(name) {
-        var target = root._panels[name];
+        var target = _resolvePanel(name);
         if (!target) return false;
         target.open = false;
         return true;

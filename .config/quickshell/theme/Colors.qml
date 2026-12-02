@@ -7,8 +7,8 @@ Singleton {
     id: root
 
     property color bg: adapter.bg
-    property color surface: adapter.surface
-    property color elevated: adapter.elevated
+    readonly property color surface: mix(adapter.surface, adapter.accent, 0.05)
+    readonly property color elevated: mix(adapter.elevated, adapter.accent, 0.05)
     property color fg: adapter.fg
     property color foreground: adapter.fg
     property color muted: adapter.muted
@@ -29,6 +29,7 @@ Singleton {
         );
     }
 
+    readonly property color shellBg: mix(bg, accent, 0.07)
     readonly property color border: mix(bg, accent, 0.38)
 
     function alpha(c, opacity) {

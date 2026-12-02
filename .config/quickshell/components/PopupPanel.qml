@@ -1,24 +1,26 @@
 import QtQuick
 import QtQuick.Shapes
 import Quickshell
-import Quickshell.Wayland
 import Quickshell.Hyprland as QSH
 import "../theme"
 import "../services"
 
-// Layer-shell popup card adapted from Omarchy's KeyboardPanel.qml.
+// Fullscreen-overlay popup card embedded inside the Bar window.
 // Provides:
 // - One-popup-at-a-time coordination via Popups.requestPopout / releasePopout
-// - 75ms WlrKeyboardFocus.Exclusive prime -> WlrKeyboardFocus.OnDemand for immediate Escape key focus
-// - Outside-click dismissal (with top bar strip pass-through) + HyprlandFocusGrab
-// - Automatic dismissal on workspace switch
-PanelWindow {
+// - Caelestia-style fused morph animation or detached floating card
+// - Automatic dismissal on workspace switch and Escape key handling
+Item {
     id: root
 
     property Item anchorItem: null
     property var barWindow: anchorItem ? anchorItem.QsWindow.window : null
+    property Item fillHost: null
+    property Item strokeHost: null
+    property bool fillLayerMode: false
     property string panelName: "popup"
     property bool open: false
+    property bool settingsOpen: false
     property bool centerOnBar: false
     property bool leftAligned: false
     property real leftMargin: 14
@@ -26,13 +28,20 @@ PanelWindow {
     property real rightMargin: 14
     property int cardWidth: 348
     property int cardHeight: 220
-    property int cardRadius: Metrics.radius
+    property int cardRadius: ShellConfig.popupRadius
     property int cardPadding: 12
     property int topOffset: Metrics.reservedStrip + 8 // 54px matching Hyprland popup placement
 
     // Morph animation properties (Caelestia-style "grow out of bar")
     property bool morphEnabled: false
     property bool fuseWithBar: true
+    readonly property bool isVerticalBar: ShellConfig.isVertical
+    readonly property bool isBottomBar: ShellConfig.barPosition === "bottom"
+    readonly property bool isLeftBar: ShellConfig.barPosition === "left"
+    readonly property bool isRightBar: ShellConfig.barPosition === "right"
+    readonly property bool effectiveFuse: root.fuseWithBar && ShellConfig.effectivePopupFuse
+    readonly property color popupFillColor: Colors.alpha(Colors.shellBg, ShellConfig.barOpacity)
+    readonly property color shapeFillColor: (fillLayerMode && barWindow && barWindow.anyFusedPopupActive) ? Colors.shellBg : popupFillColor
     property bool fillets: true
     property bool filletLeft: fillets
     property bool filletRight: fillets
@@ -42,12 +51,10 @@ PanelWindow {
     property real contentFadeEnd: 0.85
 
     readonly property real dpr: {
-        var m = QSH.Hyprland.monitorFor(root.screen) || QSH.Hyprland.focusedMonitor;
+        var scr = barWindow ? barWindow.screen : (Quickshell.screens.length > 0 ? Quickshell.screens[0] : null);
+        var m = scr ? QSH.Hyprland.monitorFor(scr) : QSH.Hyprland.focusedMonitor;
         if (m && m.scale > 0) return m.scale;
-        if (root.devicePixelRatio > 1.0) return root.devicePixelRatio;
-        if (barWindow && barWindow.devicePixelRatio > 1.0) return barWindow.devicePixelRatio;
-        if (root.screen && root.screen.devicePixelRatio > 1.0) return root.screen.devicePixelRatio;
-        return 1.25;
+        return 1.0;
     }
     function snapPx(v) { return Math.round(v * dpr) / dpr; }
 
@@ -57,17 +64,27 @@ PanelWindow {
     readonly property real barTopY: snapPx(Metrics.barMargins.top)
     readonly property real barActualHeight: Math.ceil(Metrics.barHeight * dpr) / dpr
     readonly property real barBottomY: barTopY + barActualHeight
-    readonly property real effectiveTopOffset: (morphEnabled && fuseWithBar) ? barBottomY : topOffset
+    readonly property real barTopEdgeY: snapPx(root.height - Metrics.barMargins.bottom - barActualHeight)
+    readonly property real barRightEdgeX: snapPx(Metrics.barMargins.left + barActualHeight)
+    readonly property real barLeftEdgeX: snapPx(root.width - Metrics.barMargins.right - barActualHeight)
+    readonly property real effectiveTopOffset: (morphEnabled && effectiveFuse) ? barBottomY : topOffset
     readonly property real snappedCardWidth: snapPx(cardWidth)
-    readonly property real fullHeight: snapPx(Math.max(1, effectiveTopOffset - barBottomY + cardHeight))
+    readonly property real snappedCardHeight: snapPx(cardHeight)
+    readonly property real fullHeight: snapPx(Math.max(1, cardHeight))
 
     property real originWidth: cardWidth * 0.5
     property real closeEndWidth: Math.min((anchorItem && anchorItem.width > 0) ? anchorItem.width * 0.5 : 48, 56)
     property real effectiveOriginWidth: root.open ? originWidth : closeEndWidth
     Behavior on effectiveOriginWidth { NumberAnimation { duration: 90; easing.type: Easing.OutQuad } }
 
+    property real originHeight: Math.min(cardHeight * 0.45, 160)
+    property real closeEndHeight: 48
+    property real effectiveOriginHeight: root.open ? originHeight : closeEndHeight
+    Behavior on effectiveOriginHeight { NumberAnimation { duration: 90; easing.type: Easing.OutQuad } }
+
     readonly property real currentWidth: {
         if (!morphEnabled) return snappedCardWidth;
+        if (isVerticalBar) return Math.max(0, snappedCardWidth * animProg);
         var p = Math.max(0.0, Math.min(1.0, animProg));
         var pw = root.open ? p : Math.pow(p, 1.65);
         var w = effectiveOriginWidth + (snappedCardWidth - effectiveOriginWidth) * pw;
@@ -76,33 +93,73 @@ PanelWindow {
         }
         return w;
     }
-    readonly property real currentHeight: morphEnabled ? Math.max(0, fullHeight * animProg) : cardHeight
+    readonly property real currentHeight: {
+        if (!morphEnabled) return cardHeight;
+        if (!isVerticalBar) return Math.max(0, fullHeight * animProg);
+        var p = Math.max(0.0, Math.min(1.0, animProg));
+        var ph = root.open ? p : Math.pow(p, 1.65);
+        var h = effectiveOriginHeight + (snappedCardHeight - effectiveOriginHeight) * ph;
+        if (animProg > 1.0) {
+            h = Math.min(snappedCardHeight + 12, snappedCardHeight + (snappedCardHeight - effectiveOriginHeight) * (animProg - 1.0) * 0.5);
+        }
+        return h;
+    }
 
     property real liveAnchorX: 0
+    property real liveAnchorY: 0
     function updateAnchorX() {
         if (!anchorItem || !barWindow) {
             liveAnchorX = 0;
+            liveAnchorY = 0;
             return;
         }
         var mapped = anchorItem.mapToItem(barWindow.contentItem, 0, 0);
-        liveAnchorX = barLeftX + mapped.x + anchorItem.width / 2;
+        liveAnchorX = mapped.x + anchorItem.width / 2;
+        liveAnchorY = mapped.y + anchorItem.height / 2;
+    }
+
+    readonly property real cardY: {
+        if (!isVerticalBar) return 0;
+        var minY = snapPx(flatTopY + rawFilletR);
+        var maxY = snapPx(Math.max(minY, flatBottomY - rawFilletR - snappedCardHeight));
+        var ay = liveAnchorY;
+        if (ay <= 0 && anchorItem && barWindow) {
+            ay = anchorItem.mapToItem(barWindow.contentItem, 0, 0).y + anchorItem.height / 2;
+        }
+        if (ay <= 0) return snapPx(Math.max(minY, Math.min(maxY, (flatTopY + flatBottomY - snappedCardHeight) / 2)));
+        return snapPx(Math.max(minY, Math.min(maxY, ay - snappedCardHeight / 2)));
     }
 
     readonly property real currentX: {
+        if (isLeftBar) return effectiveFuse ? barRightEdgeX : (barRightEdgeX + 8);
+        if (isRightBar) return (effectiveFuse ? barLeftEdgeX : (barLeftEdgeX - 8)) - currentWidth;
         if (!morphEnabled) return cardX;
         if (leftAligned && !(fillets && filletLeft)) return cardX;
         if (rightAligned && !(fillets && filletRight)) return cardX + snappedCardWidth - currentWidth;
         return (Math.abs(animProg - 1.0) < 0.0005) ? cardX : (cardX + (snappedCardWidth - currentWidth) / 2);
     }
-    readonly property real currentY: (morphEnabled && fuseWithBar) ? barBottomY : topOffset
+    readonly property real currentY: {
+        if (isVerticalBar) {
+            return (!morphEnabled || Math.abs(animProg - 1.0) < 0.0005)
+                ? cardY
+                : (cardY + (snappedCardHeight - currentHeight) / 2);
+        }
+        if (!isBottomBar) {
+            return (morphEnabled && effectiveFuse) ? barBottomY : topOffset;
+        }
+        return effectiveFuse ? (barTopEdgeY - currentHeight) : (barTopEdgeY - 8 - currentHeight);
+    }
 
     readonly property real morphB: snapPx(Metrics.borderSize)
     readonly property real rawFilletR: Math.min(cardRadius, 12)
     readonly property real rawCornerR: cardRadius
 
-    // Ends of the bar's flat bottom edge
+    // Ends of the bar's flat edge
     readonly property real flatLeftX: barLeftX + Metrics.radius
     readonly property real flatRightX: barRightX - Metrics.radius
+    readonly property real _vertEndR: (ShellConfig.barStyle === "flush") ? 0 : Metrics.radius
+    readonly property real flatTopY: snapPx(Metrics.barMargins.top + _vertEndR)
+    readonly property real flatBottomY: snapPx(((root.height > 0) ? root.height : 960) - Metrics.barMargins.bottom - _vertEndR)
 
     // Safe bounds for cardX based on static fillet radius
     readonly property real minSafeX: flatLeftX + rawFilletR
@@ -111,18 +168,27 @@ PanelWindow {
         return (maxX < minSafeX) ? minSafeX : maxX;
     }
 
-    readonly property real morphScale: Math.max(0.0, Math.min(1.0, (cardRect.height - morphB) / Math.max(1.0, rawFilletR + rawCornerR)))
-    readonly property real morphFilletR: fillets ? Math.min(cardRect.width * 0.5, rawFilletR * morphScale) : 0
-    readonly property real morphCornerR: Math.max(0.0, Math.min(cardRect.width * 0.5 - morphFilletR, Math.min(cardRect.width * 0.5 - morphB, rawCornerR * morphScale)))
+    readonly property real morphScale: Math.max(0.0, Math.min(1.0, ((isVerticalBar ? cardRect.width : cardRect.height) - morphB) / Math.max(1.0, rawFilletR + rawCornerR)))
+    readonly property real morphFilletR: fillets ? Math.min((isVerticalBar ? cardRect.height : cardRect.width) * 0.5, rawFilletR * morphScale) : 0
+    readonly property real morphCornerR: Math.max(0.0, Math.min((isVerticalBar ? cardRect.height : cardRect.width) * 0.5 - morphFilletR, Math.min((isVerticalBar ? cardRect.height : cardRect.width) * 0.5 - morphB, rawCornerR * morphScale)))
 
     readonly property real morphYc: barBottomY - morphB / 2
+    readonly property real morphYcBottom: barTopEdgeY + morphB / 2
+    readonly property real morphXcLeft: barRightEdgeX - morphB / 2
+    readonly property real morphXcRight: barLeftEdgeX + morphB / 2
     readonly property real morphXl: cardRect.x + morphB / 2
     readonly property real morphXr: cardRect.x + cardRect.width - morphB / 2
+    readonly property real morphYt: cardRect.y + morphB / 2
     readonly property real morphYb: cardRect.y + cardRect.height - morphB / 2
     readonly property real fillTopY: bridge ? (barBottomY - morphB) : morphYc
+    readonly property real fillBottomY: bridge ? (barTopEdgeY + morphB) : morphYcBottom
+    readonly property real fillLeftX: bridge ? (barRightEdgeX - morphB) : morphXcLeft
+    readonly property real fillRightX: bridge ? (barLeftEdgeX + morphB) : morphXcRight
 
     readonly property real morphFilletLeftR: (fillets && filletLeft) ? Math.min(morphFilletR, Math.max(0, morphXl - flatLeftX)) : 0
     readonly property real morphFilletRightR: (fillets && filletRight) ? Math.min(morphFilletR, Math.max(0, flatRightX - morphXr)) : 0
+    readonly property real morphFilletTopR: (fillets && filletLeft) ? Math.min(morphFilletR, Math.max(0, morphYt - flatTopY)) : 0
+    readonly property real morphFilletBottomR: (fillets && filletRight) ? Math.min(morphFilletR, Math.max(0, flatBottomY - morphYb)) : 0
 
     property real overshoot: 1.21
     property var openCurve: [0.38, overshoot, 0.22, 1.0, 1.0, 1.0]
@@ -132,7 +198,6 @@ PanelWindow {
 
     readonly property bool shouldBeVisible: morphEnabled ? (open || animProg > 0.001) : open
 
-    property bool focusPrimed: false
     default property alias contentItem: cardContent.data
 
     Component.onCompleted: {
@@ -142,6 +207,7 @@ PanelWindow {
     }
 
     Component.onDestruction: {
+        Popups.releasePopout(root);
         if (panelName) {
             Popups.unregisterPanel(panelName, root);
         }
@@ -163,6 +229,10 @@ PanelWindow {
         open = !open;
     }
 
+    function focusPanel() {
+        keyCatcher.forceActiveFocus();
+    }
+
     NumberAnimation {
         id: morphAnim
         target: root
@@ -173,8 +243,6 @@ PanelWindow {
     onOpenChanged: {
         if (open) {
             root.updateAnchorX();
-            focusPrimed = false;
-            focusPrimeTimer.restart();
             Popups.requestPopout(root, panelName);
             if (morphEnabled) {
                 morphAnim.stop();
@@ -190,8 +258,6 @@ PanelWindow {
                 if (root.open) keyCatcher.forceActiveFocus();
             });
         } else {
-            focusPrimeTimer.stop();
-            focusPrimed = false;
             Popups.releasePopout(root);
             if (morphEnabled) {
                 morphAnim.stop();
@@ -206,63 +272,22 @@ PanelWindow {
         }
     }
 
-    Timer {
-        id: focusPrimeTimer
-        interval: 75
-        repeat: false
-        onTriggered: if (root.open) root.focusPrimed = true
-    }
-
-    screen: barWindow ? barWindow.screen : (Quickshell.screens.length > 0 ? Quickshell.screens[0] : null)
+    anchors.fill: parent
     visible: shouldBeVisible
-    color: "transparent"
-    exclusionMode: ExclusionMode.Ignore
-
-    WlrLayershell.namespace: "qs-popup-" + panelName
-    WlrLayershell.layer: WlrLayer.Overlay
-    WlrLayershell.keyboardFocus: open
-        ? (focusPrimed ? WlrKeyboardFocus.OnDemand : WlrKeyboardFocus.Exclusive)
-        : WlrKeyboardFocus.None
-
-    anchors {
-        top: true
-        bottom: true
-        left: true
-        right: true
-    }
-
-    mask: Region {
-        x: 0
-        y: (root.morphEnabled && root.fuseWithBar) ? (root.fillTopY - 1) : Metrics.reservedStrip
-        width: root.width
-        height: Math.max(0, root.height - y)
-    }
-
-    QSH.HyprlandFocusGrab {
-        active: root.open
-        windows: root.barWindow ? [root, root.barWindow] : [root]
-        onCleared: root.close()
-    }
-
-    // Outside-click backdrop catcher
-    MouseArea {
-        anchors.fill: parent
-        enabled: root.open
-        acceptedButtons: Qt.AllButtons
-        onPressed: root.close()
-    }
 
     Connections {
         target: root.anchorItem ? root.anchorItem : null
         function onXChanged() { root.updateAnchorX(); }
+        function onYChanged() { root.updateAnchorX(); }
         function onWidthChanged() { root.updateAnchorX(); }
+        function onHeightChanged() { root.updateAnchorX(); }
     }
 
     readonly property real cardX: {
         var sw = (root.width > 0) ? root.width : 1536;
         var minMargin = barLeftX;
-        var minX = (fuseWithBar && fillets && filletLeft) ? minSafeX : minMargin;
-        var maxX = (fuseWithBar && fillets && filletRight) ? maxSafeX : (barRightX - snappedCardWidth);
+        var minX = (effectiveFuse && fillets && filletLeft) ? minSafeX : minMargin;
+        var maxX = (effectiveFuse && fillets && filletRight) ? maxSafeX : (barRightX - snappedCardWidth);
 
         if (leftAligned) {
             if (!(fillets && filletLeft)) return barLeftX;
@@ -280,7 +305,7 @@ PanelWindow {
         var ax = liveAnchorX;
         if (ax <= 0) {
             var mapped = anchorItem.mapToItem(barWindow.contentItem, 0, 0);
-            ax = barLeftX + mapped.x + anchorItem.width / 2;
+            ax = mapped.x + anchorItem.width / 2;
         }
         if (ax <= 0) {
             return snapPx(Math.max(minX, Math.min(maxX, (sw - snappedCardWidth) / 2)));
@@ -289,30 +314,31 @@ PanelWindow {
         return snapPx(Math.max(minX, Math.min(maxX, desiredX)));
     }
 
-    // Wrapper Item with clip: true prevents any painting above fillTopY
+    // Split fill & stroke hosts so fused fills paint over the bar border before stroke outlines render.
     Item {
-        id: morphShapeWrapper
+        id: morphFillWrapper
+        parent: root.fillHost ? root.fillHost : root
         z: 1
-        x: 0
-        y: root.fillTopY
-        width: parent.width
-        height: Math.max(0, parent.height - y)
+        x: root.isLeftBar ? root.fillLeftX : 0
+        y: (root.isVerticalBar || root.isBottomBar) ? 0 : root.fillTopY
+        width: root.isLeftBar ? Math.max(0, root.width - x) : (root.isRightBar ? Math.max(0, root.fillRightX) : root.width)
+        height: root.isBottomBar ? Math.max(0, root.fillBottomY) : Math.max(0, root.height - y)
         clip: true
-        opacity: Math.max(0.0, Math.min(1.0, cardRect.height / 14.0))
-        visible: (root.morphEnabled && root.fuseWithBar) && (root.open || root.animProg > 0.001)
+        opacity: Math.max(0.0, Math.min(1.0, (root.isVerticalBar ? cardRect.width : cardRect.height) / 14.0))
+        visible: root.shouldBeVisible && (root.morphEnabled && root.effectiveFuse) && (root.open || root.animProg > 0.001)
 
         Shape {
-            id: morphShape
+            id: morphFillTop
+            visible: !root.isVerticalBar && !root.isBottomBar
             preferredRendererType: Shape.CurveRenderer
             x: 0
-            y: -morphShapeWrapper.y
-            width: parent.width
-            height: parent.height
+            y: -morphFillWrapper.y
+            width: root.width
+            height: root.height
 
-            // FILL PATH: opaque Colors.bg covers the bar border strip and fills the card
             ShapePath {
                 strokeColor: "transparent"
-                fillColor: Colors.bg
+                fillColor: root.shapeFillColor
 
                 startX: (root.morphFilletLeftR > 0) ? (root.morphXl - root.morphFilletLeftR) : root.morphXl
                 startY: root.fillTopY
@@ -322,7 +348,6 @@ PanelWindow {
                     y: root.fillTopY
                 }
 
-                // Concave right fillet: from (xr + r, fillTopY) to (xr, yc + r)
                 PathArc {
                     x: root.morphXr
                     y: (root.morphFilletRightR > 0) ? (root.morphYc + root.morphFilletRightR) : root.fillTopY
@@ -333,7 +358,6 @@ PanelWindow {
 
                 PathLine { x: root.morphXr; y: root.morphYb - root.morphCornerR }
 
-                // Convex bottom-right corner: to (xr - R, yb) [center (xr - R, yb - R)]
                 PathArc {
                     x: root.morphXr - root.morphCornerR
                     y: root.morphYb
@@ -344,7 +368,6 @@ PanelWindow {
 
                 PathLine { x: root.morphXl + root.morphCornerR; y: root.morphYb }
 
-                // Convex bottom-left corner: to (xl, yb - R) [center (xl, yb - R)]
                 PathArc {
                     x: root.morphXl
                     y: root.morphYb - root.morphCornerR
@@ -358,7 +381,6 @@ PanelWindow {
                     y: (root.morphFilletLeftR > 0) ? (root.morphYc + root.morphFilletLeftR) : root.fillTopY
                 }
 
-                // Concave left fillet: from (xl, yc + r) to (xl - r, fillTopY)
                 PathArc {
                     x: (root.morphFilletLeftR > 0) ? (root.morphXl - root.morphFilletLeftR) : root.morphXl
                     y: root.fillTopY
@@ -367,11 +389,219 @@ PanelWindow {
                     direction: PathArc.Counterclockwise
                 }
             }
+        }
 
-            // STROKE PATH: continuous border matching the bar border color
+        Shape {
+            id: morphFillBottom
+            visible: !root.isVerticalBar && root.isBottomBar
+            preferredRendererType: Shape.CurveRenderer
+            anchors.fill: parent
+
+            ShapePath {
+                strokeColor: "transparent"
+                fillColor: root.shapeFillColor
+
+                startX: (root.morphFilletLeftR > 0) ? (root.morphXl - root.morphFilletLeftR) : root.morphXl
+                startY: root.fillBottomY
+
+                PathLine {
+                    x: (root.morphFilletRightR > 0) ? (root.morphXr + root.morphFilletRightR) : root.morphXr
+                    y: root.fillBottomY
+                }
+
+                PathArc {
+                    x: root.morphXr
+                    y: (root.morphFilletRightR > 0) ? (root.morphYcBottom - root.morphFilletRightR) : root.fillBottomY
+                    radiusX: (root.morphFilletRightR > 0) ? root.morphFilletRightR : 0
+                    radiusY: (root.morphFilletRightR > 0) ? (root.morphFilletRightR + root.morphB * 0.5) : 0
+                    direction: PathArc.Clockwise
+                }
+
+                PathLine { x: root.morphXr; y: root.morphYt + root.morphCornerR }
+
+                PathArc {
+                    x: root.morphXr - root.morphCornerR
+                    y: root.morphYt
+                    radiusX: root.morphCornerR
+                    radiusY: root.morphCornerR
+                    direction: PathArc.Counterclockwise
+                }
+
+                PathLine { x: root.morphXl + root.morphCornerR; y: root.morphYt }
+
+                PathArc {
+                    x: root.morphXl
+                    y: root.morphYt + root.morphCornerR
+                    radiusX: root.morphCornerR
+                    radiusY: root.morphCornerR
+                    direction: PathArc.Counterclockwise
+                }
+
+                PathLine {
+                    x: root.morphXl
+                    y: (root.morphFilletLeftR > 0) ? (root.morphYcBottom - root.morphFilletLeftR) : root.fillBottomY
+                }
+
+                PathArc {
+                    x: (root.morphFilletLeftR > 0) ? (root.morphXl - root.morphFilletLeftR) : root.morphXl
+                    y: root.fillBottomY
+                    radiusX: (root.morphFilletLeftR > 0) ? root.morphFilletLeftR : 0
+                    radiusY: (root.morphFilletLeftR > 0) ? (root.morphFilletLeftR + root.morphB * 0.5) : 0
+                    direction: PathArc.Clockwise
+                }
+            }
+        }
+
+        Shape {
+            id: morphFillLeft
+            visible: root.isLeftBar
+            preferredRendererType: Shape.CurveRenderer
+            x: -morphFillWrapper.x
+            y: 0
+            width: root.width
+            height: root.height
+
+            ShapePath {
+                strokeColor: "transparent"
+                fillColor: root.shapeFillColor
+
+                startX: root.fillLeftX
+                startY: (root.morphFilletTopR > 0) ? (root.morphYt - root.morphFilletTopR) : root.morphYt
+
+                PathLine {
+                    x: root.fillLeftX
+                    y: (root.morphFilletBottomR > 0) ? (root.morphYb + root.morphFilletBottomR) : root.morphYb
+                }
+
+                PathArc {
+                    x: (root.morphFilletBottomR > 0) ? (root.morphXcLeft + root.morphFilletBottomR) : root.fillLeftX
+                    y: root.morphYb
+                    radiusX: (root.morphFilletBottomR > 0) ? (root.morphFilletBottomR + root.morphB * 0.5) : 0
+                    radiusY: (root.morphFilletBottomR > 0) ? root.morphFilletBottomR : 0
+                    direction: PathArc.Clockwise
+                }
+
+                PathLine { x: root.morphXr - root.morphCornerR; y: root.morphYb }
+
+                PathArc {
+                    x: root.morphXr
+                    y: root.morphYb - root.morphCornerR
+                    radiusX: root.morphCornerR
+                    radiusY: root.morphCornerR
+                    direction: PathArc.Counterclockwise
+                }
+
+                PathLine { x: root.morphXr; y: root.morphYt + root.morphCornerR }
+
+                PathArc {
+                    x: root.morphXr - root.morphCornerR
+                    y: root.morphYt
+                    radiusX: root.morphCornerR
+                    radiusY: root.morphCornerR
+                    direction: PathArc.Counterclockwise
+                }
+
+                PathLine {
+                    x: (root.morphFilletTopR > 0) ? (root.morphXcLeft + root.morphFilletTopR) : root.fillLeftX
+                    y: root.morphYt
+                }
+
+                PathArc {
+                    x: root.fillLeftX
+                    y: (root.morphFilletTopR > 0) ? (root.morphYt - root.morphFilletTopR) : root.morphYt
+                    radiusX: (root.morphFilletTopR > 0) ? (root.morphFilletTopR + root.morphB * 0.5) : 0
+                    radiusY: (root.morphFilletTopR > 0) ? root.morphFilletTopR : 0
+                    direction: PathArc.Clockwise
+                }
+            }
+        }
+
+        Shape {
+            id: morphFillRight
+            visible: root.isRightBar
+            preferredRendererType: Shape.CurveRenderer
+            anchors.fill: parent
+
+            ShapePath {
+                strokeColor: "transparent"
+                fillColor: root.shapeFillColor
+
+                startX: root.fillRightX
+                startY: (root.morphFilletTopR > 0) ? (root.morphYt - root.morphFilletTopR) : root.morphYt
+
+                PathLine {
+                    x: root.fillRightX
+                    y: (root.morphFilletBottomR > 0) ? (root.morphYb + root.morphFilletBottomR) : root.morphYb
+                }
+
+                PathArc {
+                    x: (root.morphFilletBottomR > 0) ? (root.morphXcRight - root.morphFilletBottomR) : root.fillRightX
+                    y: root.morphYb
+                    radiusX: (root.morphFilletBottomR > 0) ? (root.morphFilletBottomR + root.morphB * 0.5) : 0
+                    radiusY: (root.morphFilletBottomR > 0) ? root.morphFilletBottomR : 0
+                    direction: PathArc.Counterclockwise
+                }
+
+                PathLine { x: root.morphXl + root.morphCornerR; y: root.morphYb }
+
+                PathArc {
+                    x: root.morphXl
+                    y: root.morphYb - root.morphCornerR
+                    radiusX: root.morphCornerR
+                    radiusY: root.morphCornerR
+                    direction: PathArc.Clockwise
+                }
+
+                PathLine { x: root.morphXl; y: root.morphYt + root.morphCornerR }
+
+                PathArc {
+                    x: root.morphXl + root.morphCornerR
+                    y: root.morphYt
+                    radiusX: root.morphCornerR
+                    radiusY: root.morphCornerR
+                    direction: PathArc.Clockwise
+                }
+
+                PathLine {
+                    x: (root.morphFilletTopR > 0) ? (root.morphXcRight - root.morphFilletTopR) : root.fillRightX
+                    y: root.morphYt
+                }
+
+                PathArc {
+                    x: root.fillRightX
+                    y: (root.morphFilletTopR > 0) ? (root.morphYt - root.morphFilletTopR) : root.morphYt
+                    radiusX: (root.morphFilletTopR > 0) ? (root.morphFilletTopR + root.morphB * 0.5) : 0
+                    radiusY: (root.morphFilletTopR > 0) ? root.morphFilletTopR : 0
+                    direction: PathArc.Counterclockwise
+                }
+            }
+        }
+    }
+
+    Item {
+        id: morphStrokeWrapper
+        parent: root.strokeHost ? root.strokeHost : root
+        z: 2
+        x: root.isLeftBar ? root.fillLeftX : 0
+        y: (root.isVerticalBar || root.isBottomBar) ? 0 : root.fillTopY
+        width: root.isLeftBar ? Math.max(0, root.width - x) : (root.isRightBar ? Math.max(0, root.fillRightX) : root.width)
+        height: root.isBottomBar ? Math.max(0, root.fillBottomY) : Math.max(0, root.height - y)
+        clip: true
+        opacity: Math.max(0.0, Math.min(1.0, (root.isVerticalBar ? cardRect.width : cardRect.height) / 14.0))
+        visible: root.shouldBeVisible && root.morphB > 0 && (root.morphEnabled && root.effectiveFuse) && (root.open || root.animProg > 0.001)
+
+        Shape {
+            id: morphShape
+            visible: !root.isVerticalBar && !root.isBottomBar
+            preferredRendererType: Shape.CurveRenderer
+            x: 0
+            y: -morphStrokeWrapper.y
+            width: root.width
+            height: root.height
+
             ShapePath {
                 fillColor: "transparent"
-                strokeColor: Colors.border
+                strokeColor: root.morphB > 0 ? Colors.border : "transparent"
                 strokeWidth: root.morphB
                 capStyle: ShapePath.FlatCap
                 joinStyle: ShapePath.RoundJoin
@@ -379,7 +609,6 @@ PanelWindow {
                 startX: (root.morphFilletLeftR > 0) ? (root.morphXl - root.morphFilletLeftR) : root.morphXl
                 startY: (root.morphFilletLeftR > 0) ? root.morphYc : root.fillTopY
 
-                // Concave left fillet: to (xl, yc + r)
                 PathArc {
                     x: root.morphXl
                     y: (root.morphFilletLeftR > 0) ? (root.morphYc + root.morphFilletLeftR) : root.fillTopY
@@ -390,7 +619,6 @@ PanelWindow {
 
                 PathLine { x: root.morphXl; y: root.morphYb - root.morphCornerR }
 
-                // Convex bottom-left corner: to (xl + R, yb)
                 PathArc {
                     x: root.morphXl + root.morphCornerR
                     y: root.morphYb
@@ -401,7 +629,6 @@ PanelWindow {
 
                 PathLine { x: root.morphXr - root.morphCornerR; y: root.morphYb }
 
-                // Convex bottom-right corner: to (xr, yb - R)
                 PathArc {
                     x: root.morphXr
                     y: root.morphYb - root.morphCornerR
@@ -415,7 +642,6 @@ PanelWindow {
                     y: (root.morphFilletRightR > 0) ? (root.morphYc + root.morphFilletRightR) : root.fillTopY
                 }
 
-                // Concave right fillet: to (xr + r, yc)
                 PathArc {
                     x: (root.morphFilletRightR > 0) ? (root.morphXr + root.morphFilletRightR) : root.morphXr
                     y: (root.morphFilletRightR > 0) ? root.morphYc : root.fillTopY
@@ -425,25 +651,223 @@ PanelWindow {
                 }
             }
         }
+
+        Shape {
+            id: morphShapeBottom
+            visible: !root.isVerticalBar && root.isBottomBar
+            preferredRendererType: Shape.CurveRenderer
+            anchors.fill: parent
+
+            ShapePath {
+                fillColor: "transparent"
+                strokeColor: root.morphB > 0 ? Colors.border : "transparent"
+                strokeWidth: root.morphB
+                capStyle: ShapePath.FlatCap
+                joinStyle: ShapePath.RoundJoin
+
+                startX: (root.morphFilletLeftR > 0) ? (root.morphXl - root.morphFilletLeftR) : root.morphXl
+                startY: (root.morphFilletLeftR > 0) ? root.morphYcBottom : root.fillBottomY
+
+                PathArc {
+                    x: root.morphXl
+                    y: (root.morphFilletLeftR > 0) ? (root.morphYcBottom - root.morphFilletLeftR) : root.fillBottomY
+                    radiusX: (root.morphFilletLeftR > 0) ? root.morphFilletLeftR : 0
+                    radiusY: (root.morphFilletLeftR > 0) ? root.morphFilletLeftR : 0
+                    direction: PathArc.Counterclockwise
+                }
+
+                PathLine { x: root.morphXl; y: root.morphYt + root.morphCornerR }
+
+                PathArc {
+                    x: root.morphXl + root.morphCornerR
+                    y: root.morphYt
+                    radiusX: root.morphCornerR
+                    radiusY: root.morphCornerR
+                    direction: PathArc.Clockwise
+                }
+
+                PathLine { x: root.morphXr - root.morphCornerR; y: root.morphYt }
+
+                PathArc {
+                    x: root.morphXr
+                    y: root.morphYt + root.morphCornerR
+                    radiusX: root.morphCornerR
+                    radiusY: root.morphCornerR
+                    direction: PathArc.Clockwise
+                }
+
+                PathLine {
+                    x: root.morphXr
+                    y: (root.morphFilletRightR > 0) ? (root.morphYcBottom - root.morphFilletRightR) : root.fillBottomY
+                }
+
+                PathArc {
+                    x: (root.morphFilletRightR > 0) ? (root.morphXr + root.morphFilletRightR) : root.morphXr
+                    y: (root.morphFilletRightR > 0) ? root.morphYcBottom : root.fillBottomY
+                    radiusX: (root.morphFilletRightR > 0) ? root.morphFilletRightR : 0
+                    radiusY: (root.morphFilletRightR > 0) ? root.morphFilletRightR : 0
+                    direction: PathArc.Counterclockwise
+                }
+            }
+        }
+
+        Shape {
+            id: morphShapeLeft
+            visible: root.isLeftBar
+            preferredRendererType: Shape.CurveRenderer
+            x: -morphStrokeWrapper.x
+            y: 0
+            width: root.width
+            height: root.height
+
+            ShapePath {
+                fillColor: "transparent"
+                strokeColor: root.morphB > 0 ? Colors.border : "transparent"
+                strokeWidth: root.morphB
+                capStyle: ShapePath.FlatCap
+                joinStyle: ShapePath.RoundJoin
+
+                startX: (root.morphFilletTopR > 0) ? root.morphXcLeft : root.fillLeftX
+                startY: (root.morphFilletTopR > 0) ? (root.morphYt - root.morphFilletTopR) : root.morphYt
+
+                PathArc {
+                    x: (root.morphFilletTopR > 0) ? (root.morphXcLeft + root.morphFilletTopR) : root.fillLeftX
+                    y: root.morphYt
+                    radiusX: (root.morphFilletTopR > 0) ? root.morphFilletTopR : 0
+                    radiusY: (root.morphFilletTopR > 0) ? root.morphFilletTopR : 0
+                    direction: PathArc.Counterclockwise
+                }
+
+                PathLine { x: root.morphXr - root.morphCornerR; y: root.morphYt }
+
+                PathArc {
+                    x: root.morphXr
+                    y: root.morphYt + root.morphCornerR
+                    radiusX: root.morphCornerR
+                    radiusY: root.morphCornerR
+                    direction: PathArc.Clockwise
+                }
+
+                PathLine { x: root.morphXr; y: root.morphYb - root.morphCornerR }
+
+                PathArc {
+                    x: root.morphXr - root.morphCornerR
+                    y: root.morphYb
+                    radiusX: root.morphCornerR
+                    radiusY: root.morphCornerR
+                    direction: PathArc.Clockwise
+                }
+
+                PathLine {
+                    x: (root.morphFilletBottomR > 0) ? (root.morphXcLeft + root.morphFilletBottomR) : root.fillLeftX
+                    y: root.morphYb
+                }
+
+                PathArc {
+                    x: (root.morphFilletBottomR > 0) ? root.morphXcLeft : root.fillLeftX
+                    y: (root.morphFilletBottomR > 0) ? (root.morphYb + root.morphFilletBottomR) : root.morphYb
+                    radiusX: (root.morphFilletBottomR > 0) ? root.morphFilletBottomR : 0
+                    radiusY: (root.morphFilletBottomR > 0) ? root.morphFilletBottomR : 0
+                    direction: PathArc.Counterclockwise
+                }
+            }
+        }
+
+        Shape {
+            id: morphShapeRight
+            visible: root.isRightBar
+            preferredRendererType: Shape.CurveRenderer
+            anchors.fill: parent
+
+            ShapePath {
+                fillColor: "transparent"
+                strokeColor: root.morphB > 0 ? Colors.border : "transparent"
+                strokeWidth: root.morphB
+                capStyle: ShapePath.FlatCap
+                joinStyle: ShapePath.RoundJoin
+
+                startX: (root.morphFilletTopR > 0) ? root.morphXcRight : root.fillRightX
+                startY: (root.morphFilletTopR > 0) ? (root.morphYt - root.morphFilletTopR) : root.morphYt
+
+                PathArc {
+                    x: (root.morphFilletTopR > 0) ? (root.morphXcRight - root.morphFilletTopR) : root.fillRightX
+                    y: root.morphYt
+                    radiusX: (root.morphFilletTopR > 0) ? root.morphFilletTopR : 0
+                    radiusY: (root.morphFilletTopR > 0) ? root.morphFilletTopR : 0
+                    direction: PathArc.Clockwise
+                }
+
+                PathLine { x: root.morphXl + root.morphCornerR; y: root.morphYt }
+
+                PathArc {
+                    x: root.morphXl
+                    y: root.morphYt + root.morphCornerR
+                    radiusX: root.morphCornerR
+                    radiusY: root.morphCornerR
+                    direction: PathArc.Counterclockwise
+                }
+
+                PathLine { x: root.morphXl; y: root.morphYb - root.morphCornerR }
+
+                PathArc {
+                    x: root.morphXl + root.morphCornerR
+                    y: root.morphYb
+                    radiusX: root.morphCornerR
+                    radiusY: root.morphCornerR
+                    direction: PathArc.Counterclockwise
+                }
+
+                PathLine {
+                    x: (root.morphFilletBottomR > 0) ? (root.morphXcRight - root.morphFilletBottomR) : root.fillRightX
+                    y: root.morphYb
+                }
+
+                PathArc {
+                    x: (root.morphFilletBottomR > 0) ? root.morphXcRight : root.fillRightX
+                    y: (root.morphFilletBottomR > 0) ? (root.morphYb + root.morphFilletBottomR) : root.morphYb
+                    radiusX: (root.morphFilletBottomR > 0) ? root.morphFilletBottomR : 0
+                    radiusY: (root.morphFilletBottomR > 0) ? root.morphFilletBottomR : 0
+                    direction: PathArc.Clockwise
+                }
+            }
+        }
+    }
+
+    Rectangle {
+        id: cardBgFill
+        parent: root.fillHost ? root.fillHost : root
+        z: 1
+        x: cardRect.x
+        y: cardRect.y
+        width: cardRect.width
+        height: cardRect.height
+        radius: root.cardRadius
+        color: root.shapeFillColor
+        visible: root.shouldBeVisible && !(root.morphEnabled && root.effectiveFuse)
+    }
+
+    Rectangle {
+        id: cardBgBorder
+        parent: root.strokeHost ? root.strokeHost : root
+        z: 2
+        x: cardRect.x
+        y: cardRect.y
+        width: cardRect.width
+        height: cardRect.height
+        radius: root.cardRadius
+        color: "transparent"
+        border.width: Metrics.borderSize
+        border.color: Metrics.borderSize > 0 ? Colors.border : "transparent"
+        visible: root.shouldBeVisible && Metrics.borderSize > 0 && !(root.morphEnabled && root.effectiveFuse)
     }
 
     Item {
         id: cardRect
-        z: 2
+        z: 3
         x: root.currentX
         y: root.currentY
         width: root.currentWidth
         height: root.currentHeight
-
-        Rectangle {
-            id: cardBg
-            anchors.fill: parent
-            radius: root.cardRadius
-            color: Colors.bg
-            border.width: Metrics.borderSize
-            border.color: Colors.border
-            visible: !(root.morphEnabled && root.fuseWithBar)
-        }
 
         // Prevent clicks inside the card from reaching the dismissal MouseArea
         MouseArea {
@@ -454,7 +878,7 @@ PanelWindow {
         Item {
             id: keyCatcher
             anchors.fill: parent
-            focus: true
+            focus: root.open
             Keys.onPressed: function(event) {
                 if (event.key === Qt.Key_Escape) {
                     if (Boolean(root.settingsOpen)) {
@@ -483,8 +907,11 @@ PanelWindow {
                     width: root.cardWidth - 2 * root.cardPadding
                     height: root.cardHeight - 2 * root.cardPadding
                     transform: Translate {
-                        y: root.morphEnabled
-                            ? (-12 * (1.0 - Math.max(0.0, Math.min(1.0, root.animProg))))
+                        x: (root.morphEnabled && root.isVerticalBar)
+                            ? ((root.isRightBar ? 12 : -12) * (1.0 - Math.max(0.0, Math.min(1.0, root.animProg))))
+                            : 0
+                        y: (root.morphEnabled && !root.isVerticalBar)
+                            ? ((root.isBottomBar ? 12 : -12) * (1.0 - Math.max(0.0, Math.min(1.0, root.animProg))))
                             : 0
                     }
                 }

@@ -11,6 +11,9 @@ ShellRoot {
     property var allWallpapers: []
     property string defaultAccent: "#c4bca6"
     property bool isClosing: false
+    property bool initialReady: false
+    property int loadedCardCount: 0
+    property bool precacheEnabled: false
 
     // Dynamic accent color: morphs in real-time to match the currently focused wallpaper!
     property color currentAccent: {
@@ -28,12 +31,21 @@ ShellRoot {
         }
     }
 
+    function _encodeFileUrl(p) {
+        return "file://" + String(p || "").split("/").map(function(seg) {
+            return encodeURIComponent(seg);
+        }).join("/");
+    }
+
     FileView {
         id: colorsFile
         path: "/home/delata/.config/quickshell/theme/colors.json"
         blockLoading: true
         watchChanges: true
-        onFileChanged: root.loadDefaultColor()
+        onFileChanged: {
+            colorsFile.reload();
+            root.loadDefaultColor();
+        }
     }
 
     FileView {
@@ -41,7 +53,10 @@ ShellRoot {
         path: "/home/delata/.config/quickshell/wallpaper-carousel/wallpapers.json"
         blockLoading: true
         watchChanges: true
-        onFileChanged: root.loadWallpapers()
+        onFileChanged: {
+            jsonFile.reload();
+            root.loadWallpapers();
+        }
     }
 
     function loadDefaultColor() {
@@ -83,8 +98,19 @@ ShellRoot {
                     carousel.currentIndex = prevIndex;
                 }
             }
+            checkInitialReady();
         } catch(e) {
             console.error("Failed to load wallpapers.json:", e);
+        }
+    }
+
+    function checkInitialReady() {
+        if (initialReady) return;
+        var expected = Math.min(allWallpapers.length, carousel.pathItemCount);
+        if (expected > 0 && loadedCardCount >= expected && carousel.width > 0) {
+            initialReady = true;
+            fallbackRevealTimer.stop();
+            precacheTimer.start();
         }
     }
 
@@ -108,6 +134,22 @@ ShellRoot {
         id: closeTimer
         interval: 180
         onTriggered: Qt.quit()
+    }
+
+    Timer {
+        id: fallbackRevealTimer
+        interval: 450
+        running: !root.initialReady
+        onTriggered: {
+            root.initialReady = true;
+            precacheTimer.start();
+        }
+    }
+
+    Timer {
+        id: precacheTimer
+        interval: 220
+        onTriggered: root.precacheEnabled = true
     }
 
     IpcHandler {
@@ -155,7 +197,7 @@ ShellRoot {
 
     // -------------------------------------------------------------------------
     // 2. Wallpaper Selection Foreground Window
-    // Transparent window containing the 3D wallpaper carousel with drop/slide animation
+    // Transparent window containing the 3D wallpaper carousel (fades in/out smoothly in place)
     // -------------------------------------------------------------------------
     PanelWindow {
         id: fgWindow
@@ -211,13 +253,23 @@ ShellRoot {
                 height: 560
                 model: root.allWallpapers
                 pathItemCount: 11
-                cacheItemCount: 64
+                cacheItemCount: root.precacheEnabled ? 48 : 0
                 preferredHighlightBegin: 0.5
                 preferredHighlightEnd: 0.5
                 highlightRangeMode: PathView.StrictlyEnforceRange
-                highlightMoveDuration: 105
+                highlightMoveDuration: root.initialReady ? 105 : 0
                 movementDirection: PathView.Shortest
                 flickDeceleration: 5000
+                opacity: root.initialReady ? 1.0 : 0.0
+                layer.enabled: opacity > 0.0 && opacity < 1.0
+                onWidthChanged: root.checkInitialReady()
+
+                Behavior on opacity {
+                    NumberAnimation {
+                        duration: 180
+                        easing.type: Easing.OutCubic
+                    }
+                }
 
                 MouseArea {
                     anchors.fill: parent
@@ -261,9 +313,9 @@ ShellRoot {
 
                 delegate: Item {
                     id: card
-                    // Clean 16:10 aspect ratio matching display
-                    width: 740
-                    height: 462
+                    // Clean 16:10 aspect ratio matching display, scaled to viewport
+                    width: Math.min(740, Math.round(Math.max(320, carousel.width * 0.62)))
+                    height: Math.round(width * 462 / 740)
                     z: PathView.itemZ !== undefined ? Math.round(PathView.itemZ) : 0
                     scale: PathView.itemScale !== undefined ? PathView.itemScale : 1.0
 
@@ -289,15 +341,40 @@ ShellRoot {
                         border.color: carousel.currentIndex === index ? root.currentAccent : "#33000000"
 
                         Image {
+                            id: cardImage
                             anchors.fill: parent
                             anchors.margins: carousel.currentIndex === index ? 2 : 0
-                            source: modelData ? "file://" + (modelData.thumb || modelData.path) : ""
+                            source: modelData ? root._encodeFileUrl(modelData.thumb || modelData.path) : ""
                             fillMode: Image.PreserveAspectCrop
                             asynchronous: true
                             cache: true
                             sourceSize.width: 750
                             sourceSize.height: 470
                             smooth: true
+
+                            property bool reportedReady: false
+                            function reportIfReady() {
+                                if (!reportedReady && (status === Image.Ready || status === Image.Error)) {
+                                    reportedReady = true;
+                                    root.loadedCardCount += 1;
+                                    root.checkInitialReady();
+                                }
+                            }
+                            onStatusChanged: reportIfReady()
+                            onSourceChanged: {
+                                if (reportedReady) {
+                                    reportedReady = false;
+                                    root.loadedCardCount = Math.max(0, root.loadedCardCount - 1);
+                                }
+                                reportIfReady();
+                            }
+                            Component.onCompleted: reportIfReady()
+                            Component.onDestruction: {
+                                if (reportedReady) {
+                                    reportedReady = false;
+                                    root.loadedCardCount = Math.max(0, root.loadedCardCount - 1);
+                                }
+                            }
                         }
 
                         // Depth shading overlay: side cards get progressively darker as they recede
@@ -305,7 +382,7 @@ ShellRoot {
                             anchors.fill: parent
                             radius: 0
                             color: "#000000"
-                            opacity: PathView.itemDarkness !== undefined ? PathView.itemDarkness : 0.0
+                            opacity: card.PathView.itemDarkness !== undefined ? card.PathView.itemDarkness : 0.0
                         }
 
                         MouseArea {

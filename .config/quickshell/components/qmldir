@@ -6,3 +6,6 @@ BarTooltip 1.0 BarTooltip.qml
 Marquee 1.0 Marquee.qml
 TrayMenu 1.0 TrayMenu.qml
 AudioVisualizer 1.0 AudioVisualizer.qml
+CalendarDayTooltip 1.0 CalendarDayTooltip.qml
+CalendarReminderDrawer 1.0 CalendarReminderDrawer.qml
+CalendarSettingsPanel 1.0 CalendarSettingsPanel.qml

@@ -173,9 +173,10 @@ Singleton {
         return -1;
     }
 
-    function applyBrightnessStep(arg, optimisticTarget) {
-        root.brightness = optimisticTarget;
-        triggerShow("brightness", brightnessIconFor(optimisticTarget), optimisticTarget + "%", optimisticTarget, false);
+    function applyBrightnessStep(targetPct) {
+        root.brightness = targetPct;
+        triggerShow("brightness", brightnessIconFor(targetPct), targetPct + "%", targetPct, false);
+        var arg = targetPct + "%";
         if (briProc.running) {
             root.pendingBriArg = arg;
         } else {
@@ -187,14 +188,14 @@ Singleton {
     function brightnessUp(step) {
         var s = Math.max(1, Math.round(Number(step) || 5));
         var target = Math.max(1, Math.min(100, root.brightness + s));
-        applyBrightnessStep("+" + s + "%", target);
+        applyBrightnessStep(target);
         return statusJson();
     }
 
     function brightnessDown(step) {
         var s = Math.max(1, Math.round(Number(step) || 5));
         var target = Math.max(1, Math.min(100, root.brightness - s));
-        applyBrightnessStep(s + "%-", target);
+        applyBrightnessStep(target);
         return statusJson();
     }
 
@@ -213,11 +214,12 @@ Singleton {
 
     Process {
         id: briProc
-        property string stepArg: "+5%"
+        property string stepArg: "50%"
         command: ["brightnessctl", "-m", "set", briProc.stepArg]
         stdout: StdioCollector {
             waitForEnd: true
             onStreamFinished: {
+                if (root.pendingBriArg !== "") return;
                 var pct = root.parseBrightnessOutput(text);
                 if (pct > 0) {
                     root.brightness = pct;
@@ -227,12 +229,14 @@ Singleton {
                         root.value = pct;
                     }
                 }
-                if (root.pendingBriArg !== "") {
-                    var nextArg = root.pendingBriArg;
-                    root.pendingBriArg = "";
-                    briProc.stepArg = nextArg;
-                    briProc.running = true;
-                }
+            }
+        }
+        onExited: {
+            if (root.pendingBriArg !== "") {
+                var nextArg = root.pendingBriArg;
+                root.pendingBriArg = "";
+                briProc.stepArg = nextArg;
+                briProc.running = true;
             }
         }
     }
@@ -275,7 +279,7 @@ Singleton {
         id: airplaneProc
         command: [
             "bash", "-c",
-            "if rfkill list wifi | grep -q 'Soft blocked: yes'; then rfkill block bluetooth; echo 'ENABLED'; else rfkill unblock bluetooth; echo 'DISABLED'; fi"
+            "if rfkill list wifi | grep -q 'Soft blocked: yes'; then rfkill unblock all; echo 'DISABLED'; else rfkill block all; echo 'ENABLED'; fi"
         ]
         stdout: StdioCollector {
             waitForEnd: true
@@ -291,11 +295,11 @@ Singleton {
         id: touchpadProc
         command: [
             "bash", "-c",
-            "STATE_FILE=/tmp/touchpad_disabled; " +
-            "if [ -f \"$STATE_FILE\" ]; then rm -f \"$STATE_FILE\"; EN=true; else echo 1 > \"$STATE_FILE\"; EN=false; fi; " +
-            "NAMES=$(hyprctl devices -j 2>/dev/null | jq -r '.mice[]?.name | select(ascii_downcase | contains(\"touchpad\"))'); " +
-            "[ -z \"$NAMES\" ] && NAMES='pixa3815:00-093a:3817-touchpad'; " +
-            "while IFS= read -r dev; do [ -n \"$dev\" ] && printf 'hl.device({ name = \"%s\", enabled = %s })\\n' \"$dev\" \"$EN\" | hyprctl repl >/dev/null 2>&1; done <<< \"$NAMES\"; " +
+            "STATE_DIR=\"${XDG_RUNTIME_DIR:-$HOME/.cache}\"; " +
+            "mkdir -p \"$STATE_DIR\"; " +
+            "STATE_FILE=\"$STATE_DIR/quickshell-touchpad-disabled\"; " +
+            "if [ -f \"$STATE_FILE\" ]; then rm -f \"$STATE_FILE\"; EN=true; else : > \"$STATE_FILE\"; EN=false; fi; " +
+            "hyprctl devices -j 2>/dev/null | jq -r --arg en \"$EN\" '.mice[]?.name | select(ascii_downcase | contains(\"touchpad\")) | \"hl.device({ name = \" + (gsub(\"\\\\\\\\\"; \"\\\\\\\\\\\\\\\\\") | gsub(\"\\\"\"; \"\\\\\\\"\") | gsub(\"[\\r\\n]\"; \"\") | \"\\\"\" + . + \"\\\"\") + \", enabled = \" + $en + \" })\"' | while IFS= read -r cmd; do [ -n \"$cmd\" ] && printf '%s\\n' \"$cmd\" | hyprctl repl >/dev/null 2>&1; done; " +
             "echo \"$EN\""
         ]
         stdout: StdioCollector {

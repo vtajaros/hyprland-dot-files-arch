@@ -6,14 +6,26 @@ import Quickshell.Io
 Singleton {
     id: root
 
-    readonly property string dataPath: Quickshell.env("HOME") + "/.config/quickshell/data/calendar-events.json"
+    readonly property string homeDir: Quickshell.env("HOME") || (Quickshell.env("USER") ? ("/home/" + Quickshell.env("USER")) : "")
+    readonly property string dataPath: homeDir + "/.config/quickshell/data/calendar-events.json"
 
     property var events: ({})
     property int revision: 0
     property bool _savingInternally: false
 
+    Timer {
+        id: saveCooldownTimer
+        interval: 250
+        repeat: false
+        onTriggered: root._savingInternally = false
+    }
+
     function _parseEvents(raw) {
-        if (!raw || !raw.trim()) return;
+        if (!raw || !raw.trim()) {
+            root.events = ({});
+            root.revision++;
+            return;
+        }
         try {
             var parsed = JSON.parse(raw);
             if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
@@ -29,7 +41,7 @@ Singleton {
         var serialized = JSON.stringify(root.events, null, 2) + "\n";
         _savingInternally = true;
         eventsFile.setText(serialized);
-        _savingInternally = false;
+        saveCooldownTimer.restart();
         root.revision++;
     }
 
@@ -87,6 +99,7 @@ Singleton {
         path: root.dataPath
         watchChanges: true
         atomicWrites: true
+        onSaved: saveCooldownTimer.restart()
         onLoaded: root._parseEvents(eventsFile.text())
         onFileChanged: {
             if (!root._savingInternally) {

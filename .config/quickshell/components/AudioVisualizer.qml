@@ -55,6 +55,8 @@ Item {
     onSensitivityChanged: _triggerPaint()
     onVisibleChanged: _triggerPaint()
     onOpacityChanged: _triggerPaint()
+    onActiveChanged: _triggerPaint()
+    onMaxHeightRatioChanged: _triggerPaint()
 
     Canvas {
         id: canvas

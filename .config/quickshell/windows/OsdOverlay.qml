@@ -57,7 +57,7 @@ PanelWindow {
     }
 
     margins {
-        bottom: 60
+        bottom: (ShellConfig.barPosition === "bottom") ? (Metrics.reservedStrip + 60) : 60
     }
 
     implicitWidth: card.width
@@ -70,10 +70,10 @@ PanelWindow {
         id: card
         width: root.padX * 2 + root.contentWidth
         height: root.padY * 2 + 24
-        radius: 10
-        color: Colors.alpha(Colors.bg, 0.92)
-        border.width: 2
-        border.color: Colors.alpha(Colors.accent, 0.55)
+        radius: ShellConfig.popupRadius
+        color: Colors.alpha(Colors.shellBg, ShellConfig.barOpacity)
+        border.width: Metrics.borderSize
+        border.color: Metrics.borderSize > 0 ? Colors.border : "transparent"
         opacity: Osd.visible ? 1.0 : 0.0
 
         Behavior on opacity {

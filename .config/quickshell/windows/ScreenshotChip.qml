@@ -26,8 +26,14 @@ PanelWindow {
     }
 
     margins {
-        bottom: 20
-        right: 20
+        bottom: (ShellConfig.barPosition === "bottom") ? (Metrics.reservedStrip + 20) : 20
+        right: (ShellConfig.barPosition === "right") ? (Metrics.reservedStrip + 20) : 20
+    }
+
+    function _encodeFileUrl(p) {
+        return "file://" + String(p || "").split("/").map(function(seg) {
+            return encodeURIComponent(seg);
+        }).join("/");
     }
 
     implicitWidth: 220
@@ -37,10 +43,10 @@ PanelWindow {
         id: chipCard
         width: 220
         height: 172
-        radius: 12
-        color: Colors.alpha(Colors.bg, 0.94)
-        border.width: 2
-        border.color: Colors.alpha(Colors.accent, 0.55)
+        radius: ShellConfig.popupRadius
+        color: Colors.alpha(Colors.shellBg, ShellConfig.barOpacity)
+        border.width: Metrics.borderSize
+        border.color: Metrics.borderSize > 0 ? Colors.border : "transparent"
         opacity: Screenshots.chipVisible ? 1.0 : 0.0
 
         transform: Translate {
@@ -75,9 +81,11 @@ PanelWindow {
 
                 Image {
                     anchors.fill: parent
-                    source: root.item ? ("file://" + root.item.path) : ""
-                    asynchronous: false
+                    source: root.item ? root._encodeFileUrl(root.item.path) : ""
+                    asynchronous: true
                     cache: false
+                    sourceSize.width: 196
+                    sourceSize.height: 112
                     fillMode: Image.PreserveAspectCrop
                     smooth: true
                 }

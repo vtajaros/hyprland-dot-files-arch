@@ -21,7 +21,7 @@ PopupPanel {
     property int measuredContentWidth: 170
     cardWidth: Math.max(minCardWidth, Math.min(maxCardWidth, measuredContentWidth + cardPadding * 2 + 6))
 
-    cardRadius: 10
+    cardRadius: ShellConfig.popupRadius
     cardPadding: 12
     morphEnabled: true
     fuseWithBar: true
@@ -110,7 +110,9 @@ PopupPanel {
         return "";
     }
 
-    function recomputeContentWidth() {
+    property bool _recomputeQueued: false
+
+    function _doRecomputeContentWidth() {
         var maxW = 0;
         if (submenuDepth === 0) {
             var textW = Math.max(
@@ -131,6 +133,15 @@ PopupPanel {
             }
         }
         measuredContentWidth = Math.ceil(maxW);
+    }
+
+    function recomputeContentWidth() {
+        if (_recomputeQueued) return;
+        _recomputeQueued = true;
+        Qt.callLater(function() {
+            _recomputeQueued = false;
+            _doRecomputeContentWidth();
+        });
     }
 
     function cancelPendingSwitch() {
@@ -257,6 +268,9 @@ PopupPanel {
                 Layout.alignment: Qt.AlignVCenter
 
                 readonly property bool isMono: Tray.isMonochrome(root.targetModelData)
+                readonly property bool useMono: (ShellConfig.trayStyle === "monochrome") || (ShellConfig.trayStyle === "tinted" && isMono)
+                readonly property bool useTinted: (ShellConfig.trayStyle === "tinted") && !isMono
+                readonly property bool useOriginal: ShellConfig.trayStyle === "original"
 
                 Image {
                     id: headerIconImg
@@ -266,20 +280,20 @@ PopupPanel {
                     sourceSize.height: Math.round(15 * Screen.devicePixelRatio)
                     source: Tray.iconSource(root.targetModelData)
                     smooth: true
-                    visible: false
+                    visible: parent.useOriginal
                 }
 
                 ColorOverlay {
                     anchors.fill: headerIconImg
                     source: headerIconImg
-                    visible: parent.isMono
+                    visible: parent.useMono
                     color: Colors.accent
                 }
 
                 MultiEffect {
                     anchors.fill: headerIconImg
                     source: headerIconImg
-                    visible: !parent.isMono
+                    visible: parent.useTinted
                     saturation: -0.50
                     colorization: 0.35
                     colorizationColor: Colors.accent
@@ -369,7 +383,7 @@ PopupPanel {
         // ---------------- Divider ----------------
         Rectangle {
             Layout.fillWidth: true
-            height: 1
+            Layout.preferredHeight: 1
             color: Colors.alpha(Colors.accent, 0.35)
         }
 
@@ -435,7 +449,7 @@ PopupPanel {
                             anchors.fill: parent
                             radius: 8
                             color: rowMouse.containsMouse && rowItem.modelData && rowItem.modelData.enabled
-                                ? Colors.elevated
+                                ? Metrics.popupElevated
                                 : "transparent"
                             border.width: rowMouse.containsMouse && rowItem.modelData && rowItem.modelData.enabled ? 1 : 0
                             border.color: Colors.alpha(Colors.accent, 0.45)
@@ -469,27 +483,42 @@ PopupPanel {
                             // Menu item icon if present
                             Item {
                                 visible: Boolean(rowItem.modelData && String(rowItem.modelData.icon || "") !== "")
-                                Layout.preferredWidth: 14
-                                Layout.preferredHeight: 14
+                                Layout.preferredWidth: 15
+                                Layout.preferredHeight: 15
                                 Layout.alignment: Qt.AlignVCenter
+
+                                readonly property bool isMono: Tray.isMenuIconMonochrome(rowItem.modelData, root.targetModelData)
+                                readonly property bool useMono: (ShellConfig.trayStyle === "monochrome") || (ShellConfig.trayStyle === "tinted" && isMono)
+                                readonly property bool useTinted: (ShellConfig.trayStyle === "tinted") && !isMono
+                                readonly property bool useOriginal: ShellConfig.trayStyle === "original"
 
                                 Image {
                                     id: rowIconImg
                                     anchors.fill: parent
-                                    sourceSize.width: Math.round(14 * Screen.devicePixelRatio)
-                                    sourceSize.height: Math.round(14 * Screen.devicePixelRatio)
-                                    source: rowItem.modelData ? String(rowItem.modelData.icon || "") : ""
+                                    sourceSize.width: Math.round(15 * Screen.devicePixelRatio)
+                                    sourceSize.height: Math.round(15 * Screen.devicePixelRatio)
+                                    source: Tray.menuIconSource(rowItem.modelData, root.targetModelData)
                                     fillMode: Image.PreserveAspectFit
                                     smooth: true
-                                    visible: false
+                                    visible: parent.useOriginal
                                 }
 
                                 ColorOverlay {
                                     anchors.fill: rowIconImg
                                     source: rowIconImg
+                                    visible: parent.useMono
                                     color: rowMouse.containsMouse ? Colors.fg : Colors.accent
 
                                     Behavior on color { ColorAnimation { duration: 120 } }
+                                }
+
+                                MultiEffect {
+                                    anchors.fill: rowIconImg
+                                    source: rowIconImg
+                                    visible: parent.useTinted
+                                    saturation: rowMouse.containsMouse ? -0.15 : -0.50
+                                    colorization: rowMouse.containsMouse ? 0.15 : 0.35
+                                    colorizationColor: Colors.accent
                                 }
                             }
 

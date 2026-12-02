@@ -1,9 +1,11 @@
 import QtQuick
 import QtQuick.Layouts
+import QtQuick.Shapes
 import QtQuick.Effects
 import Qt5Compat.GraphicalEffects
 import Quickshell
 import Quickshell.Wayland
+import Quickshell.Hyprland as QSH
 import Quickshell.Widgets
 import "../theme"
 import "../components"
@@ -13,70 +15,93 @@ PanelWindow {
     id: barWindow
 
     readonly property bool debug: Quickshell.env("QS_DEBUG") === "1"
+    readonly property bool isVertical: ShellConfig.isVertical
+    readonly property bool isTop: ShellConfig.barPosition === "top"
+    readonly property bool isBottom: ShellConfig.barPosition === "bottom"
+    readonly property bool isLeft: ShellConfig.barPosition === "left"
+    readonly property bool isRight: ShellConfig.barPosition === "right"
+    readonly property bool isFlush: ShellConfig.barStyle === "flush"
+    readonly property bool isIslands: ShellConfig.barStyle === "islands"
+    readonly property int flushCornerR: (isFlush && ShellConfig.barConcaveCorners) ? Math.max(0, Math.min(24, ShellConfig.barRadius)) : 0
+    readonly property real marginTop: (isTop || isVertical) ? (isVertical ? ShellConfig.effectiveSideMargin : ShellConfig.effectiveEdgeMargin) : 0
+    readonly property real marginBottom: (isBottom || isVertical) ? (isVertical ? ShellConfig.effectiveSideMargin : ShellConfig.effectiveEdgeMargin) : 0
+    readonly property real marginLeft: (isLeft || !isVertical) ? (isVertical ? ShellConfig.effectiveEdgeMargin : ShellConfig.effectiveSideMargin) : 0
+    readonly property real marginRight: (isRight || !isVertical) ? (isVertical ? ShellConfig.effectiveEdgeMargin : ShellConfig.effectiveSideMargin) : 0
+
+    readonly property real barSpanW: Math.max(1, barWindow.width - marginLeft - marginRight)
+    readonly property real barSpanH: Math.max(1, barWindow.height - marginTop - marginBottom)
+    readonly property real barOuterX: isRight ? Math.max(0, barWindow.width - marginRight - Metrics.barHeight - flushCornerR) : marginLeft
+    readonly property real barOuterY: isBottom ? Math.max(0, barWindow.height - marginBottom - Metrics.barHeight - flushCornerR) : marginTop
+    readonly property real barOuterW: isVertical ? (Metrics.barHeight + flushCornerR) : barSpanW
+    readonly property real barOuterH: isVertical ? barSpanH : (Metrics.barHeight + flushCornerR)
+    readonly property real barStripX: isRight ? (barOuterX + flushCornerR) : barOuterX
+    readonly property real barStripY: isBottom ? (barOuterY + flushCornerR) : barOuterY
+    readonly property real barStripW: isVertical ? Metrics.barHeight : barSpanW
+    readonly property real barStripH: isVertical ? barSpanH : Metrics.barHeight
 
     anchors {
         top: true
+        bottom: true
         left: true
         right: true
     }
 
-    margins {
-        top: Metrics.barMargins.top
-        left: Metrics.barMargins.left
-        right: Metrics.barMargins.right
+    exclusionMode: ExclusionMode.Ignore
+    color: "transparent"
+
+    readonly property bool anyPopupOpen: Popups.activePopout !== null && Popups.activePopout.barWindow === barWindow
+    property bool focusPrimed: false
+
+    Timer {
+        id: focusPrimeTimer
+        interval: 75
+        repeat: false
+        onTriggered: if (barWindow.anyPopupOpen) barWindow.focusPrimed = true
     }
 
-    implicitHeight: Metrics.barHeight
-    // Compositor adds the 8px top margin -> total reserved strip = reservedStrip (46)
-    exclusiveZone: Metrics.barHeight
-    color: "transparent"
+    Connections {
+        target: Popups
+        function onActivePopoutChanged() {
+            if (barWindow.anyPopupOpen) {
+                barWindow.focusPrimed = false;
+                focusPrimeTimer.restart();
+            } else {
+                focusPrimeTimer.stop();
+                barWindow.focusPrimed = false;
+            }
+        }
+    }
+
+    mask: Region {
+        x: barWindow.anyPopupOpen ? 0 : barWindow.barStripX
+        y: barWindow.anyPopupOpen ? 0 : barWindow.barStripY
+        width: barWindow.anyPopupOpen ? barWindow.width : barWindow.barStripW
+        height: barWindow.anyPopupOpen ? barWindow.height : barWindow.barStripH
+    }
 
     WlrLayershell.namespace: "qs-bar"
     WlrLayershell.layer: WlrLayer.Top
+    WlrLayershell.keyboardFocus: anyPopupOpen
+        ? (focusPrimed ? WlrKeyboardFocus.OnDemand : WlrKeyboardFocus.Exclusive)
+        : WlrKeyboardFocus.None
+
+    QSH.HyprlandFocusGrab {
+        active: barWindow.anyPopupOpen && barWindow.focusPrimed
+        windows: [barWindow]
+        onCleared: Popups.closeAll()
+    }
+
+    MouseArea {
+        id: popupBackdropCatcher
+        anchors.fill: parent
+        z: 0
+        enabled: barWindow.anyPopupOpen
+        acceptedButtons: Qt.AllButtons
+        onPressed: Popups.closeAll()
+    }
 
     BarTooltip {
         id: barTooltip
-        barWindow: barWindow
-    }
-
-    CalendarCard {
-        id: calendarPopup
-        barWindow: barWindow
-        anchorItem: clockPill
-    }
-
-    MediaCard {
-        id: mediaPopup
-        barWindow: barWindow
-        anchorItem: mprisPill
-    }
-
-    AudioCard {
-        id: audioPopup
-        barWindow: barWindow
-        anchorItem: audioSlot
-    }
-
-    BluetoothCard {
-        id: bluetoothPopup
-        barWindow: barWindow
-        anchorItem: bluetoothSlot
-    }
-
-    NetworkCard {
-        id: networkPopup
-        barWindow: barWindow
-        anchorItem: networkSlot
-    }
-
-    PowerMenuCard {
-        id: powerPopup
-        barWindow: barWindow
-        anchorItem: archSlot
-    }
-
-    TrayMenu {
-        id: trayMenuPopup
         barWindow: barWindow
     }
 
@@ -84,375 +109,1274 @@ PanelWindow {
         var list = [powerPopup, calendarPopup, mediaPopup, audioPopup, bluetoothPopup, networkPopup, trayMenuPopup];
         for (var i = 0; i < list.length; ++i) {
             var p = list[i];
-            if (p && p.morphEnabled && p.fuseWithBar && (p.open || p.animProg > 0.001 || Boolean(p.switching)))
+            if (p && p.morphEnabled && Boolean(p.effectiveFuse) && (p.open || p.animProg > 0.001 || Boolean(p.switching)))
                 return true;
         }
         return false;
     }
 
-    Rectangle {
-        id: barSurface
+    readonly property color _glassFill: unifiedGlassBg.layer.enabled ? Colors.shellBg : Colors.alpha(Colors.shellBg, ShellConfig.barOpacity)
+    readonly property int hwIconSize: Math.max(12, Math.min(24, ShellConfig.trayIconSize - 3))
+    readonly property int hwGlyphSize: Math.max(11, Math.min(22, ShellConfig.trayIconSize - 5))
+
+    // Shared clock date tick
+    property date now: new Date()
+    Timer {
+        interval: 1000
+        running: true
+        repeat: true
+        onTriggered: barWindow.now = new Date()
+    }
+
+    // Seamless single-Shape background + concave frame corners for Edge-Flush mode
+    readonly property real _fH: Metrics.barHeight
+    readonly property real _fR: barWindow.flushCornerR
+    readonly property real _fB: Metrics.borderSize
+    readonly property real _fHalfB: _fB * 0.5
+    readonly property real _fW: barWindow.barSpanW
+    readonly property real _fVH: barWindow.barSpanH
+
+    // Unified single-pass translucent glass layer shared by Bar + fused Bar popups
+    Item {
+        id: unifiedGlassBg
         anchors.fill: parent
-        color: barWindow.anyFusedPopupActive ? Colors.bg : Colors.alpha(Colors.bg, 0.88)
-        border.width: Metrics.borderSize
-        border.color: Colors.border
-        radius: Metrics.radius
-        bottomLeftRadius: (powerPopup && (powerPopup.open || powerPopup.animProg > 0.001)) ? 0 : Metrics.radius
+        z: 1
+        layer.enabled: barWindow.anyFusedPopupActive
+        opacity: layer.enabled ? ShellConfig.barOpacity : 1.0
 
-        Behavior on color { ColorAnimation { duration: 120 } }
-        Behavior on border.color { ColorAnimation { duration: 300 } }
-
-        ClippingRectangle {
-            id: barVisualizerClip
+        Item {
+            id: barGlassFills
             anchors.fill: parent
-            anchors.margins: Metrics.borderSize
-            radius: Math.max(0, Metrics.radius - Metrics.borderSize)
-            bottomLeftRadius: (barSurface.bottomLeftRadius > 0) ? Math.max(0, Metrics.radius - Metrics.borderSize) : 0
-            color: "transparent"
-            readonly property bool visShow: Cava.barEnabled && (Cava.barWantsRun || Cava.hasSignal)
-            visible: Cava.barEnabled && (Cava.hasSignal || visSingle.opacity > 0.01 || visSplitLeft.opacity > 0.01 || visSplitRight.opacity > 0.01)
-
-            // Full / Left / Right zone renderer
-            AudioVisualizer {
-                id: visSingle
-                visible: Cava.barZone !== "split"
-                x: (Cava.barZone === "right") ? Math.max(0, clockPill.x + clockPill.width + 16) : 0
-                y: 0
-                width: {
-                    if (Cava.barZone === "left") return Math.max(0, clockPill.x - 16);
-                    if (Cava.barZone === "right") return Math.max(0, parent.width - x);
-                    return parent.width;
-                }
-                height: parent.height
-                style: Cava.barStyle
-                align: Cava.barAlign
-                channel: Cava.barChannel
-                reverseFreq: Cava.barReverse
-                invert: Cava.barInvert
-                barCount: Cava.barBars
-                fillOpacity: Cava.barOpacity
-                maxHeightRatio: 0.84
-                opacity: (Cava.barZone !== "split" && barVisualizerClip.visShow) ? 1.0 : 0.0
-            }
-
-            // Split zone renderers: independent Left & Right flanks around center clock
-            AudioVisualizer {
-                id: visSplitLeft
-                visible: Cava.barZone === "split"
-                x: 0
-                y: 0
-                width: Math.max(0, clockPill.x - 16)
-                height: parent.height
-                style: Cava.barLeftStyle
-                align: Cava.barLeftAlign
-                channel: Cava.barLeftChannel
-                reverseFreq: Cava.barLeftReverse
-                invert: Cava.barLeftInvert
-                barCount: Cava.barLeftBars
-                fillOpacity: Cava.barLeftOpacity
-                maxHeightRatio: 0.84
-                opacity: (Cava.barZone === "split" && Cava.barLeftEnabled && barVisualizerClip.visShow) ? 1.0 : 0.0
-            }
-
-            AudioVisualizer {
-                id: visSplitRight
-                visible: Cava.barZone === "split"
-                x: Math.max(0, clockPill.x + clockPill.width + 16)
-                y: 0
-                width: Math.max(0, parent.width - x)
-                height: parent.height
-                style: Cava.barRightStyle
-                align: Cava.barRightAlign
-                channel: Cava.barRightChannel
-                reverseFreq: Cava.barRightReverse
-                invert: Cava.barRightInvert
-                barCount: Cava.barRightBars
-                fillOpacity: Cava.barRightOpacity
-                maxHeightRatio: 0.84
-                opacity: (Cava.barZone === "split" && Cava.barRightEnabled && barVisualizerClip.visShow) ? 1.0 : 0.0
-            }
-        }
-
-        MouseArea {
-            anchors.fill: parent
-            onClicked: Popups.closeAll()
-        }
-
-        // ---------------- Left: distro + workspaces ----------------
-        RowLayout {
-            id: leftRow
-            anchors.left: parent.left
-            anchors.verticalCenter: parent.verticalCenter
-            anchors.leftMargin: Metrics.borderSize + 2
-            spacing: 6
+            z: 0
 
             Item {
-                id: archSlot
-                // padding: 0 4 0 10
-                implicitWidth: distro.implicitWidth + 10 + 4
-                Layout.fillHeight: true
+                x: barWindow.barOuterX
+                y: barWindow.barOuterY
+                width: barWindow.barOuterW
+                height: barWindow.barOuterH
+
+                Shape {
+                    id: flushShapeTop
+                    visible: barWindow.isFlush && barWindow.isTop
+                    preferredRendererType: Shape.CurveRenderer
+                    anchors.fill: parent
+
+                    ShapePath {
+                        strokeColor: "transparent"
+                        fillColor: barWindow._glassFill
+
+                        startX: 0; startY: 0
+                        PathLine { x: barWindow._fW; y: 0 }
+                        PathLine { x: barWindow._fW; y: barWindow._fH + barWindow._fR - barWindow._fHalfB }
+                        PathLine { x: barWindow._fW - barWindow._fHalfB; y: barWindow._fH + barWindow._fR - barWindow._fHalfB }
+                        PathArc {
+                            x: barWindow._fW - barWindow._fR - barWindow._fHalfB
+                            y: barWindow._fH - barWindow._fHalfB
+                            radiusX: barWindow._fR; radiusY: barWindow._fR
+                            direction: PathArc.Counterclockwise
+                        }
+                        PathLine { x: barWindow._fR + barWindow._fHalfB; y: barWindow._fH - barWindow._fHalfB }
+                        PathArc {
+                            x: barWindow._fHalfB
+                            y: barWindow._fH + barWindow._fR - barWindow._fHalfB
+                            radiusX: barWindow._fR; radiusY: barWindow._fR
+                            direction: PathArc.Counterclockwise
+                        }
+                        PathLine { x: 0; y: barWindow._fH + barWindow._fR - barWindow._fHalfB }
+                        PathLine { x: 0; y: 0 }
+                    }
+                }
+
+                Shape {
+                    id: flushShapeBottom
+                    visible: barWindow.isFlush && barWindow.isBottom
+                    preferredRendererType: Shape.CurveRenderer
+                    anchors.fill: parent
+
+                    ShapePath {
+                        strokeColor: "transparent"
+                        fillColor: barWindow._glassFill
+
+                        startX: 0; startY: barWindow._fH + barWindow._fR
+                        PathLine { x: barWindow._fW; y: barWindow._fH + barWindow._fR }
+                        PathLine { x: barWindow._fW; y: barWindow._fHalfB }
+                        PathLine { x: barWindow._fW - barWindow._fHalfB; y: barWindow._fHalfB }
+                        PathArc {
+                            x: barWindow._fW - barWindow._fR - barWindow._fHalfB
+                            y: barWindow._fR + barWindow._fHalfB
+                            radiusX: barWindow._fR; radiusY: barWindow._fR
+                            direction: PathArc.Clockwise
+                        }
+                        PathLine { x: barWindow._fR + barWindow._fHalfB; y: barWindow._fR + barWindow._fHalfB }
+                        PathArc {
+                            x: barWindow._fHalfB
+                            y: barWindow._fHalfB
+                            radiusX: barWindow._fR; radiusY: barWindow._fR
+                            direction: PathArc.Clockwise
+                        }
+                        PathLine { x: 0; y: barWindow._fHalfB }
+                        PathLine { x: 0; y: barWindow._fH + barWindow._fR }
+                    }
+                }
+
+                Shape {
+                    id: flushShapeLeft
+                    visible: barWindow.isFlush && barWindow.isLeft
+                    preferredRendererType: Shape.CurveRenderer
+                    anchors.fill: parent
+
+                    ShapePath {
+                        strokeColor: "transparent"
+                        fillColor: barWindow._glassFill
+
+                        startX: 0; startY: 0
+                        PathLine { x: barWindow._fH + barWindow._fR - barWindow._fHalfB; y: 0 }
+                        PathLine { x: barWindow._fH + barWindow._fR - barWindow._fHalfB; y: barWindow._fHalfB }
+                        PathArc {
+                            x: barWindow._fH - barWindow._fHalfB
+                            y: barWindow._fR + barWindow._fHalfB
+                            radiusX: barWindow._fR; radiusY: barWindow._fR
+                            direction: PathArc.Counterclockwise
+                        }
+                        PathLine { x: barWindow._fH - barWindow._fHalfB; y: barWindow._fVH - barWindow._fR - barWindow._fHalfB }
+                        PathArc {
+                            x: barWindow._fH + barWindow._fR - barWindow._fHalfB
+                            y: barWindow._fVH - barWindow._fHalfB
+                            radiusX: barWindow._fR; radiusY: barWindow._fR
+                            direction: PathArc.Counterclockwise
+                        }
+                        PathLine { x: barWindow._fH + barWindow._fR - barWindow._fHalfB; y: barWindow._fVH }
+                        PathLine { x: 0; y: barWindow._fVH }
+                        PathLine { x: 0; y: 0 }
+                    }
+                }
+
+                Shape {
+                    id: flushShapeRight
+                    visible: barWindow.isFlush && barWindow.isRight
+                    preferredRendererType: Shape.CurveRenderer
+                    anchors.fill: parent
+
+                    ShapePath {
+                        strokeColor: "transparent"
+                        fillColor: barWindow._glassFill
+
+                        startX: barWindow._fH + barWindow._fR; startY: 0
+                        PathLine { x: barWindow._fHalfB; y: 0 }
+                        PathLine { x: barWindow._fHalfB; y: barWindow._fHalfB }
+                        PathArc {
+                            x: barWindow._fR + barWindow._fHalfB
+                            y: barWindow._fR + barWindow._fHalfB
+                            radiusX: barWindow._fR; radiusY: barWindow._fR
+                            direction: PathArc.Clockwise
+                        }
+                        PathLine { x: barWindow._fR + barWindow._fHalfB; y: barWindow._fVH - barWindow._fR - barWindow._fHalfB }
+                        PathArc {
+                            x: barWindow._fHalfB
+                            y: barWindow._fVH - barWindow._fHalfB
+                            radiusX: barWindow._fR; radiusY: barWindow._fR
+                            direction: PathArc.Clockwise
+                        }
+                        PathLine { x: barWindow._fHalfB; y: barWindow._fVH }
+                        PathLine { x: barWindow._fH + barWindow._fR; y: barWindow._fVH }
+                        PathLine { x: barWindow._fH + barWindow._fR; y: 0 }
+                    }
+                }
+            }
+
+            Rectangle {
+                x: barWindow.barStripX
+                y: barWindow.barStripY
+                width: barWindow.barStripW
+                height: barWindow.barStripH
+                visible: !barWindow.isIslands && !barWindow.isFlush
+                color: barWindow._glassFill
+                radius: Metrics.radius
+                bottomLeftRadius: barSurface.bottomLeftRadius
+                topLeftRadius: barSurface.topLeftRadius
+                Behavior on color { ColorAnimation { duration: 120 } }
+            }
+
+            // Horizontal Islands fills
+            Item {
+                visible: barWindow.isIslands && !barWindow.isVertical
+                x: barWindow.barStripX
+                y: barWindow.barStripY
+                width: barWindow.barStripW
+                height: barWindow.barStripH
+
+                Rectangle {
+                    x: 0
+                    anchors.top: parent.top
+                    anchors.bottom: parent.bottom
+                    width: leftRow.x + leftRow.implicitWidth + 10
+                    radius: ShellConfig.barRadius
+                    color: barWindow._glassFill
+                }
+
+                Rectangle {
+                    visible: clockPill.visible
+                    x: clockPill.x - 10
+                    anchors.top: parent.top
+                    anchors.bottom: parent.bottom
+                    width: clockPill.width + 20
+                    radius: ShellConfig.barRadius
+                    color: barWindow._glassFill
+                }
+
+                Rectangle {
+                    visible: mprisPill.visible || hardwareGroup.visible
+                    x: (mprisPill.visible ? mprisPill.x : hardwareGroup.x) - 10
+                    anchors.top: parent.top
+                    anchors.bottom: parent.bottom
+                    width: Math.max(0, parent.width - x)
+                    radius: ShellConfig.barRadius
+                    color: barWindow._glassFill
+                }
+            }
+
+            // Vertical Islands fills
+            Item {
+                visible: barWindow.isIslands && barWindow.isVertical
+                x: barWindow.barStripX
+                y: barWindow.barStripY
+                width: barWindow.barStripW
+                height: barWindow.barStripH
+
+                Rectangle {
+                    anchors.left: parent.left
+                    anchors.right: parent.right
+                    y: 0
+                    height: topColV.y + topColV.implicitHeight + 10
+                    radius: ShellConfig.barRadius
+                    color: barWindow._glassFill
+                }
+
+                Rectangle {
+                    visible: clockPillV.visible
+                    anchors.left: parent.left
+                    anchors.right: parent.right
+                    y: clockPillV.y - 8
+                    height: clockPillV.height + 16
+                    radius: ShellConfig.barRadius
+                    color: barWindow._glassFill
+                }
+
+                Rectangle {
+                    visible: mprisPillV.visible || ShellConfig.showTray
+                    anchors.left: parent.left
+                    anchors.right: parent.right
+                    y: bottomColV.y - 10
+                    height: Math.max(0, parent.height - y)
+                    radius: ShellConfig.barRadius
+                    color: barWindow._glassFill
+                }
+            }
+        }
+
+        // Bar border layer (rendered below popupFillHost so fused popup fills cover the join edge)
+        Item {
+            id: barGlassBorders
+            anchors.fill: parent
+            z: 1
+            visible: Metrics.borderSize > 0
+
+            Item {
+                x: barWindow.barOuterX
+                y: barWindow.barOuterY
+                width: barWindow.barOuterW
+                height: barWindow.barOuterH
+
+                Shape {
+                    visible: barWindow.isFlush && barWindow.isTop
+                    preferredRendererType: Shape.CurveRenderer
+                    anchors.fill: parent
+
+                    ShapePath {
+                        fillColor: "transparent"
+                        strokeColor: barWindow._fB > 0 ? Colors.border : "transparent"
+                        strokeWidth: barWindow._fB
+                        capStyle: ShapePath.FlatCap
+
+                        startX: barWindow._fR > 0 ? barWindow._fHalfB : 0
+                        startY: barWindow._fH + barWindow._fR - barWindow._fHalfB
+                        PathArc {
+                            x: barWindow._fR + (barWindow._fR > 0 ? barWindow._fHalfB : 0)
+                            y: barWindow._fH - barWindow._fHalfB
+                            radiusX: barWindow._fR; radiusY: barWindow._fR
+                            direction: PathArc.Clockwise
+                        }
+                        PathLine {
+                            x: barWindow._fW - barWindow._fR - (barWindow._fR > 0 ? barWindow._fHalfB : 0)
+                            y: barWindow._fH - barWindow._fHalfB
+                        }
+                        PathArc {
+                            x: barWindow._fW - (barWindow._fR > 0 ? barWindow._fHalfB : 0)
+                            y: barWindow._fH + barWindow._fR - barWindow._fHalfB
+                            radiusX: barWindow._fR; radiusY: barWindow._fR
+                            direction: PathArc.Clockwise
+                        }
+                    }
+                }
+
+                Shape {
+                    visible: barWindow.isFlush && barWindow.isBottom
+                    preferredRendererType: Shape.CurveRenderer
+                    anchors.fill: parent
+
+                    ShapePath {
+                        fillColor: "transparent"
+                        strokeColor: barWindow._fB > 0 ? Colors.border : "transparent"
+                        strokeWidth: barWindow._fB
+                        capStyle: ShapePath.FlatCap
+
+                        startX: barWindow._fR > 0 ? barWindow._fHalfB : 0
+                        startY: barWindow._fHalfB
+                        PathArc {
+                            x: barWindow._fR + (barWindow._fR > 0 ? barWindow._fHalfB : 0)
+                            y: barWindow._fR + barWindow._fHalfB
+                            radiusX: barWindow._fR; radiusY: barWindow._fR
+                            direction: PathArc.Counterclockwise
+                        }
+                        PathLine {
+                            x: barWindow._fW - barWindow._fR - (barWindow._fR > 0 ? barWindow._fHalfB : 0)
+                            y: barWindow._fR + barWindow._fHalfB
+                        }
+                        PathArc {
+                            x: barWindow._fW - (barWindow._fR > 0 ? barWindow._fHalfB : 0)
+                            y: barWindow._fHalfB
+                            radiusX: barWindow._fR; radiusY: barWindow._fR
+                            direction: PathArc.Counterclockwise
+                        }
+                    }
+                }
+
+                Shape {
+                    visible: barWindow.isFlush && barWindow.isLeft
+                    preferredRendererType: Shape.CurveRenderer
+                    anchors.fill: parent
+
+                    ShapePath {
+                        fillColor: "transparent"
+                        strokeColor: barWindow._fB > 0 ? Colors.border : "transparent"
+                        strokeWidth: barWindow._fB
+                        capStyle: ShapePath.FlatCap
+
+                        startX: barWindow._fH + barWindow._fR - barWindow._fHalfB
+                        startY: barWindow._fR > 0 ? barWindow._fHalfB : 0
+                        PathArc {
+                            x: barWindow._fH - barWindow._fHalfB
+                            y: barWindow._fR + (barWindow._fR > 0 ? barWindow._fHalfB : 0)
+                            radiusX: barWindow._fR; radiusY: barWindow._fR
+                            direction: PathArc.Counterclockwise
+                        }
+                        PathLine {
+                            x: barWindow._fH - barWindow._fHalfB
+                            y: barWindow._fVH - barWindow._fR - (barWindow._fR > 0 ? barWindow._fHalfB : 0)
+                        }
+                        PathArc {
+                            x: barWindow._fH + barWindow._fR - barWindow._fHalfB
+                            y: barWindow._fVH - (barWindow._fR > 0 ? barWindow._fHalfB : 0)
+                            radiusX: barWindow._fR; radiusY: barWindow._fR
+                            direction: PathArc.Counterclockwise
+                        }
+                    }
+                }
+
+                Shape {
+                    visible: barWindow.isFlush && barWindow.isRight
+                    preferredRendererType: Shape.CurveRenderer
+                    anchors.fill: parent
+
+                    ShapePath {
+                        fillColor: "transparent"
+                        strokeColor: barWindow._fB > 0 ? Colors.border : "transparent"
+                        strokeWidth: barWindow._fB
+                        capStyle: ShapePath.FlatCap
+
+                        startX: barWindow._fHalfB
+                        startY: barWindow._fR > 0 ? barWindow._fHalfB : 0
+                        PathArc {
+                            x: barWindow._fR + barWindow._fHalfB
+                            y: barWindow._fR + (barWindow._fR > 0 ? barWindow._fHalfB : 0)
+                            radiusX: barWindow._fR; radiusY: barWindow._fR
+                            direction: PathArc.Clockwise
+                        }
+                        PathLine {
+                            x: barWindow._fR + barWindow._fHalfB
+                            y: barWindow._fVH - barWindow._fR - (barWindow._fR > 0 ? barWindow._fHalfB : 0)
+                        }
+                        PathArc {
+                            x: barWindow._fHalfB
+                            y: barWindow._fVH - (barWindow._fR > 0 ? barWindow._fHalfB : 0)
+                            radiusX: barWindow._fR; radiusY: barWindow._fR
+                            direction: PathArc.Clockwise
+                        }
+                    }
+                }
+            }
+
+            Rectangle {
+                x: barWindow.barStripX
+                y: barWindow.barStripY
+                width: barWindow.barStripW
+                height: barWindow.barStripH
+                visible: !barWindow.isIslands && !barWindow.isFlush
+                color: "transparent"
+                border.width: Metrics.borderSize
+                border.color: Metrics.borderSize > 0 ? Colors.border : "transparent"
+                radius: Metrics.radius
+                bottomLeftRadius: barSurface.bottomLeftRadius
+                topLeftRadius: barSurface.topLeftRadius
+                Behavior on border.color { ColorAnimation { duration: 300 } }
+            }
+
+            // Horizontal Islands borders
+            Item {
+                visible: barWindow.isIslands && !barWindow.isVertical
+                x: barWindow.barStripX
+                y: barWindow.barStripY
+                width: barWindow.barStripW
+                height: barWindow.barStripH
+
+                Rectangle {
+                    x: 0
+                    anchors.top: parent.top
+                    anchors.bottom: parent.bottom
+                    width: leftRow.x + leftRow.implicitWidth + 10
+                    radius: ShellConfig.barRadius
+                    color: "transparent"
+                    border.width: Metrics.borderSize
+                    border.color: Metrics.borderSize > 0 ? Colors.border : "transparent"
+                }
+
+                Rectangle {
+                    visible: clockPill.visible
+                    x: clockPill.x - 10
+                    anchors.top: parent.top
+                    anchors.bottom: parent.bottom
+                    width: clockPill.width + 20
+                    radius: ShellConfig.barRadius
+                    color: "transparent"
+                    border.width: Metrics.borderSize
+                    border.color: Metrics.borderSize > 0 ? Colors.border : "transparent"
+                }
+
+                Rectangle {
+                    visible: mprisPill.visible || hardwareGroup.visible
+                    x: (mprisPill.visible ? mprisPill.x : hardwareGroup.x) - 10
+                    anchors.top: parent.top
+                    anchors.bottom: parent.bottom
+                    width: Math.max(0, parent.width - x)
+                    radius: ShellConfig.barRadius
+                    color: "transparent"
+                    border.width: Metrics.borderSize
+                    border.color: Metrics.borderSize > 0 ? Colors.border : "transparent"
+                }
+            }
+
+            // Vertical Islands borders
+            Item {
+                visible: barWindow.isIslands && barWindow.isVertical
+                x: barWindow.barStripX
+                y: barWindow.barStripY
+                width: barWindow.barStripW
+                height: barWindow.barStripH
+
+                Rectangle {
+                    anchors.left: parent.left
+                    anchors.right: parent.right
+                    y: 0
+                    height: topColV.y + topColV.implicitHeight + 10
+                    radius: ShellConfig.barRadius
+                    color: "transparent"
+                    border.width: Metrics.borderSize
+                    border.color: Metrics.borderSize > 0 ? Colors.border : "transparent"
+                }
+
+                Rectangle {
+                    visible: clockPillV.visible
+                    anchors.left: parent.left
+                    anchors.right: parent.right
+                    y: clockPillV.y - 8
+                    height: clockPillV.height + 16
+                    radius: ShellConfig.barRadius
+                    color: "transparent"
+                    border.width: Metrics.borderSize
+                    border.color: Metrics.borderSize > 0 ? Colors.border : "transparent"
+                }
+
+                Rectangle {
+                    visible: mprisPillV.visible || ShellConfig.showTray
+                    anchors.left: parent.left
+                    anchors.right: parent.right
+                    y: bottomColV.y - 10
+                    height: Math.max(0, parent.height - y)
+                    radius: ShellConfig.barRadius
+                    color: "transparent"
+                    border.width: Metrics.borderSize
+                    border.color: Metrics.borderSize > 0 ? Colors.border : "transparent"
+                }
+            }
+        }
+
+        Item {
+            id: popupFillHost
+            anchors.fill: parent
+            z: 2
+        }
+
+        Item {
+            id: popupStrokeHost
+            anchors.fill: parent
+            z: 3
+        }
+    }
+
+    Rectangle {
+        id: barSurface
+        z: 5
+        x: barWindow.barStripX
+        y: barWindow.barStripY
+        width: barWindow.barStripW
+        height: barWindow.barStripH
+        color: "transparent"
+        border.width: 0
+        radius: (barWindow.isFlush || barWindow.isIslands) ? 0 : Metrics.radius
+        bottomLeftRadius: (barWindow.isTop && !barWindow.isIslands && !barWindow.isFlush && ShellConfig.effectivePopupFuse && powerPopup && (powerPopup.open || powerPopup.animProg > 0.001)) ? 0 : radius
+        topLeftRadius: (barWindow.isBottom && !barWindow.isIslands && !barWindow.isFlush && ShellConfig.effectivePopupFuse && powerPopup && (powerPopup.open || powerPopup.animProg > 0.001)) ? 0 : radius
+
+        // ==================== HORIZONTAL BAR CONTENT ====================
+        Item {
+            anchors.fill: parent
+            visible: !barWindow.isVertical
+
+            ClippingRectangle {
+                id: barVisualizerClip
+                anchors.fill: parent
+                anchors.margins: Metrics.borderSize
+                radius: Math.max(0, (barWindow.isFlush ? 0 : Metrics.radius) - Metrics.borderSize)
+                bottomLeftRadius: (barSurface.bottomLeftRadius > 0) ? Math.max(0, Metrics.radius - Metrics.borderSize) : 0
+                topLeftRadius: (barSurface.topLeftRadius > 0) ? Math.max(0, Metrics.radius - Metrics.borderSize) : 0
+                color: "transparent"
+                readonly property bool visShow: Cava.barEnabled && (Cava.barWantsRun || Cava.hasSignal)
+                visible: !barWindow.isVertical && !barWindow.isIslands && Cava.barEnabled && (Cava.hasSignal || visSingle.opacity > 0.01 || visSplitLeft.opacity > 0.01 || visSplitRight.opacity > 0.01)
+
+                AudioVisualizer {
+                    id: visSingle
+                    visible: Cava.barZone !== "split"
+                    x: (Cava.barZone === "right") ? Math.max(0, clockPill.x + clockPill.width + 16) : 0
+                    y: 0
+                    width: {
+                        if (Cava.barZone === "left") return Math.max(0, clockPill.x - 16);
+                        if (Cava.barZone === "right") return Math.max(0, parent.width - x);
+                        return parent.width;
+                    }
+                    height: parent.height
+                    style: Cava.barStyle
+                    align: Cava.barAlign
+                    channel: Cava.barChannel
+                    reverseFreq: Cava.barReverse
+                    invert: Cava.barInvert
+                    barCount: Cava.barBars
+                    fillOpacity: Cava.barOpacity
+                    maxHeightRatio: 0.84
+                    opacity: (Cava.barZone !== "split" && barVisualizerClip.visShow) ? 1.0 : 0.0
+                }
+
+                AudioVisualizer {
+                    id: visSplitLeft
+                    visible: Cava.barZone === "split"
+                    x: 0
+                    y: 0
+                    width: Math.max(0, clockPill.x - 16)
+                    height: parent.height
+                    style: Cava.barLeftStyle
+                    align: Cava.barLeftAlign
+                    channel: Cava.barLeftChannel
+                    reverseFreq: Cava.barLeftReverse
+                    invert: Cava.barLeftInvert
+                    barCount: Cava.barLeftBars
+                    fillOpacity: Cava.barLeftOpacity
+                    maxHeightRatio: 0.84
+                    opacity: (Cava.barZone === "split" && Cava.barLeftEnabled && barVisualizerClip.visShow) ? 1.0 : 0.0
+                }
+
+                AudioVisualizer {
+                    id: visSplitRight
+                    visible: Cava.barZone === "split"
+                    x: Math.max(0, clockPill.x + clockPill.width + 16)
+                    y: 0
+                    width: Math.max(0, parent.width - x)
+                    height: parent.height
+                    style: Cava.barRightStyle
+                    align: Cava.barRightAlign
+                    channel: Cava.barRightChannel
+                    reverseFreq: Cava.barRightReverse
+                    invert: Cava.barRightInvert
+                    barCount: Cava.barRightBars
+                    fillOpacity: Cava.barRightOpacity
+                    maxHeightRatio: 0.84
+                    opacity: (Cava.barZone === "split" && Cava.barRightEnabled && barVisualizerClip.visShow) ? 1.0 : 0.0
+                }
+            }
+
+            MouseArea {
+                anchors.fill: parent
+                onClicked: Popups.closeAll()
+            }
+
+            // Left: distro + workspaces
+            RowLayout {
+                id: leftRow
+                anchors.left: parent.left
+                anchors.verticalCenter: parent.verticalCenter
+                anchors.leftMargin: Metrics.borderSize + 2
+                spacing: 6
+
+                Item {
+                    id: archSlot
+                    implicitWidth: distro.implicitWidth + 10 + 4
+                    Layout.fillHeight: true
+                    Text {
+                        id: distro
+                        x: 10
+                        anchors.verticalCenter: parent.verticalCenter
+                        text: "\uDB82\uDCC7"   // nf-md-arch (U+F08C7)
+                        font.family: Metrics.fontMain
+                        font.pixelSize: Math.min(28, Metrics.barHeight - Metrics.borderSize * 2 - 4)
+                        color: Colors.accent
+                    }
+
+                    MouseArea {
+                        anchors.fill: parent
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: powerPopup.toggle()
+                    }
+                }
+
+                Row {
+                    visible: ShellConfig.showWorkspaces
+                    spacing: 0
+                    Repeater {
+                        model: Hyprland.workspaceCount
+                        WorkspaceButton {
+                            required property int index
+                            wsId: index + 1
+                            debug: barWindow.debug
+                        }
+                    }
+                }
+            }
+
+            // Center: clock
+            Pill {
+                id: clockPill
+                visible: ShellConfig.showClock
+                anchors.centerIn: parent
+                debug: barWindow.debug
+
                 Text {
-                    id: distro
-                    x: 10
-                    anchors.verticalCenter: parent.verticalCenter
-                    text: "\uDB82\uDCC7"   // nf-md-arch (U+F08C7)
+                    text: Holidays.formatClock(barWindow.now)
                     font.family: Metrics.fontMain
-                    font.pixelSize: 28
+                    font.pixelSize: Metrics.fontSize
+                    font.weight: Metrics.fontWeight
                     color: Colors.accent
                 }
 
-                MouseArea {
-                    anchors.fill: parent
-                    cursorShape: Qt.PointingHandCursor
-                    onClicked: Popups.toggle("power")
+                onClicked: calendarPopup.toggle()
+            }
+
+            // Right: MPRIS pill + hardware group
+            Pill {
+                id: mprisPill
+                visible: ShellConfig.showMediaPill && Media.hasPlayer
+                anchors.right: hardwareGroup.visible ? hardwareGroup.left : parent.right
+                anchors.rightMargin: hardwareGroup.visible ? 4 : (Metrics.borderSize + 8)
+                anchors.verticalCenter: parent.verticalCenter
+                debug: barWindow.debug
+
+                Marquee {
+                    prefixIcon: Media.barIcon
+                    rawText: Media.barText
+                    playing: Media.isPlaying
+                    alwaysScrollWhenPlaying: true
+                    minScrollWidth: 140
+                    maxTextWidth: ShellConfig.mediaMarqueeWidth
+                }
+
+                onClicked: mediaPopup.toggle()
+                onMiddleClicked: Media.togglePlaying()
+                onRightClicked: Media.next()
+                onScrolled: function(delta) {
+                    Media.stepVolume(delta);
                 }
             }
 
             Row {
-                spacing: 0
-                Repeater {
-                    model: Hyprland.workspaceCount
-                    WorkspaceButton {
-                        required property int index
-                        wsId: index + 1
-                        debug: barWindow.debug
+                id: hardwareGroup
+                visible: ShellConfig.showTray
+                anchors.right: parent.right
+                anchors.verticalCenter: parent.verticalCenter
+                anchors.rightMargin: Metrics.borderSize + 8
+                spacing: ShellConfig.traySpacing
+
+                BarIconSlot {
+                    id: networkSlot
+                    text: Network.icon
+                    iconSource: Network.iconSource
+                    iconSize: barWindow.hwIconSize
+                    fontSize: barWindow.hwGlyphSize
+                    iconStyle: ShellConfig.trayStyle
+                    alert: Network.isAlert
+                    dimmed: Network.dimmed
+                    tooltipText: Network.tooltip
+                    onTooltipTextChanged: {
+                        if (hovered) barTooltip.show(networkSlot, tooltipText);
+                    }
+                    onHoverChanged: function(isHovered) {
+                        if (isHovered) barTooltip.show(networkSlot, tooltipText);
+                        else barTooltip.hide(networkSlot);
+                    }
+                    onClicked: networkPopup.toggle()
+                    onMiddleClicked: Network.checkConnectivity(true)
+                    onRightClicked: Quickshell.execDetached(["nm-connection-editor"])
+                }
+
+                BarIconSlot {
+                    id: bluetoothSlot
+                    text: Bluetooth.icon
+                    iconSize: barWindow.hwIconSize
+                    fontSize: barWindow.hwGlyphSize
+                    iconStyle: ShellConfig.trayStyle
+                    dimmed: Bluetooth.dimmed
+                    tooltipText: Bluetooth.tooltip
+                    onHoverChanged: function(isHovered) {
+                        if (isHovered) barTooltip.show(bluetoothSlot, tooltipText);
+                        else barTooltip.hide(bluetoothSlot);
+                    }
+                    onClicked: bluetoothPopup.toggle()
+                    onRightClicked: Quickshell.execDetached(["blueman-manager"])
+                }
+
+                BarIconSlot {
+                    id: audioSlot
+                    text: Audio.icon
+                    iconSize: barWindow.hwIconSize
+                    fontSize: barWindow.hwGlyphSize
+                    iconStyle: ShellConfig.trayStyle
+                    dimmed: Audio.muted
+                    tooltipText: Audio.tooltip
+                    onHoverChanged: function(isHovered) {
+                        if (isHovered) barTooltip.show(audioSlot, tooltipText);
+                        else barTooltip.hide(audioSlot);
+                    }
+                    onClicked: audioPopup.toggle()
+                    onRightClicked: Quickshell.execDetached(["pavucontrol"])
+                    onMiddleClicked: Audio.toggleMute()
+                    onScrolled: function(delta) {
+                        Audio.stepVolume(delta);
                     }
                 }
-            }
-        }
 
-        // ---------------- Center: clock ----------------
-        Pill {
-            id: clockPill
-            anchors.centerIn: parent
-            debug: barWindow.debug
-
-            property date now: new Date()
-
-            Text {
-                text: Holidays.formatClock(clockPill.now)
-                font.family: Metrics.fontMain
-                font.pixelSize: Metrics.fontSize
-                font.weight: Metrics.fontWeight
-                color: Colors.accent
-            }
-
-            Timer {
-                interval: 1000
-                running: true
-                repeat: true
-                onTriggered: clockPill.now = new Date()
-            }
-
-            onClicked: Popups.toggle("calendar")
-        }
-
-        // ---------------- Right: MPRIS pill + hardware group ----------------
-        Pill {
-            id: mprisPill
-            visible: Media.hasPlayer
-            anchors.right: hardwareGroup.left
-            anchors.rightMargin: 4
-            anchors.verticalCenter: parent.verticalCenter
-            debug: barWindow.debug
-
-            Marquee {
-                prefixIcon: Media.barIcon
-                rawText: Media.barText
-                playing: Media.isPlaying
-            }
-
-            onClicked: Popups.toggle("media")
-            onMiddleClicked: Media.togglePlaying()
-            onRightClicked: Media.next()
-            onScrolled: function(delta) {
-                Media.stepVolume(delta);
-            }
-        }
-
-        Row {
-            id: hardwareGroup
-            anchors.right: parent.right
-            anchors.verticalCenter: parent.verticalCenter
-            anchors.rightMargin: Metrics.borderSize + 8
-            spacing: 0
-
-            // 1. Network (Wi-Fi / Ethernet / Disconnected)
-            BarIconSlot {
-                id: networkSlot
-                text: Network.icon
-                iconSource: Network.iconSource
-                iconSize: 15
-                alert: Network.isAlert
-                dimmed: Network.dimmed
-                tooltipText: Network.tooltip
-                onTooltipTextChanged: {
-                    if (hovered) barTooltip.show(networkSlot, tooltipText);
+                BarIconSlot {
+                    id: batterySlot
+                    visible: Power.visibleInBar
+                    text: Power.label
+                    iconSize: barWindow.hwIconSize
+                    fontSize: barWindow.hwGlyphSize
+                    iconStyle: ShellConfig.trayStyle
+                    warning: Power.isWarning
+                    critical: Power.isCritical
+                    tooltipText: Power.tooltip
+                    onHoverChanged: function(isHovered) {
+                        if (isHovered) barTooltip.show(batterySlot, tooltipText);
+                        else barTooltip.hide(batterySlot);
+                    }
                 }
-                onHoverChanged: function(isHovered) {
-                    if (isHovered) barTooltip.show(networkSlot, tooltipText);
-                    else barTooltip.hide(networkSlot);
-                }
-                onClicked: Popups.toggle("network")
-                onMiddleClicked: Network.checkConnectivity(true)
-                onRightClicked: Quickshell.execDetached(["nm-connection-editor"])
-            }
 
-            // 2. Bluetooth
-            BarIconSlot {
-                id: bluetoothSlot
-                text: Bluetooth.icon
-                dimmed: Bluetooth.dimmed
-                tooltipText: Bluetooth.tooltip
-                onHoverChanged: function(isHovered) {
-                    if (isHovered) barTooltip.show(bluetoothSlot, tooltipText);
-                    else barTooltip.hide(bluetoothSlot);
-                }
-                onClicked: Popups.toggle("bluetooth")
-                onRightClicked: Quickshell.execDetached(["blueman-manager"])
-            }
+                Item {
+                    id: trayContainer
+                    visible: Tray.count > 0
+                    implicitWidth: visible ? trayRow.implicitWidth : 0
+                    implicitHeight: Metrics.barHeight
 
-            // 3. PipeWire / PulseAudio
-            BarIconSlot {
-                id: audioSlot
-                text: Audio.icon
-                dimmed: Audio.muted
-                tooltipText: Audio.tooltip
-                onHoverChanged: function(isHovered) {
-                    if (isHovered) barTooltip.show(audioSlot, tooltipText);
-                    else barTooltip.hide(audioSlot);
-                }
-                onClicked: Popups.toggle("audio")
-                onRightClicked: Quickshell.execDetached(["pavucontrol"])
-                onMiddleClicked: Audio.toggleMute()
-                onScrolled: function(delta) {
-                    Audio.stepVolume(delta);
-                }
-            }
+                    Row {
+                        id: trayRow
+                        anchors.centerIn: parent
+                        spacing: ShellConfig.traySpacing
 
-            // 4. Battery (BAT1 with Omarchy dual-signal UPower logic + Waybar warning/critical/full rules)
-            BarIconSlot {
-                id: batterySlot
-                visible: Power.visibleInBar
-                text: Power.label
-                warning: Power.isWarning
-                critical: Power.isCritical
-                tooltipText: Power.tooltip
-                onHoverChanged: function(isHovered) {
-                    if (isHovered) barTooltip.show(batterySlot, tooltipText);
-                    else barTooltip.hide(batterySlot);
-                }
-            }
+                        Repeater {
+                            model: Tray.items
 
-            // 5. SystemTray (monochrome overrides + soft palette-harmonized fallback)
-            Item {
-                id: trayContainer
-                visible: Tray.count > 0
-                implicitWidth: visible ? trayRow.implicitWidth : 0
-                implicitHeight: Metrics.barHeight
+                            Item {
+                                id: trayItemDelegate
+                                required property var modelData
+                                readonly property int iconSize: Math.max(12, Math.min(24, Tray.iconSize(trayItemDelegate.modelData) + (ShellConfig.trayIconSize - 18)))
+                                width: Math.max(22, iconSize + 6)
+                                height: Metrics.barHeight
 
-                Row {
-                    id: trayRow
-                    anchors.centerIn: parent
-                    spacing: 0
-
-                    Repeater {
-                        model: Tray.items
-
-                        Item {
-                            id: trayItemDelegate
-                            required property var modelData
-                            width: trayItemDelegate.isMono ? 24 : 26
-                            height: Metrics.barHeight
-
-                            readonly property bool isMono: Tray.isMonochrome(trayItemDelegate.modelData)
-                            readonly property int iconSize: Tray.iconSize(trayItemDelegate.modelData)
-                            readonly property color monoColor: {
-                                if (trayMouseArea.containsMouse) return Colors.alpha(Colors.fg, 0.95);
-                                if (Tray.isRecording(trayItemDelegate.modelData)) return Colors.critical;
-                                if (Tray.isAttention(trayItemDelegate.modelData)) return Colors.warning;
-                                return Colors.accent;
-                            }
-
-                            Image {
-                                id: trayIconImage
-                                width: trayItemDelegate.iconSize
-                                height: trayItemDelegate.iconSize
-                                anchors.centerIn: parent
-                                fillMode: Image.PreserveAspectFit
-                                sourceSize.width: Math.round(trayItemDelegate.iconSize * Screen.devicePixelRatio)
-                                sourceSize.height: Math.round(trayItemDelegate.iconSize * Screen.devicePixelRatio)
-                                source: Tray.iconSource(trayItemDelegate.modelData)
-                                smooth: true
-                                visible: false
-                            }
-
-                            ColorOverlay {
-                                anchors.fill: trayIconImage
-                                source: trayIconImage
-                                visible: trayItemDelegate.isMono
-                                color: trayItemDelegate.monoColor
-
-                                Behavior on color {
-                                    ColorAnimation { duration: 200; easing.type: Easing.OutCubic }
+                                readonly property bool isMono: Tray.isMonochrome(trayItemDelegate.modelData)
+                                readonly property bool useMono: (ShellConfig.trayStyle === "monochrome") || (ShellConfig.trayStyle === "tinted" && isMono)
+                                readonly property bool useTinted: (ShellConfig.trayStyle === "tinted") && !isMono
+                                readonly property bool useOriginal: ShellConfig.trayStyle === "original"
+                                readonly property color monoColor: {
+                                    if (trayMouseArea.containsMouse) return Colors.alpha(Colors.fg, 0.95);
+                                    if (Tray.isRecording(trayItemDelegate.modelData)) return Colors.critical;
+                                    if (Tray.isAttention(trayItemDelegate.modelData)) return Colors.warning;
+                                    return Colors.accent;
                                 }
-                            }
 
-                            MultiEffect {
-                                anchors.fill: trayIconImage
-                                source: trayIconImage
-                                visible: !trayItemDelegate.isMono
-                                saturation: trayMouseArea.containsMouse ? -0.15 : -0.50
-                                colorization: trayMouseArea.containsMouse ? 0.15 : 0.35
-                                colorizationColor: Colors.accent
-
-                                Behavior on saturation { NumberAnimation { duration: 200; easing.type: Easing.OutCubic } }
-                                Behavior on colorization { NumberAnimation { duration: 200; easing.type: Easing.OutCubic } }
-                                Behavior on colorizationColor { ColorAnimation { duration: 200; easing.type: Easing.OutCubic } }
-                            }
-
-                            MouseArea {
-                                id: trayMouseArea
-                                anchors.fill: parent
-                                hoverEnabled: true
-                                acceptedButtons: Qt.LeftButton | Qt.RightButton | Qt.MiddleButton
-                                cursorShape: Qt.PointingHandCursor
-                                onEntered: {
-                                    if (Popups.activePopout === null && !trayMenuPopup.open) {
-                                        barTooltip.show(trayItemDelegate, Tray.tooltipFor(trayItemDelegate.modelData));
-                                    }
+                                Image {
+                                    id: trayIconImage
+                                    width: trayItemDelegate.iconSize
+                                    height: trayItemDelegate.iconSize
+                                    anchors.centerIn: parent
+                                    fillMode: Image.PreserveAspectFit
+                                    sourceSize.width: Math.round(trayItemDelegate.iconSize * Screen.devicePixelRatio)
+                                    sourceSize.height: Math.round(trayItemDelegate.iconSize * Screen.devicePixelRatio)
+                                    source: Tray.iconSource(trayItemDelegate.modelData)
+                                    smooth: true
+                                    visible: trayItemDelegate.useOriginal
                                 }
-                                onExited: barTooltip.hide(trayItemDelegate)
-                                onClicked: function(mouse) {
-                                    barTooltip.hideImmediately();
-                                    if (mouse.button === Qt.RightButton) {
-                                        if (trayItemDelegate.modelData.hasMenu || trayItemDelegate.modelData.menu) {
-                                            trayMenuPopup.openMenu(trayItemDelegate, trayItemDelegate.modelData);
-                                        } else {
-                                            var pt = trayItemDelegate.mapToItem(barWindow.contentItem, mouse.x, mouse.y);
-                                            trayItemDelegate.modelData.display(barWindow, Math.round(pt.x), Math.round(pt.y));
+
+                                ColorOverlay {
+                                    anchors.fill: trayIconImage
+                                    source: trayIconImage
+                                    visible: trayItemDelegate.useMono
+                                    color: trayItemDelegate.monoColor
+
+                                    Behavior on color { ColorAnimation { duration: 200; easing.type: Easing.OutCubic } }
+                                }
+
+                                MultiEffect {
+                                    anchors.fill: trayIconImage
+                                    source: trayIconImage
+                                    visible: trayItemDelegate.useTinted
+                                    saturation: trayMouseArea.containsMouse ? -0.15 : -0.50
+                                    colorization: trayMouseArea.containsMouse ? 0.15 : 0.35
+                                    colorizationColor: Colors.accent
+
+                                    Behavior on saturation { NumberAnimation { duration: 200; easing.type: Easing.OutCubic } }
+                                    Behavior on colorization { NumberAnimation { duration: 200; easing.type: Easing.OutCubic } }
+                                    Behavior on colorizationColor { ColorAnimation { duration: 200; easing.type: Easing.OutCubic } }
+                                }
+
+                                MouseArea {
+                                    id: trayMouseArea
+                                    anchors.fill: parent
+                                    hoverEnabled: true
+                                    acceptedButtons: Qt.LeftButton | Qt.RightButton | Qt.MiddleButton
+                                    cursorShape: Qt.PointingHandCursor
+                                    onEntered: {
+                                        if (Popups.activePopout === null && !trayMenuPopup.open) {
+                                            barTooltip.show(trayItemDelegate, Tray.tooltipFor(trayItemDelegate.modelData));
                                         }
-                                    } else if (mouse.button === Qt.MiddleButton) {
-                                        trayItemDelegate.modelData.secondaryActivate();
-                                    } else if (trayItemDelegate.modelData.onlyMenu) {
-                                        if (trayItemDelegate.modelData.hasMenu || trayItemDelegate.modelData.menu) {
-                                            trayMenuPopup.openMenu(trayItemDelegate, trayItemDelegate.modelData);
-                                        } else {
-                                            var pt = trayItemDelegate.mapToItem(barWindow.contentItem, mouse.x, mouse.y);
-                                            trayItemDelegate.modelData.display(barWindow, Math.round(pt.x), Math.round(pt.y));
-                                        }
-                                    } else {
-                                        trayItemDelegate.modelData.activate();
                                     }
-                                }
-                                onWheel: function(wheel) {
-                                    trayItemDelegate.modelData.scroll(wheel.angleDelta.y, false);
+                                    onExited: barTooltip.hide(trayItemDelegate)
+                                    onClicked: function(mouse) {
+                                        barTooltip.hideImmediately();
+                                        if (mouse.button === Qt.RightButton) {
+                                            if (trayItemDelegate.modelData.hasMenu || trayItemDelegate.modelData.menu) {
+                                                trayMenuPopup.openMenu(trayItemDelegate, trayItemDelegate.modelData);
+                                            } else {
+                                                var pt = trayItemDelegate.mapToItem(barWindow.contentItem, mouse.x, mouse.y);
+                                                trayItemDelegate.modelData.display(barWindow, Math.round(pt.x), Math.round(pt.y));
+                                            }
+                                        } else if (mouse.button === Qt.MiddleButton) {
+                                            trayItemDelegate.modelData.secondaryActivate();
+                                        } else if (trayItemDelegate.modelData.onlyMenu) {
+                                            if (trayItemDelegate.modelData.hasMenu || trayItemDelegate.modelData.menu) {
+                                                trayMenuPopup.openMenu(trayItemDelegate, trayItemDelegate.modelData);
+                                            } else {
+                                                var pt = trayItemDelegate.mapToItem(barWindow.contentItem, mouse.x, mouse.y);
+                                                trayItemDelegate.modelData.display(barWindow, Math.round(pt.x), Math.round(pt.y));
+                                            }
+                                        } else {
+                                            trayItemDelegate.modelData.activate();
+                                        }
+                                    }
+                                    onWheel: function(wheel) {
+                                        trayItemDelegate.modelData.scroll(wheel.angleDelta.y, false);
+                                    }
                                 }
                             }
                         }
                     }
                 }
             }
+        }
+
+        // ==================== VERTICAL RAIL CONTENT (Left / Right Docking) ====================
+        Item {
+            anchors.fill: parent
+            visible: barWindow.isVertical
+
+            MouseArea {
+                anchors.fill: parent
+                onClicked: Popups.closeAll()
+            }
+
+            // Top: Arch logo + Workspaces
+            Column {
+                id: topColV
+                anchors.top: parent.top
+                anchors.topMargin: Metrics.borderSize + 8
+                anchors.horizontalCenter: parent.horizontalCenter
+                spacing: 8
+
+                Item {
+                    id: archSlotV
+                    anchors.horizontalCenter: parent.horizontalCenter
+                    width: Metrics.barHeight - 4
+                    height: distroV.implicitHeight + 6
+
+                    Text {
+                        id: distroV
+                        anchors.centerIn: parent
+                        text: "\uDB82\uDCC7"
+                        font.family: Metrics.fontMain
+                        font.pixelSize: 24
+                        color: Colors.accent
+                    }
+
+                    MouseArea {
+                        anchors.fill: parent
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: powerPopup.toggle()
+                    }
+                }
+
+                Column {
+                    visible: ShellConfig.showWorkspaces
+                    anchors.horizontalCenter: parent.horizontalCenter
+                    spacing: 2
+
+                    Repeater {
+                        model: Hyprland.workspaceCount
+                        WorkspaceButton {
+                            required property int index
+                            anchors.horizontalCenter: parent.horizontalCenter
+                            wsId: index + 1
+                            debug: barWindow.debug
+                        }
+                    }
+                }
+            }
+
+            // Center: Stacked Clock Pill
+            Pill {
+                id: clockPillV
+                visible: ShellConfig.showClock
+                anchors.centerIn: parent
+                paddingX: 6
+                paddingY: 6
+                debug: barWindow.debug
+
+                Text {
+                    text: Qt.formatDateTime(barWindow.now, (Holidays.clockTimeFormat === "12h") ? "hh\nmm\nAP" : "HH\nmm")
+                    horizontalAlignment: Text.AlignHCenter
+                    lineHeight: 0.95
+                    font.family: Metrics.fontMain
+                    font.pixelSize: Math.max(10, Metrics.fontSize - 1)
+                    font.weight: Metrics.fontWeight
+                    color: Colors.accent
+                }
+
+                onClicked: calendarPopup.toggle()
+            }
+
+            // Bottom: Media Icon + Hardware + Tray
+            Column {
+                id: bottomColV
+                anchors.bottom: parent.bottom
+                anchors.bottomMargin: Metrics.borderSize + 8
+                anchors.horizontalCenter: parent.horizontalCenter
+                spacing: 4
+
+                Pill {
+                    id: mprisPillV
+                    visible: ShellConfig.showMediaPill && Media.hasPlayer
+                    anchors.horizontalCenter: parent.horizontalCenter
+                    paddingX: 6
+                    paddingY: 6
+                    debug: barWindow.debug
+
+                    Text {
+                        text: Media.barIcon !== "" ? Media.barIcon : "󰎆"
+                        font.family: Metrics.fontMain
+                        font.pixelSize: 13
+                        color: Media.isPlaying ? Colors.accent : Colors.alpha(Colors.fg, 0.55)
+                    }
+
+                    onClicked: mediaPopup.toggle()
+                    onMiddleClicked: Media.togglePlaying()
+                    onRightClicked: Media.next()
+                    onScrolled: function(delta) { Media.stepVolume(delta); }
+                    onHoveredChanged: {
+                        if (hovered && Media.barText) barTooltip.show(mprisPillV, Media.barText);
+                        else barTooltip.hide(mprisPillV);
+                    }
+                }
+
+                Column {
+                    id: statusTrayColV
+                    visible: ShellConfig.showTray
+                    anchors.horizontalCenter: parent.horizontalCenter
+                    spacing: ShellConfig.traySpacing
+
+                BarIconSlot {
+                    id: networkSlotV
+                    anchors.horizontalCenter: parent.horizontalCenter
+                    implicitWidth: Metrics.barHeight - 4
+                    implicitHeight: Math.max(24, barWindow.hwIconSize + 10)
+                    text: Network.icon
+                    iconSource: Network.iconSource
+                    iconSize: barWindow.hwIconSize
+                    fontSize: barWindow.hwGlyphSize
+                    iconStyle: ShellConfig.trayStyle
+                    alert: Network.isAlert
+                    dimmed: Network.dimmed
+                    tooltipText: Network.tooltip
+                    onTooltipTextChanged: {
+                        if (hovered) barTooltip.show(networkSlotV, tooltipText);
+                    }
+                    onHoverChanged: function(isHovered) {
+                        if (isHovered) barTooltip.show(networkSlotV, tooltipText);
+                        else barTooltip.hide(networkSlotV);
+                    }
+                    onClicked: networkPopup.toggle()
+                    onMiddleClicked: Network.checkConnectivity(true)
+                    onRightClicked: Quickshell.execDetached(["nm-connection-editor"])
+                }
+
+                BarIconSlot {
+                    id: bluetoothSlotV
+                    anchors.horizontalCenter: parent.horizontalCenter
+                    implicitWidth: Metrics.barHeight - 4
+                    implicitHeight: Math.max(24, barWindow.hwIconSize + 10)
+                    text: Bluetooth.icon
+                    iconSize: barWindow.hwIconSize
+                    fontSize: barWindow.hwGlyphSize
+                    iconStyle: ShellConfig.trayStyle
+                    dimmed: Bluetooth.dimmed
+                    tooltipText: Bluetooth.tooltip
+                    onHoverChanged: function(isHovered) {
+                        if (isHovered) barTooltip.show(bluetoothSlotV, tooltipText);
+                        else barTooltip.hide(bluetoothSlotV);
+                    }
+                    onClicked: bluetoothPopup.toggle()
+                    onRightClicked: Quickshell.execDetached(["blueman-manager"])
+                }
+
+                BarIconSlot {
+                    id: audioSlotV
+                    anchors.horizontalCenter: parent.horizontalCenter
+                    implicitWidth: Metrics.barHeight - 4
+                    implicitHeight: Math.max(24, barWindow.hwIconSize + 10)
+                    text: Audio.icon
+                    iconSize: barWindow.hwIconSize
+                    fontSize: barWindow.hwGlyphSize
+                    iconStyle: ShellConfig.trayStyle
+                    dimmed: Audio.muted
+                    tooltipText: Audio.tooltip
+                    onHoverChanged: function(isHovered) {
+                        if (isHovered) barTooltip.show(audioSlotV, tooltipText);
+                        else barTooltip.hide(audioSlotV);
+                    }
+                    onClicked: audioPopup.toggle()
+                    onRightClicked: Quickshell.execDetached(["pavucontrol"])
+                    onMiddleClicked: Audio.toggleMute()
+                    onScrolled: function(delta) { Audio.stepVolume(delta); }
+                }
+
+                BarIconSlot {
+                    id: batterySlotV
+                    visible: Power.visibleInBar
+                    anchors.horizontalCenter: parent.horizontalCenter
+                    implicitWidth: Metrics.barHeight - 4
+                    implicitHeight: Math.max(24, barWindow.hwIconSize + 10)
+                    text: Power.icon
+                    iconSize: barWindow.hwIconSize
+                    fontSize: barWindow.hwGlyphSize
+                    iconStyle: ShellConfig.trayStyle
+                    warning: Power.isWarning
+                    critical: Power.isCritical
+                    tooltipText: Power.tooltip
+                    onHoverChanged: function(isHovered) {
+                        if (isHovered) barTooltip.show(batterySlotV, tooltipText);
+                        else barTooltip.hide(batterySlotV);
+                    }
+                }
+
+                Column {
+                    id: trayColumnV
+                    visible: Tray.count > 0
+                    anchors.horizontalCenter: parent.horizontalCenter
+                    spacing: ShellConfig.traySpacing
+
+                    Repeater {
+                        model: Tray.items
+
+                        Item {
+                            id: trayItemV
+                            required property var modelData
+                            readonly property int iconSize: Math.max(12, Math.min(24, Tray.iconSize(trayItemV.modelData) + (ShellConfig.trayIconSize - 18)))
+                            width: Metrics.barHeight - 4
+                            height: Math.max(22, iconSize + 6)
+
+                            readonly property bool isMono: Tray.isMonochrome(trayItemV.modelData)
+                            readonly property bool useMono: (ShellConfig.trayStyle === "monochrome") || (ShellConfig.trayStyle === "tinted" && isMono)
+                            readonly property bool useTinted: (ShellConfig.trayStyle === "tinted") && !isMono
+                            readonly property bool useOriginal: ShellConfig.trayStyle === "original"
+                            readonly property color monoColor: {
+                                if (trayMouseV.containsMouse) return Colors.alpha(Colors.fg, 0.95);
+                                if (Tray.isRecording(trayItemV.modelData)) return Colors.critical;
+                                if (Tray.isAttention(trayItemV.modelData)) return Colors.warning;
+                                return Colors.accent;
+                            }
+
+                            Image {
+                                id: trayIconImageV
+                                width: trayItemV.iconSize
+                                height: trayItemV.iconSize
+                                anchors.centerIn: parent
+                                fillMode: Image.PreserveAspectFit
+                                sourceSize.width: Math.round(trayItemV.iconSize * Screen.devicePixelRatio)
+                                sourceSize.height: Math.round(trayItemV.iconSize * Screen.devicePixelRatio)
+                                source: Tray.iconSource(trayItemV.modelData)
+                                smooth: true
+                                visible: trayItemV.useOriginal
+                            }
+
+                            ColorOverlay {
+                                anchors.fill: trayIconImageV
+                                source: trayIconImageV
+                                visible: trayItemV.useMono
+                                color: trayItemV.monoColor
+                                Behavior on color { ColorAnimation { duration: 200; easing.type: Easing.OutCubic } }
+                            }
+
+                            MultiEffect {
+                                anchors.fill: trayIconImageV
+                                source: trayIconImageV
+                                visible: trayItemV.useTinted
+                                saturation: trayMouseV.containsMouse ? -0.15 : -0.50
+                                colorization: trayMouseV.containsMouse ? 0.15 : 0.35
+                                colorizationColor: Colors.accent
+                            }
+
+                            MouseArea {
+                                id: trayMouseV
+                                anchors.fill: parent
+                                hoverEnabled: true
+                                acceptedButtons: Qt.LeftButton | Qt.RightButton | Qt.MiddleButton
+                                cursorShape: Qt.PointingHandCursor
+                                onEntered: {
+                                    if (Popups.activePopout === null && !trayMenuPopup.open) {
+                                        barTooltip.show(trayItemV, Tray.tooltipFor(trayItemV.modelData));
+                                    }
+                                }
+                                onExited: barTooltip.hide(trayItemV)
+                                onClicked: function(mouse) {
+                                    barTooltip.hideImmediately();
+                                    if (mouse.button === Qt.RightButton) {
+                                        if (trayItemV.modelData.hasMenu || trayItemV.modelData.menu) {
+                                            trayMenuPopup.openMenu(trayItemV, trayItemV.modelData);
+                                        } else {
+                                            var pt = trayItemV.mapToItem(barWindow.contentItem, mouse.x, mouse.y);
+                                            trayItemV.modelData.display(barWindow, Math.round(pt.x), Math.round(pt.y));
+                                        }
+                                    } else if (mouse.button === Qt.MiddleButton) {
+                                        trayItemV.modelData.secondaryActivate();
+                                    } else if (trayItemV.modelData.onlyMenu) {
+                                        if (trayItemV.modelData.hasMenu || trayItemV.modelData.menu) {
+                                            trayMenuPopup.openMenu(trayItemV, trayItemV.modelData);
+                                        } else {
+                                            var pt = trayItemV.mapToItem(barWindow.contentItem, mouse.x, mouse.y);
+                                            trayItemV.modelData.display(barWindow, Math.round(pt.x), Math.round(pt.y));
+                                        }
+                                    } else {
+                                        trayItemV.modelData.activate();
+                                    }
+                                }
+                                    onWheel: function(wheel) {
+                                    trayItemV.modelData.scroll(wheel.angleDelta.y, false);
+                                }
+                            }
+                        }
+                    }
+                }
+                }
+            }
+        }
+    }
+
+    Item {
+        id: popupsHost
+        anchors.fill: parent
+        z: 6
+
+        CalendarCard {
+            id: calendarPopup
+            barWindow: barWindow
+            fillHost: popupFillHost
+            strokeHost: popupStrokeHost
+            fillLayerMode: true
+            anchorItem: barWindow.isVertical ? clockPillV : clockPill
+        }
+
+        MediaCard {
+            id: mediaPopup
+            barWindow: barWindow
+            fillHost: popupFillHost
+            strokeHost: popupStrokeHost
+            fillLayerMode: true
+            anchorItem: barWindow.isVertical ? mprisPillV : mprisPill
+        }
+
+        AudioCard {
+            id: audioPopup
+            barWindow: barWindow
+            fillHost: popupFillHost
+            strokeHost: popupStrokeHost
+            fillLayerMode: true
+            anchorItem: barWindow.isVertical ? audioSlotV : audioSlot
+        }
+
+        BluetoothCard {
+            id: bluetoothPopup
+            barWindow: barWindow
+            fillHost: popupFillHost
+            strokeHost: popupStrokeHost
+            fillLayerMode: true
+            anchorItem: barWindow.isVertical ? bluetoothSlotV : bluetoothSlot
+        }
+
+        NetworkCard {
+            id: networkPopup
+            barWindow: barWindow
+            fillHost: popupFillHost
+            strokeHost: popupStrokeHost
+            fillLayerMode: true
+            anchorItem: barWindow.isVertical ? networkSlotV : networkSlot
+        }
+
+        PowerMenuCard {
+            id: powerPopup
+            barWindow: barWindow
+            fillHost: popupFillHost
+            strokeHost: popupStrokeHost
+            fillLayerMode: true
+            anchorItem: barWindow.isVertical ? archSlotV : archSlot
+        }
+
+        TrayMenu {
+            id: trayMenuPopup
+            barWindow: barWindow
+            fillHost: popupFillHost
+            strokeHost: popupStrokeHost
+            fillLayerMode: true
         }
     }
 }
