@@ -920,11 +920,12 @@ PanelWindow {
                                 readonly property bool useMono: (ShellConfig.trayStyle === "monochrome") || (ShellConfig.trayStyle === "tinted" && isMono)
                                 readonly property bool useTinted: (ShellConfig.trayStyle === "tinted") && !isMono
                                 readonly property bool useOriginal: ShellConfig.trayStyle === "original"
+                                readonly property color baseTintColor: ShellConfig.trayStyle === "tinted" ? Colors.mix(Colors.fg, Colors.accent, 0.55) : Colors.accent
                                 readonly property color monoColor: {
                                     if (trayMouseArea.containsMouse) return Colors.alpha(Colors.fg, 0.95);
                                     if (Tray.isRecording(trayItemDelegate.modelData)) return Colors.critical;
                                     if (Tray.isAttention(trayItemDelegate.modelData)) return Colors.warning;
-                                    return Colors.accent;
+                                    return baseTintColor;
                                 }
 
                                 Image {
@@ -955,7 +956,7 @@ PanelWindow {
                                     visible: trayItemDelegate.useTinted
                                     saturation: trayMouseArea.containsMouse ? -0.15 : -0.50
                                     colorization: trayMouseArea.containsMouse ? 0.15 : 0.35
-                                    colorizationColor: Colors.accent
+                                    colorizationColor: trayItemDelegate.baseTintColor
 
                                     Behavior on saturation { NumberAnimation { duration: 200; easing.type: Easing.OutCubic } }
                                     Behavior on colorization { NumberAnimation { duration: 200; easing.type: Easing.OutCubic } }
@@ -1229,11 +1230,12 @@ PanelWindow {
                             readonly property bool useMono: (ShellConfig.trayStyle === "monochrome") || (ShellConfig.trayStyle === "tinted" && isMono)
                             readonly property bool useTinted: (ShellConfig.trayStyle === "tinted") && !isMono
                             readonly property bool useOriginal: ShellConfig.trayStyle === "original"
+                            readonly property color baseTintColor: ShellConfig.trayStyle === "tinted" ? Colors.mix(Colors.fg, Colors.accent, 0.55) : Colors.accent
                             readonly property color monoColor: {
                                 if (trayMouseV.containsMouse) return Colors.alpha(Colors.fg, 0.95);
                                 if (Tray.isRecording(trayItemV.modelData)) return Colors.critical;
                                 if (Tray.isAttention(trayItemV.modelData)) return Colors.warning;
-                                return Colors.accent;
+                                return baseTintColor;
                             }
 
                             Image {
@@ -1263,7 +1265,7 @@ PanelWindow {
                                 visible: trayItemV.useTinted
                                 saturation: trayMouseV.containsMouse ? -0.15 : -0.50
                                 colorization: trayMouseV.containsMouse ? 0.15 : 0.35
-                                colorizationColor: Colors.accent
+                                colorizationColor: trayItemV.baseTintColor
                             }
 
                             MouseArea {

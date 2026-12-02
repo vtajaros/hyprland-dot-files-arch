@@ -69,7 +69,8 @@ hl.on("hyprland.start", function()
     hl.exec_cmd("/usr/lib/polkit-kde-authentication-agent-1")
     hl.exec_cmd("systemctl --user start quickshell.service")
     hl.exec_cmd("systemctl --user start elephant.service walker.service")
-    hl.exec_cmd("dunst")
+    -- Native Quickshell NotificationServer handles org.freedesktop.Notifications
+    -- hl.exec_cmd("dunst")
     hl.exec_cmd("hypridle")
     hl.exec_cmd("awww-daemon")
     hl.exec_cmd("/home/delata/.local/bin/wallpaper-picker.sh --restore")
@@ -151,6 +152,7 @@ hl.config({
     misc = {
         force_default_wallpaper = 0,
         disable_hyprland_logo   = true,
+        render_unfocused_fps    = 30,
     },
 
     xwayland = {
@@ -499,10 +501,9 @@ hl.windowrulev2('no_anim',      'class:^org\\.kde\\.spectacle$')
 hl.layer_rule({ animation = "fade", match = { namespace = "^spectacle-region$" } })
 
 -- Wallpaper Carousel & Backdrop layer rules:
--- The black transparent backdrop fades in and out smoothly in place (no drop/slide animation)
+-- Both backdrop and wallpaper selection cards fade in and out smoothly in place
 hl.layer_rule({ animation = "fade", match = { namespace = "^wallpaper-backdrop$" } })
--- The wallpaper selection cards use the drop/slide animation
-hl.layer_rule({ animation = "slide top", match = { namespace = "^wallpaper-carousel$" } })
+hl.layer_rule({ animation = "fade", match = { namespace = "^wallpaper-carousel$" } })
 
 -- Walker launcher: smooth fade in/out + frosted blur behind the card
 hl.layer_rule({ animation = "fade", blur = true, ignore_alpha = 0.2, match = { namespace = "^walker$" } })
@@ -518,8 +519,26 @@ hl.layer_rule({ blur = true, ignore_alpha = 0.3, match = { namespace = "^qs-bar$
 hl.layer_rule({ blur = true, ignore_alpha = 0.3, no_anim = true, match = { namespace = "^qs-popup-.*$" } })
 hl.layer_rule({ blur = true, ignore_alpha = 0.3, match = { namespace = "^qs-osd$" } })
 
+-- Crusader Kings III (Proton / umu-launcher) True Fullscreen
+hl.window_rule({
+    name           = "ck3-fullscreen-class",
+    match          = { class = "^(ck3\\.exe|steam_app_0)$" },
+    fullscreen     = true,
+    suppress_event = "maximize",
+})
+hl.window_rule({
+    name           = "ck3-fullscreen-title",
+    match          = { title = "^Crusader Kings III$" },
+    fullscreen     = true,
+    suppress_event = "maximize",
+})
 
-
+-- Yu-Gi-Oh! Duel Links: keep rendering when on an inactive workspace (for Auto-Duel)
+hl.window_rule({
+    name             = "duel-links-render-unfocused",
+    match            = { class = "^steam_app_601510$" },
+    render_unfocused = true,
+})
 
 -- HKS-OVERRIDES-BEGIN
 do

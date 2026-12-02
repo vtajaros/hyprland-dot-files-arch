@@ -1,6 +1,7 @@
 pragma Singleton
 import QtQuick
 import Quickshell
+import Quickshell.Hyprland as QSH
 import Quickshell.Services.Notifications
 import "../theme"
 
@@ -127,11 +128,44 @@ Singleton {
         _history = next;
     }
 
+    function _isSourceAppOnActiveWorkspace(notification, tag, hasProg) {
+        if (!notification) return false;
+        if (notification.urgency === NotificationUrgency.Critical) return false;
+        if (tag !== "" || hasProg) return false;
+
+        var ws = QSH.Hyprland.focusedWorkspace;
+        if (!ws || !ws.toplevels || !ws.toplevels.values) return false;
+
+        var appName = String(notification.appName || "").trim().toLowerCase();
+        var desktopEntry = String(notification.desktopEntry || "").trim().toLowerCase();
+        if (appName === "" && desktopEntry === "") return false;
+
+        var isAgyNotif = (appName.indexOf("antigravity") !== -1 || appName === "agy");
+        var list = ws.toplevels.values;
+        for (var i = 0; i < list.length; i++) {
+            var tl = list[i];
+            if (!tl) continue;
+            var ipc = tl.lastIpcObject || ({});
+            var cls = String(ipc["class"] || "").trim().toLowerCase();
+            var initCls = String(ipc["initialClass"] || "").trim().toLowerCase();
+            var title = String(tl.title || "").toLowerCase();
+
+            if (desktopEntry !== "" && (cls === desktopEntry || initCls === desktopEntry)) return true;
+            if (appName !== "" && (cls === appName || initCls === appName)) return true;
+            if (isAgyNotif && ((cls === "kitty" && title.indexOf("agy") !== -1) || cls.indexOf("antigravity") !== -1)) return true;
+        }
+        return false;
+    }
+
     function _handleIncoming(notification) {
         var hints = notification.hints || ({});
         var tag = String(hints["x-dunst-stack-tag"] || hints["synchronous"] || "");
         var rawVal = hints["value"];
         var hasProg = (rawVal !== undefined && rawVal !== null && !isNaN(Number(rawVal)));
+        if (_isSourceAppOnActiveWorkspace(notification, tag, hasProg)) {
+            try { notification.dismiss(); } catch (e) {}
+            return;
+        }
         var progVal = hasProg ? Math.max(0, Math.min(100, Number(rawVal))) : -1;
         var durationMs = _computeDurationMs(notification);
         var expiresAt = durationMs > 0 ? (Date.now() + durationMs) : 0;
