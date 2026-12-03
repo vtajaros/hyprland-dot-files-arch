@@ -46,6 +46,7 @@ Singleton {
     }
 
     property var resolvedWebArt: ({})
+    property var resolvedWebMeta: ({})
     property var failedWebArt: ({})
     property var staleRawArtKeys: ({})
     property var _pendingWebReq: null
@@ -223,6 +224,15 @@ Singleton {
         return slashIdx >= 0 ? localPath.slice(slashIdx + 1) : localPath;
     }
 
+    function _isUrlLikeAlbum(album, pageUrl) {
+        var s = String(album || "").trim();
+        if (!s) return false;
+        if (/^(?:https?:\/\/|about:|file:\/\/|data:)/i.test(s)) return true;
+        if (pageUrl && s.toLowerCase() === String(pageUrl).trim().toLowerCase()) return true;
+        if (/^(?:[a-z0-9-]+\.)+(?:com|org|net|io|tv|fm|co|edu|gov|app|dev|music)(?:[/:?#].*)?$/i.test(s)) return true;
+        return false;
+    }
+
     function _extractTrackMeta(p) {
         if (!p) {
             return { title: "", artist: "", album: "", url: "", localPath: "", ytId: "", rawArtUrl: "" };
@@ -235,6 +245,10 @@ Singleton {
         var rawArtUrl = String(p.trackArtUrl || meta["mpris:artUrl"] || "").trim();
         var localPath = _decodeLocalPath(url);
 
+        if (_isUrlLikeAlbum(rawAlbum, url)) {
+            rawAlbum = "";
+        }
+
         var fileNameStem = _cleanTitleFromUrl(url);
         if (!rawTitle && fileNameStem) {
             rawTitle = fileNameStem;
@@ -243,19 +257,26 @@ Singleton {
         // Capture YouTube ID from URL, raw title, or filename before stripping
         var ytId = _extractYoutubeId(url) || _extractYoutubeId(rawTitle) || _extractYoutubeId(fileNameStem);
 
-        // Clean Spotify web tab titles if artist is empty
-        if (!rawArtist && rawTitle.indexOf(" | Spotify") !== -1) {
-            var clean = rawTitle.replace(" | Spotify", "").trim();
-            if (clean.indexOf(" • ") !== -1) {
+        // Clean Spotify web tab titles ("Title • Artist" or "... | Spotify") when artist is empty
+        var isSpotify = _detectPlayerInfo(p).key === "spotify"
+            || url.toLowerCase().indexOf("spotify") !== -1
+            || rawTitle.toLowerCase().indexOf(" | spotify") !== -1;
+        if (!rawArtist && isSpotify) {
+            var hadSpotifySuffix = rawTitle.indexOf(" | Spotify") !== -1;
+            var clean = hadSpotifySuffix ? rawTitle.replace(" | Spotify", "").trim() : rawTitle;
+            var lowerClean = clean.toLowerCase();
+            if (clean.indexOf(" • ") !== -1 && lowerClean.indexOf(" - playlist by ") === -1) {
                 var bulletParts = clean.split(" • ");
                 rawTitle = bulletParts[0].trim();
                 rawArtist = bulletParts.slice(1).join(" • ").trim();
-            } else if (clean.toLowerCase().indexOf(" - playlist by ") === -1 && clean.indexOf(" - ") !== -1) {
-                var dashParts = clean.split(" - ");
-                rawTitle = dashParts[0].trim();
-                rawArtist = dashParts.slice(1).join(" - ").trim();
-            } else {
-                rawTitle = clean;
+            } else if (hadSpotifySuffix) {
+                if (lowerClean.indexOf(" - playlist by ") === -1 && clean.indexOf(" - ") !== -1) {
+                    var dashParts = clean.split(" - ");
+                    rawTitle = dashParts[0].trim();
+                    rawArtist = dashParts.slice(1).join(" - ").trim();
+                } else {
+                    rawTitle = clean;
+                }
             }
         }
 
@@ -519,7 +540,12 @@ Singleton {
         if (_activeMeta.url.indexOf("file://") === 0) return "Local Media (" + pName + ")";
         return pName;
     }
-    readonly property string album: _activeMeta.album
+    readonly property string album: {
+        if (_activeMeta.album) return _activeMeta.album;
+        var key = _albumArtKey(_activeMeta);
+        var wm = key ? root.resolvedWebMeta[key] : null;
+        return (wm && wm.album) ? String(wm.album) : "";
+    }
     readonly property string pageUrl: _activeMeta.url
     readonly property string playerName: formatPlayerName(activePlayer)
     readonly property string playerIcon: playerIconFor(activePlayer, false)
@@ -645,9 +671,15 @@ Singleton {
             pbiPath = raw.slice(7);
         }
 
-        var needsWebFallback = (raw === "" && !meta.localPath && !meta.ytId);
-        if (!pbiPath && !needsWebFallback) return;
-        if (root.resolvedWebArt[albumKey]) return;
+        var rawBroken = (raw === "" || Boolean(root.failedRawArtUrls[raw]));
+        var needsArt = !meta.localPath && !meta.ytId && !root.resolvedWebArt[albumKey] && (pbiPath !== "" || rawBroken);
+        var rawLen = _playerMprisLength(root.activePlayer);
+        var sibLen = _siblingValidLength(root.activePlayer, meta);
+        var effectiveRawLen = sibLen > 0 ? sibLen : rawLen;
+        var hasMeta = Boolean(root.resolvedWebMeta[albumKey]);
+        var needsMeta = !meta.localPath && !hasMeta && (meta.album === "" || effectiveRawLen <= 31);
+
+        if (!needsArt && !needsMeta) return;
         var failedTs = Number(root.failedWebArt[albumKey] || 0);
         if (failedTs > 0 && (Date.now() - failedTs) < root._failedWebTtlMs) return;
 
@@ -665,7 +697,8 @@ Singleton {
             pbiPath: pbiPath,
             prevSha1: root._lastValidPbiSha1,
             sameAlbum: sameAlbum,
-            posSec: posSec
+            posSec: posSec,
+            needMeta: needsMeta ? "1" : "0"
         };
 
         if (webArtProc.running) {
@@ -687,7 +720,8 @@ Singleton {
             req.pbiPath,
             req.prevSha1,
             req.sameAlbum,
-            req.posSec
+            req.posSec,
+            req.needMeta || "0"
         ];
         webArtProc.running = true;
     }
@@ -706,11 +740,27 @@ Singleton {
         stdout: StdioCollector {
             waitForEnd: true
             onStreamFinished: {
-                var out = String(text || "").trim();
+                var lines = String(text || "").trim().split(/\r?\n/);
                 var key = webArtProc.reqAlbumKey;
-                var sep = out.indexOf("|");
-                var kind = sep >= 0 ? out.slice(0, sep) : out;
-                var val = sep >= 0 ? out.slice(sep + 1).trim() : "";
+                var artLine = lines[0] || "";
+                var sep = artLine.indexOf("|");
+                var kind = sep >= 0 ? artLine.slice(0, sep) : artLine;
+                var val = sep >= 0 ? artLine.slice(sep + 1).trim() : "";
+
+                var parsedMeta = null;
+                for (var i = 1; i < lines.length; i++) {
+                    if (lines[i].indexOf("META|") === 0) {
+                        try {
+                            parsedMeta = JSON.parse(lines[i].slice(5));
+                        } catch (e) {
+                            parsedMeta = null;
+                        }
+                        break;
+                    }
+                }
+                if (parsedMeta && key) {
+                    root.resolvedWebMeta = root._pruneMap(root.resolvedWebMeta, key, parsedMeta);
+                }
 
                 if (kind === "FRESH" && key) {
                     if (val) root._lastValidPbiSha1 = val;
@@ -725,7 +775,7 @@ Singleton {
                     root.staleRawArtKeys = root._pruneMap(root.staleRawArtKeys, key, true);
                     root.resolvedWebArt = root._pruneMap(root.resolvedWebArt, key, root._encodeFileUrl(val));
                     root.artRevision++;
-                } else if (key) {
+                } else if (key && !parsedMeta) {
                     root.failedWebArt = root._pruneMap(root.failedWebArt, key, Date.now());
                 }
             }
@@ -765,14 +815,65 @@ Singleton {
         return "";
     }
 
-    readonly property real length: {
-        if (!activePlayer) return 0;
-        var len = Number(activePlayer.length || 0);
-        if (len > 0 && isFinite(len)) return len;
-        var meta = activePlayer.metadata || {};
+    function _playerMprisLength(pl) {
+        if (!pl) return 0;
+        var meta = pl.metadata || {};
         var rawMicro = Number(meta["mpris:length"] || 0);
         if (rawMicro > 0 && isFinite(rawMicro)) return rawMicro / 1000000.0;
+        var len = Number(pl.length || 0);
+        if (len > 0 && isFinite(len)) return len;
         return 0;
+    }
+
+    function _siblingBrowserPlayer(p) {
+        if (!p) return null;
+        var info = _detectPlayerInfo(p);
+        if (!info.isPbi || !info.isBrowser || info.key === "browser") return null;
+        var list = root.rawPlayers || [];
+        var pUrl = String((p.metadata && p.metadata["xesam:url"]) || "");
+        var best = null;
+        for (var i = 0; i < list.length; i++) {
+            var cand = list[i];
+            if (cand === p) continue;
+            var cInfo = _detectPlayerInfo(cand);
+            if (!cInfo.isPbi && cInfo.isBrowser && cInfo.key === info.key) {
+                var cUrl = String((cand.metadata && cand.metadata["xesam:url"]) || "");
+                if (pUrl && cUrl && pUrl === cUrl) return cand;
+                if (!best) best = cand;
+            }
+        }
+        return best;
+    }
+
+    function _siblingValidLength(p, activeMeta) {
+        var sib = _siblingBrowserPlayer(p);
+        if (!sib) return 0;
+        var sibLen = _playerMprisLength(sib);
+        if (sibLen <= 31) return 0;
+        var sibMeta = _extractTrackMeta(sib);
+        var aTitle = String((activeMeta && activeMeta.title) || "").toLowerCase().trim();
+        var sTitle = String((sibMeta && sibMeta.title) || "").toLowerCase().trim();
+        if (aTitle && sTitle && aTitle === sTitle) {
+            return sibLen;
+        }
+        return 0;
+    }
+
+    readonly property real length: {
+        if (!activePlayer) return 0;
+        var rawLen = _playerMprisLength(activePlayer);
+        var meta = _activeMeta;
+        if (rawLen <= 31) {
+            var sibLen = _siblingValidLength(activePlayer, meta);
+            if (sibLen > 0) return sibLen;
+            var key = _albumArtKey(meta);
+            var wm = key ? root.resolvedWebMeta[key] : null;
+            var webDur = (wm && wm.duration) ? Number(wm.duration) : 0;
+            if (webDur > 31 || (rawLen <= 0 && webDur > 0)) {
+                return webDur;
+            }
+        }
+        return rawLen;
     }
 
     readonly property bool canSeek: activePlayer ? Boolean(activePlayer.canSeek || length > 0) : false
@@ -844,12 +945,26 @@ Singleton {
 
     function next() {
         if (!root.activePlayer) return;
-        root.activePlayer.next();
+        if (root.activePlayer.canGoNext) {
+            root.activePlayer.next();
+            return;
+        }
+        var sib = _siblingBrowserPlayer(root.activePlayer);
+        if (sib && sib.canGoNext) {
+            sib.next();
+        }
     }
 
     function previous() {
         if (!root.activePlayer) return;
-        root.activePlayer.previous();
+        if (root.activePlayer.canGoPrevious) {
+            root.activePlayer.previous();
+            return;
+        }
+        var sib = _siblingBrowserPlayer(root.activePlayer);
+        if (sib && sib.canGoPrevious) {
+            sib.previous();
+        }
     }
 
     function stepVolume(delta) {
