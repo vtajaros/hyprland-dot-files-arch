@@ -40,6 +40,10 @@ Item {
     readonly property bool isLeftBar: ShellConfig.barPosition === "left"
     readonly property bool isRightBar: ShellConfig.barPosition === "right"
     readonly property bool effectiveFuse: root.fuseWithBar && ShellConfig.effectivePopupFuse
+    readonly property bool isFlushBar: ShellConfig.barStyle === "flush"
+    readonly property int barConcaveR: (isFlushBar && ShellConfig.barConcaveCorners) ? Math.max(0, Math.min(24, ShellConfig.barRadius)) : 0
+    readonly property bool dockFlushLeft: !isVerticalBar && effectiveFuse && isFlushBar && leftAligned
+    readonly property bool dockFlushRight: !isVerticalBar && effectiveFuse && isFlushBar && rightAligned
     readonly property color popupFillColor: Colors.alpha(Colors.shellBg, ShellConfig.barOpacity)
     readonly property color shapeFillColor: (fillLayerMode && barWindow && barWindow.anyFusedPopupActive) ? Colors.shellBg : popupFillColor
     property bool fillets: true
@@ -134,8 +138,8 @@ Item {
         if (isLeftBar) return effectiveFuse ? barRightEdgeX : (barRightEdgeX + 8);
         if (isRightBar) return (effectiveFuse ? barLeftEdgeX : (barLeftEdgeX - 8)) - currentWidth;
         if (!morphEnabled) return cardX;
-        if (leftAligned && !(fillets && filletLeft)) return cardX;
-        if (rightAligned && !(fillets && filletRight)) return cardX + snappedCardWidth - currentWidth;
+        if (dockFlushLeft || (leftAligned && !(fillets && filletLeft))) return cardX;
+        if (dockFlushRight || (rightAligned && !(fillets && filletRight))) return cardX + snappedCardWidth - currentWidth;
         return (Math.abs(animProg - 1.0) < 0.0005) ? cardX : (cardX + (snappedCardWidth - currentWidth) / 2);
     }
     readonly property real currentY: {
@@ -151,8 +155,13 @@ Item {
     }
 
     readonly property real morphB: snapPx(Metrics.borderSize)
+    readonly property real morphHalfB: morphB * 0.5
     readonly property real rawFilletR: Math.min(cardRadius, 12)
     readonly property real rawCornerR: cardRadius
+    readonly property real dockLeftTailR: dockFlushLeft ? Math.min(barConcaveR, Math.max(0, cardRect.width - morphCornerR - morphB)) : 0
+    readonly property real dockRightTailR: dockFlushRight ? Math.min(barConcaveR, Math.max(0, cardRect.width - morphCornerR - morphB)) : 0
+    readonly property real dockLeftArcR: (dockLeftTailR > 0) ? (dockLeftTailR + morphHalfB) : 0
+    readonly property real dockRightArcR: (dockRightTailR > 0) ? (dockRightTailR + morphHalfB) : 0
 
     // Ends of the bar's flat edge
     readonly property real flatLeftX: barLeftX + Metrics.radius
@@ -185,8 +194,8 @@ Item {
     readonly property real fillLeftX: bridge ? (barRightEdgeX - morphB) : morphXcLeft
     readonly property real fillRightX: bridge ? (barLeftEdgeX + morphB) : morphXcRight
 
-    readonly property real morphFilletLeftR: (fillets && filletLeft) ? Math.min(morphFilletR, Math.max(0, morphXl - flatLeftX)) : 0
-    readonly property real morphFilletRightR: (fillets && filletRight) ? Math.min(morphFilletR, Math.max(0, flatRightX - morphXr)) : 0
+    readonly property real morphFilletLeftR: (!dockFlushLeft && fillets && filletLeft) ? Math.min(morphFilletR, Math.max(0, morphXl - flatLeftX)) : 0
+    readonly property real morphFilletRightR: (!dockFlushRight && fillets && filletRight) ? Math.min(morphFilletR, Math.max(0, flatRightX - morphXr)) : 0
     readonly property real morphFilletTopR: (fillets && filletLeft) ? Math.min(morphFilletR, Math.max(0, morphYt - flatTopY)) : 0
     readonly property real morphFilletBottomR: (fillets && filletRight) ? Math.min(morphFilletR, Math.max(0, flatBottomY - morphYb)) : 0
 
@@ -290,12 +299,12 @@ Item {
         var maxX = (effectiveFuse && fillets && filletRight) ? maxSafeX : (barRightX - snappedCardWidth);
 
         if (leftAligned) {
-            if (!(fillets && filletLeft)) return barLeftX;
+            if (dockFlushLeft || !(fillets && filletLeft)) return barLeftX;
             var lm = (leftMargin > 0) ? snapPx(leftMargin) : barLeftX;
             return snapPx(Math.max(minX, Math.min(maxX, lm)));
         }
         if (rightAligned) {
-            if (!(fillets && filletRight)) return barRightX - snappedCardWidth;
+            if (dockFlushRight || !(fillets && filletRight)) return barRightX - snappedCardWidth;
             var rm = (rightMargin > 0) ? snapPx(rightMargin) : (sw - barRightX);
             return snapPx(Math.max(minX, Math.min(maxX, sw - rm - snappedCardWidth)));
         }
@@ -340,52 +349,68 @@ Item {
                 strokeColor: "transparent"
                 fillColor: root.shapeFillColor
 
-                startX: (root.morphFilletLeftR > 0) ? (root.morphXl - root.morphFilletLeftR) : root.morphXl
+                startX: root.dockFlushLeft
+                    ? (root.barLeftX - root.morphHalfB)
+                    : ((root.morphFilletLeftR > 0) ? (root.morphXl - root.morphFilletLeftR) : root.morphXl)
                 startY: root.fillTopY
 
                 PathLine {
-                    x: (root.morphFilletRightR > 0) ? (root.morphXr + root.morphFilletRightR) : root.morphXr
+                    x: root.dockFlushRight
+                        ? (root.barRightX + root.morphHalfB)
+                        : ((root.morphFilletRightR > 0) ? (root.morphXr + root.morphFilletRightR) : root.morphXr)
                     y: root.fillTopY
                 }
 
                 PathArc {
-                    x: root.morphXr
-                    y: (root.morphFilletRightR > 0) ? (root.morphYc + root.morphFilletRightR) : root.fillTopY
-                    radiusX: (root.morphFilletRightR > 0) ? root.morphFilletRightR : 0
-                    radiusY: (root.morphFilletRightR > 0) ? (root.morphFilletRightR + root.morphB * 0.5) : 0
+                    x: root.dockFlushRight ? (root.barRightX + root.morphHalfB) : root.morphXr
+                    y: root.dockFlushRight ? root.fillTopY : ((root.morphFilletRightR > 0) ? (root.morphYc + root.morphFilletRightR) : root.fillTopY)
+                    radiusX: (!root.dockFlushRight && root.morphFilletRightR > 0) ? root.morphFilletRightR : 0
+                    radiusY: (!root.dockFlushRight && root.morphFilletRightR > 0) ? (root.morphFilletRightR + root.morphHalfB) : 0
                     direction: PathArc.Counterclockwise
                 }
 
-                PathLine { x: root.morphXr; y: root.morphYb - root.morphCornerR }
-
-                PathArc {
-                    x: root.morphXr - root.morphCornerR
-                    y: root.morphYb
-                    radiusX: root.morphCornerR
-                    radiusY: root.morphCornerR
-                    direction: PathArc.Clockwise
+                PathLine {
+                    x: root.dockFlushRight ? (root.barRightX + root.morphHalfB) : root.morphXr
+                    y: root.dockFlushRight
+                        ? ((root.dockRightTailR > 0) ? (root.morphYb + root.morphHalfB + root.dockRightTailR) : root.morphYb)
+                        : (root.morphYb - root.morphCornerR)
                 }
 
-                PathLine { x: root.morphXl + root.morphCornerR; y: root.morphYb }
-
                 PathArc {
-                    x: root.morphXl
-                    y: root.morphYb - root.morphCornerR
-                    radiusX: root.morphCornerR
-                    radiusY: root.morphCornerR
-                    direction: PathArc.Clockwise
+                    x: root.dockFlushRight ? (root.barRightX - root.dockRightTailR) : (root.morphXr - root.morphCornerR)
+                    y: root.morphYb
+                    radiusX: root.dockFlushRight ? root.dockRightArcR : root.morphCornerR
+                    radiusY: root.dockFlushRight ? root.dockRightArcR : root.morphCornerR
+                    direction: root.dockFlushRight ? PathArc.Counterclockwise : PathArc.Clockwise
                 }
 
                 PathLine {
-                    x: root.morphXl
-                    y: (root.morphFilletLeftR > 0) ? (root.morphYc + root.morphFilletLeftR) : root.fillTopY
+                    x: root.dockFlushLeft ? (root.barLeftX + root.dockLeftTailR) : (root.morphXl + root.morphCornerR)
+                    y: root.morphYb
                 }
 
                 PathArc {
-                    x: (root.morphFilletLeftR > 0) ? (root.morphXl - root.morphFilletLeftR) : root.morphXl
+                    x: root.dockFlushLeft ? (root.barLeftX - root.morphHalfB) : root.morphXl
+                    y: root.dockFlushLeft
+                        ? ((root.dockLeftTailR > 0) ? (root.morphYb + root.morphHalfB + root.dockLeftTailR) : root.morphYb)
+                        : (root.morphYb - root.morphCornerR)
+                    radiusX: root.dockFlushLeft ? root.dockLeftArcR : root.morphCornerR
+                    radiusY: root.dockFlushLeft ? root.dockLeftArcR : root.morphCornerR
+                    direction: root.dockFlushLeft ? PathArc.Counterclockwise : PathArc.Clockwise
+                }
+
+                PathLine {
+                    x: root.dockFlushLeft ? (root.barLeftX - root.morphHalfB) : root.morphXl
+                    y: root.dockFlushLeft ? root.fillTopY : ((root.morphFilletLeftR > 0) ? (root.morphYc + root.morphFilletLeftR) : root.fillTopY)
+                }
+
+                PathArc {
+                    x: root.dockFlushLeft
+                        ? (root.barLeftX - root.morphHalfB)
+                        : ((root.morphFilletLeftR > 0) ? (root.morphXl - root.morphFilletLeftR) : root.morphXl)
                     y: root.fillTopY
-                    radiusX: (root.morphFilletLeftR > 0) ? root.morphFilletLeftR : 0
-                    radiusY: (root.morphFilletLeftR > 0) ? (root.morphFilletLeftR + root.morphB * 0.5) : 0
+                    radiusX: (!root.dockFlushLeft && root.morphFilletLeftR > 0) ? root.morphFilletLeftR : 0
+                    radiusY: (!root.dockFlushLeft && root.morphFilletLeftR > 0) ? (root.morphFilletLeftR + root.morphHalfB) : 0
                     direction: PathArc.Counterclockwise
                 }
             }
@@ -401,52 +426,68 @@ Item {
                 strokeColor: "transparent"
                 fillColor: root.shapeFillColor
 
-                startX: (root.morphFilletLeftR > 0) ? (root.morphXl - root.morphFilletLeftR) : root.morphXl
+                startX: root.dockFlushLeft
+                    ? (root.barLeftX - root.morphHalfB)
+                    : ((root.morphFilletLeftR > 0) ? (root.morphXl - root.morphFilletLeftR) : root.morphXl)
                 startY: root.fillBottomY
 
                 PathLine {
-                    x: (root.morphFilletRightR > 0) ? (root.morphXr + root.morphFilletRightR) : root.morphXr
+                    x: root.dockFlushRight
+                        ? (root.barRightX + root.morphHalfB)
+                        : ((root.morphFilletRightR > 0) ? (root.morphXr + root.morphFilletRightR) : root.morphXr)
                     y: root.fillBottomY
                 }
 
                 PathArc {
-                    x: root.morphXr
-                    y: (root.morphFilletRightR > 0) ? (root.morphYcBottom - root.morphFilletRightR) : root.fillBottomY
-                    radiusX: (root.morphFilletRightR > 0) ? root.morphFilletRightR : 0
-                    radiusY: (root.morphFilletRightR > 0) ? (root.morphFilletRightR + root.morphB * 0.5) : 0
+                    x: root.dockFlushRight ? (root.barRightX + root.morphHalfB) : root.morphXr
+                    y: root.dockFlushRight ? root.fillBottomY : ((root.morphFilletRightR > 0) ? (root.morphYcBottom - root.morphFilletRightR) : root.fillBottomY)
+                    radiusX: (!root.dockFlushRight && root.morphFilletRightR > 0) ? root.morphFilletRightR : 0
+                    radiusY: (!root.dockFlushRight && root.morphFilletRightR > 0) ? (root.morphFilletRightR + root.morphHalfB) : 0
                     direction: PathArc.Clockwise
                 }
 
-                PathLine { x: root.morphXr; y: root.morphYt + root.morphCornerR }
-
-                PathArc {
-                    x: root.morphXr - root.morphCornerR
-                    y: root.morphYt
-                    radiusX: root.morphCornerR
-                    radiusY: root.morphCornerR
-                    direction: PathArc.Counterclockwise
+                PathLine {
+                    x: root.dockFlushRight ? (root.barRightX + root.morphHalfB) : root.morphXr
+                    y: root.dockFlushRight
+                        ? ((root.dockRightTailR > 0) ? (root.morphYt - root.morphHalfB - root.dockRightTailR) : root.morphYt)
+                        : (root.morphYt + root.morphCornerR)
                 }
 
-                PathLine { x: root.morphXl + root.morphCornerR; y: root.morphYt }
-
                 PathArc {
-                    x: root.morphXl
-                    y: root.morphYt + root.morphCornerR
-                    radiusX: root.morphCornerR
-                    radiusY: root.morphCornerR
-                    direction: PathArc.Counterclockwise
+                    x: root.dockFlushRight ? (root.barRightX - root.dockRightTailR) : (root.morphXr - root.morphCornerR)
+                    y: root.morphYt
+                    radiusX: root.dockFlushRight ? root.dockRightArcR : root.morphCornerR
+                    radiusY: root.dockFlushRight ? root.dockRightArcR : root.morphCornerR
+                    direction: root.dockFlushRight ? PathArc.Clockwise : PathArc.Counterclockwise
                 }
 
                 PathLine {
-                    x: root.morphXl
-                    y: (root.morphFilletLeftR > 0) ? (root.morphYcBottom - root.morphFilletLeftR) : root.fillBottomY
+                    x: root.dockFlushLeft ? (root.barLeftX + root.dockLeftTailR) : (root.morphXl + root.morphCornerR)
+                    y: root.morphYt
                 }
 
                 PathArc {
-                    x: (root.morphFilletLeftR > 0) ? (root.morphXl - root.morphFilletLeftR) : root.morphXl
+                    x: root.dockFlushLeft ? (root.barLeftX - root.morphHalfB) : root.morphXl
+                    y: root.dockFlushLeft
+                        ? ((root.dockLeftTailR > 0) ? (root.morphYt - root.morphHalfB - root.dockLeftTailR) : root.morphYt)
+                        : (root.morphYt + root.morphCornerR)
+                    radiusX: root.dockFlushLeft ? root.dockLeftArcR : root.morphCornerR
+                    radiusY: root.dockFlushLeft ? root.dockLeftArcR : root.morphCornerR
+                    direction: root.dockFlushLeft ? PathArc.Clockwise : PathArc.Counterclockwise
+                }
+
+                PathLine {
+                    x: root.dockFlushLeft ? (root.barLeftX - root.morphHalfB) : root.morphXl
+                    y: root.dockFlushLeft ? root.fillBottomY : ((root.morphFilletLeftR > 0) ? (root.morphYcBottom - root.morphFilletLeftR) : root.fillBottomY)
+                }
+
+                PathArc {
+                    x: root.dockFlushLeft
+                        ? (root.barLeftX - root.morphHalfB)
+                        : ((root.morphFilletLeftR > 0) ? (root.morphXl - root.morphFilletLeftR) : root.morphXl)
                     y: root.fillBottomY
-                    radiusX: (root.morphFilletLeftR > 0) ? root.morphFilletLeftR : 0
-                    radiusY: (root.morphFilletLeftR > 0) ? (root.morphFilletLeftR + root.morphB * 0.5) : 0
+                    radiusX: (!root.dockFlushLeft && root.morphFilletLeftR > 0) ? root.morphFilletLeftR : 0
+                    radiusY: (!root.dockFlushLeft && root.morphFilletLeftR > 0) ? (root.morphFilletLeftR + root.morphHalfB) : 0
                     direction: PathArc.Clockwise
                 }
             }
@@ -600,53 +641,76 @@ Item {
             height: root.height
 
             ShapePath {
+                id: morphShapePath
                 fillColor: "transparent"
                 strokeColor: root.morphB > 0 ? Colors.border : "transparent"
                 strokeWidth: root.morphB
                 capStyle: ShapePath.FlatCap
                 joinStyle: ShapePath.RoundJoin
 
-                startX: (root.morphFilletLeftR > 0) ? (root.morphXl - root.morphFilletLeftR) : root.morphXl
-                startY: (root.morphFilletLeftR > 0) ? root.morphYc : root.fillTopY
+                startX: root.dockFlushLeft
+                    ? ((root.dockLeftTailR > 0) ? (root.barLeftX - root.morphHalfB) : root.barLeftX)
+                    : ((root.morphFilletLeftR > 0) ? (root.morphXl - root.morphFilletLeftR) : root.morphXl)
+                startY: root.dockFlushLeft
+                    ? ((root.dockLeftTailR > 0) ? (root.morphYb + root.morphHalfB + root.dockLeftTailR) : root.morphYb)
+                    : ((root.morphFilletLeftR > 0) ? root.morphYc : root.fillTopY)
 
                 PathArc {
-                    x: root.morphXl
-                    y: (root.morphFilletLeftR > 0) ? (root.morphYc + root.morphFilletLeftR) : root.fillTopY
-                    radiusX: (root.morphFilletLeftR > 0) ? root.morphFilletLeftR : 0
-                    radiusY: (root.morphFilletLeftR > 0) ? root.morphFilletLeftR : 0
+                    x: root.dockFlushLeft ? morphShapePath.startX : root.morphXl
+                    y: root.dockFlushLeft ? morphShapePath.startY : ((root.morphFilletLeftR > 0) ? (root.morphYc + root.morphFilletLeftR) : root.fillTopY)
+                    radiusX: (!root.dockFlushLeft && root.morphFilletLeftR > 0) ? root.morphFilletLeftR : 0
+                    radiusY: (!root.dockFlushLeft && root.morphFilletLeftR > 0) ? root.morphFilletLeftR : 0
                     direction: PathArc.Clockwise
                 }
 
-                PathLine { x: root.morphXl; y: root.morphYb - root.morphCornerR }
-
-                PathArc {
-                    x: root.morphXl + root.morphCornerR
-                    y: root.morphYb
-                    radiusX: root.morphCornerR
-                    radiusY: root.morphCornerR
-                    direction: PathArc.Counterclockwise
+                PathLine {
+                    x: root.dockFlushLeft ? morphShapePath.startX : root.morphXl
+                    y: root.dockFlushLeft ? morphShapePath.startY : (root.morphYb - root.morphCornerR)
                 }
 
-                PathLine { x: root.morphXr - root.morphCornerR; y: root.morphYb }
-
                 PathArc {
-                    x: root.morphXr
-                    y: root.morphYb - root.morphCornerR
-                    radiusX: root.morphCornerR
-                    radiusY: root.morphCornerR
-                    direction: PathArc.Counterclockwise
+                    x: root.dockFlushLeft ? (root.barLeftX + root.dockLeftTailR) : (root.morphXl + root.morphCornerR)
+                    y: root.morphYb
+                    radiusX: root.dockFlushLeft ? root.dockLeftArcR : root.morphCornerR
+                    radiusY: root.dockFlushLeft ? root.dockLeftArcR : root.morphCornerR
+                    direction: root.dockFlushLeft ? PathArc.Clockwise : PathArc.Counterclockwise
                 }
 
                 PathLine {
-                    x: root.morphXr
-                    y: (root.morphFilletRightR > 0) ? (root.morphYc + root.morphFilletRightR) : root.fillTopY
+                    x: root.dockFlushRight ? (root.barRightX - root.dockRightTailR) : (root.morphXr - root.morphCornerR)
+                    y: root.morphYb
                 }
 
                 PathArc {
-                    x: (root.morphFilletRightR > 0) ? (root.morphXr + root.morphFilletRightR) : root.morphXr
-                    y: (root.morphFilletRightR > 0) ? root.morphYc : root.fillTopY
-                    radiusX: (root.morphFilletRightR > 0) ? root.morphFilletRightR : 0
-                    radiusY: (root.morphFilletRightR > 0) ? root.morphFilletRightR : 0
+                    x: root.dockFlushRight
+                        ? ((root.dockRightTailR > 0) ? (root.barRightX + root.morphHalfB) : root.barRightX)
+                        : root.morphXr
+                    y: root.dockFlushRight
+                        ? ((root.dockRightTailR > 0) ? (root.morphYb + root.morphHalfB + root.dockRightTailR) : root.morphYb)
+                        : (root.morphYb - root.morphCornerR)
+                    radiusX: root.dockFlushRight ? root.dockRightArcR : root.morphCornerR
+                    radiusY: root.dockFlushRight ? root.dockRightArcR : root.morphCornerR
+                    direction: root.dockFlushRight ? PathArc.Clockwise : PathArc.Counterclockwise
+                }
+
+                PathLine {
+                    x: root.dockFlushRight
+                        ? ((root.dockRightTailR > 0) ? (root.barRightX + root.morphHalfB) : root.barRightX)
+                        : root.morphXr
+                    y: root.dockFlushRight
+                        ? ((root.dockRightTailR > 0) ? (root.morphYb + root.morphHalfB + root.dockRightTailR) : root.morphYb)
+                        : ((root.morphFilletRightR > 0) ? (root.morphYc + root.morphFilletRightR) : root.fillTopY)
+                }
+
+                PathArc {
+                    x: root.dockFlushRight
+                        ? ((root.dockRightTailR > 0) ? (root.barRightX + root.morphHalfB) : root.barRightX)
+                        : ((root.morphFilletRightR > 0) ? (root.morphXr + root.morphFilletRightR) : root.morphXr)
+                    y: root.dockFlushRight
+                        ? ((root.dockRightTailR > 0) ? (root.morphYb + root.morphHalfB + root.dockRightTailR) : root.morphYb)
+                        : ((root.morphFilletRightR > 0) ? root.morphYc : root.fillTopY)
+                    radiusX: (!root.dockFlushRight && root.morphFilletRightR > 0) ? root.morphFilletRightR : 0
+                    radiusY: (!root.dockFlushRight && root.morphFilletRightR > 0) ? root.morphFilletRightR : 0
                     direction: PathArc.Clockwise
                 }
             }
@@ -659,53 +723,76 @@ Item {
             anchors.fill: parent
 
             ShapePath {
+                id: morphShapeBottomPath
                 fillColor: "transparent"
                 strokeColor: root.morphB > 0 ? Colors.border : "transparent"
                 strokeWidth: root.morphB
                 capStyle: ShapePath.FlatCap
                 joinStyle: ShapePath.RoundJoin
 
-                startX: (root.morphFilletLeftR > 0) ? (root.morphXl - root.morphFilletLeftR) : root.morphXl
-                startY: (root.morphFilletLeftR > 0) ? root.morphYcBottom : root.fillBottomY
+                startX: root.dockFlushLeft
+                    ? ((root.dockLeftTailR > 0) ? (root.barLeftX - root.morphHalfB) : root.barLeftX)
+                    : ((root.morphFilletLeftR > 0) ? (root.morphXl - root.morphFilletLeftR) : root.morphXl)
+                startY: root.dockFlushLeft
+                    ? ((root.dockLeftTailR > 0) ? (root.morphYt - root.morphHalfB - root.dockLeftTailR) : root.morphYt)
+                    : ((root.morphFilletLeftR > 0) ? root.morphYcBottom : root.fillBottomY)
 
                 PathArc {
-                    x: root.morphXl
-                    y: (root.morphFilletLeftR > 0) ? (root.morphYcBottom - root.morphFilletLeftR) : root.fillBottomY
-                    radiusX: (root.morphFilletLeftR > 0) ? root.morphFilletLeftR : 0
-                    radiusY: (root.morphFilletLeftR > 0) ? root.morphFilletLeftR : 0
+                    x: root.dockFlushLeft ? morphShapeBottomPath.startX : root.morphXl
+                    y: root.dockFlushLeft ? morphShapeBottomPath.startY : ((root.morphFilletLeftR > 0) ? (root.morphYcBottom - root.morphFilletLeftR) : root.fillBottomY)
+                    radiusX: (!root.dockFlushLeft && root.morphFilletLeftR > 0) ? root.morphFilletLeftR : 0
+                    radiusY: (!root.dockFlushLeft && root.morphFilletLeftR > 0) ? root.morphFilletLeftR : 0
                     direction: PathArc.Counterclockwise
                 }
 
-                PathLine { x: root.morphXl; y: root.morphYt + root.morphCornerR }
-
-                PathArc {
-                    x: root.morphXl + root.morphCornerR
-                    y: root.morphYt
-                    radiusX: root.morphCornerR
-                    radiusY: root.morphCornerR
-                    direction: PathArc.Clockwise
+                PathLine {
+                    x: root.dockFlushLeft ? morphShapeBottomPath.startX : root.morphXl
+                    y: root.dockFlushLeft ? morphShapeBottomPath.startY : (root.morphYt + root.morphCornerR)
                 }
 
-                PathLine { x: root.morphXr - root.morphCornerR; y: root.morphYt }
-
                 PathArc {
-                    x: root.morphXr
-                    y: root.morphYt + root.morphCornerR
-                    radiusX: root.morphCornerR
-                    radiusY: root.morphCornerR
-                    direction: PathArc.Clockwise
+                    x: root.dockFlushLeft ? (root.barLeftX + root.dockLeftTailR) : (root.morphXl + root.morphCornerR)
+                    y: root.morphYt
+                    radiusX: root.dockFlushLeft ? root.dockLeftArcR : root.morphCornerR
+                    radiusY: root.dockFlushLeft ? root.dockLeftArcR : root.morphCornerR
+                    direction: root.dockFlushLeft ? PathArc.Counterclockwise : PathArc.Clockwise
                 }
 
                 PathLine {
-                    x: root.morphXr
-                    y: (root.morphFilletRightR > 0) ? (root.morphYcBottom - root.morphFilletRightR) : root.fillBottomY
+                    x: root.dockFlushRight ? (root.barRightX - root.dockRightTailR) : (root.morphXr - root.morphCornerR)
+                    y: root.morphYt
                 }
 
                 PathArc {
-                    x: (root.morphFilletRightR > 0) ? (root.morphXr + root.morphFilletRightR) : root.morphXr
-                    y: (root.morphFilletRightR > 0) ? root.morphYcBottom : root.fillBottomY
-                    radiusX: (root.morphFilletRightR > 0) ? root.morphFilletRightR : 0
-                    radiusY: (root.morphFilletRightR > 0) ? root.morphFilletRightR : 0
+                    x: root.dockFlushRight
+                        ? ((root.dockRightTailR > 0) ? (root.barRightX + root.morphHalfB) : root.barRightX)
+                        : root.morphXr
+                    y: root.dockFlushRight
+                        ? ((root.dockRightTailR > 0) ? (root.morphYt - root.morphHalfB - root.dockRightTailR) : root.morphYt)
+                        : (root.morphYt + root.morphCornerR)
+                    radiusX: root.dockFlushRight ? root.dockRightArcR : root.morphCornerR
+                    radiusY: root.dockFlushRight ? root.dockRightArcR : root.morphCornerR
+                    direction: root.dockFlushRight ? PathArc.Counterclockwise : PathArc.Clockwise
+                }
+
+                PathLine {
+                    x: root.dockFlushRight
+                        ? ((root.dockRightTailR > 0) ? (root.barRightX + root.morphHalfB) : root.barRightX)
+                        : root.morphXr
+                    y: root.dockFlushRight
+                        ? ((root.dockRightTailR > 0) ? (root.morphYt - root.morphHalfB - root.dockRightTailR) : root.morphYt)
+                        : ((root.morphFilletRightR > 0) ? (root.morphYcBottom - root.morphFilletRightR) : root.fillBottomY)
+                }
+
+                PathArc {
+                    x: root.dockFlushRight
+                        ? ((root.dockRightTailR > 0) ? (root.barRightX + root.morphHalfB) : root.barRightX)
+                        : ((root.morphFilletRightR > 0) ? (root.morphXr + root.morphFilletRightR) : root.morphXr)
+                    y: root.dockFlushRight
+                        ? ((root.dockRightTailR > 0) ? (root.morphYt - root.morphHalfB - root.dockRightTailR) : root.morphYt)
+                        : ((root.morphFilletRightR > 0) ? root.morphYcBottom : root.fillBottomY)
+                    radiusX: (!root.dockFlushRight && root.morphFilletRightR > 0) ? root.morphFilletRightR : 0
+                    radiusY: (!root.dockFlushRight && root.morphFilletRightR > 0) ? root.morphFilletRightR : 0
                     direction: PathArc.Counterclockwise
                 }
             }

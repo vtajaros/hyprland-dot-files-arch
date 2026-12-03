@@ -4,5 +4,6 @@
   "autoAddReminders": true,
   "showWeekNumbers": false,
   "clockDateFormat": "ddd, MMM dd",
-  "clockTimeFormat": "24h"
+  "clockTimeFormat": "24h",
+  "calendarPopup12h": true
 }

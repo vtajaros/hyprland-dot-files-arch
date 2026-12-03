@@ -62,6 +62,7 @@ Singleton {
     property bool allAudio: false           // false = Media Only, true = All PipeWire Audio
     property int sensitivity: 100           // 50 .. 200 (%)
     property bool smooth: true
+    property int framerate: 30              // 15 .. 60 FPS (30 default saves CPU/GPU on low-end PCs)
 
     // Runtime state
     property bool mediaPopupOpen: false
@@ -186,7 +187,8 @@ Singleton {
 
             allAudio: root.allAudio,
             sensitivity: root.sensitivity,
-            smooth: root.smooth
+            smooth: root.smooth,
+            framerate: root.framerate
         };
         _savingInternally = true;
         settingsFile.setText(JSON.stringify(payload, null, 2) + "\n");
@@ -255,6 +257,13 @@ Singleton {
             if (typeof d.smooth === "boolean" && root.smooth !== d.smooth) {
                 root.smooth = d.smooth;
                 needRestart = true;
+            }
+            if (typeof d.framerate === "number") {
+                const nextFps = Math.round(_clamp(d.framerate, 15, 60));
+                if (root.framerate !== nextFps) {
+                    root.framerate = nextFps;
+                    needRestart = true;
+                }
             }
 
             root.frameTick++;
@@ -366,6 +375,13 @@ Singleton {
         _persist();
         restartCava();
     }
+    function setFramerate(fps) {
+        const next = Math.round(_clamp(fps, 15, 60));
+        if (root.framerate === next) return;
+        root.framerate = next;
+        _persist();
+        restartCava();
+    }
 
     function resetDefaults() {
         var needRestart = !root.smooth;
@@ -419,7 +435,7 @@ Singleton {
     function buildConfig() {
         return [
             "[general]",
-            "framerate = 60",
+            "framerate = " + root.framerate,
             "bars = " + (root.stereoBins * 2),
             "sleep_timer = 1",
             "[input]",
@@ -534,6 +550,10 @@ Singleton {
                     if (vr > peakR) peakR = vr;
                     sumR += vr;
                     nextR[i] = vr;
+                }
+
+                if (!any && !root.hasSignal) {
+                    return;
                 }
 
                 root.leftValues = nextL;

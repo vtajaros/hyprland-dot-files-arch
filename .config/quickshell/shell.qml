@@ -65,8 +65,53 @@ ShellRoot {
         screen: Quickshell.screens[0] || null
     }
 
-    ScreenshotDrawer {
-        screen: Quickshell.screens[0] || null
+    Loader {
+        id: screenshotDrawerLoader
+        asynchronous: false
+        active: false
+        source: "windows/ScreenshotDrawer.qml"
+    }
+
+    Binding {
+        target: screenshotDrawerLoader.item
+        property: "screen"
+        value: Quickshell.screens[0] || null
+        when: screenshotDrawerLoader.item !== null
+    }
+
+    Timer {
+        id: screenshotDrawerUnloadTimer
+        interval: 10000
+        repeat: false
+        onTriggered: {
+            if (!Clipboard.drawerOpen && (!screenshotDrawerLoader.item || !screenshotDrawerLoader.item.visible)) {
+                screenshotDrawerLoader.active = false;
+            }
+        }
+    }
+
+    Connections {
+        target: Clipboard
+        function onDrawerOpenChanged() {
+            if (Clipboard.drawerOpen) {
+                screenshotDrawerUnloadTimer.stop();
+                screenshotDrawerLoader.active = true;
+            } else if (!screenshotDrawerLoader.item || !screenshotDrawerLoader.item.visible) {
+                screenshotDrawerUnloadTimer.restart();
+            }
+        }
+    }
+
+    Connections {
+        target: screenshotDrawerLoader.item
+        ignoreUnknownSignals: true
+        function onVisibleChanged() {
+            if (!Clipboard.drawerOpen && screenshotDrawerLoader.item && !screenshotDrawerLoader.item.visible) {
+                screenshotDrawerUnloadTimer.restart();
+            } else {
+                screenshotDrawerUnloadTimer.stop();
+            }
+        }
     }
 
     NotificationPopup {
@@ -368,11 +413,11 @@ ShellRoot {
         }
     }
 
-    // Pre-warm HKS window in the background so clicking the Power Menu gear opens it immediately
+    // Pre-warm HKS window only when explicitly opted-in (saves ~86 MB PSS on low-end PCs)
     Timer {
         id: hksPrewarmTimer
         interval: 1500
-        running: true
+        running: Quickshell.env("QS_PREWARM_HKS") === "1"
         repeat: false
         onTriggered: {
             Quickshell.execDetached([Quickshell.env("HOME") + "/Shared/Projects/hyprdeck/scripts/hyprdeck-window", "--daemon"]);

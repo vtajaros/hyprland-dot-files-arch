@@ -166,33 +166,43 @@ PanelWindow {
         selectTab(root.tabs[nextIdx].id);
     }
 
+    function _syncDrawerOpen(isOpen) {
+        if (isOpen) {
+            root.selectedIndex = 0;
+            if (clipList) clipList.contentY = 0;
+            root.focusPrimed = false;
+            focusPrimeTimer.restart();
+            morphAnim.stop();
+            morphAnim.duration = root.openDuration;
+            morphAnim.easing.type = Easing.BezierSpline;
+            morphAnim.easing.bezierCurve = root.openCurve;
+            morphAnim.to = 1.0;
+            morphAnim.start();
+            Qt.callLater(function() {
+                if (Clipboard.drawerOpen) keyCatcher.forceActiveFocus();
+            });
+        } else {
+            focusPrimeTimer.stop();
+            root.focusPrimed = false;
+            morphAnim.stop();
+            morphAnim.duration = Math.max(100, Math.round(root.closeDuration * Math.min(1.0, root.animProg)));
+            morphAnim.easing.type = Easing.BezierSpline;
+            morphAnim.easing.bezierCurve = root.closeCurve;
+            morphAnim.to = 0.0;
+            morphAnim.start();
+        }
+    }
+
     Connections {
         target: Clipboard
         function onDrawerOpenChanged() {
-            if (Clipboard.drawerOpen) {
-                root.selectedIndex = 0;
-                if (clipList) clipList.contentY = 0;
-                root.focusPrimed = false;
-                focusPrimeTimer.restart();
-                morphAnim.stop();
-                morphAnim.duration = root.openDuration;
-                morphAnim.easing.type = Easing.BezierSpline;
-                morphAnim.easing.bezierCurve = root.openCurve;
-                morphAnim.to = 1.0;
-                morphAnim.start();
-                Qt.callLater(function() {
-                    if (Clipboard.drawerOpen) keyCatcher.forceActiveFocus();
-                });
-            } else {
-                focusPrimeTimer.stop();
-                root.focusPrimed = false;
-                morphAnim.stop();
-                morphAnim.duration = Math.max(100, Math.round(root.closeDuration * Math.min(1.0, root.animProg)));
-                morphAnim.easing.type = Easing.BezierSpline;
-                morphAnim.easing.bezierCurve = root.closeCurve;
-                morphAnim.to = 0.0;
-                morphAnim.start();
-            }
+            root._syncDrawerOpen(Clipboard.drawerOpen);
+        }
+    }
+
+    Component.onCompleted: {
+        if (Clipboard.drawerOpen) {
+            root._syncDrawerOpen(true);
         }
     }
 

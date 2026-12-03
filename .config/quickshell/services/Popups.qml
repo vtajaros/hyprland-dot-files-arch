@@ -11,6 +11,7 @@ Singleton {
     property var activePopout: null
     property string activeName: ""
     property var _panels: ({})
+    property var _lazyPanels: ({})
 
     function registerPanel(name, panel) {
         if (!name || !panel) return;
@@ -37,24 +38,71 @@ Singleton {
         root._panels = next;
     }
 
-    function _resolvePanel(name) {
-        var list = root._panels[name];
-        if (!Array.isArray(list) || list.length === 0) return null;
-        if (list.length === 1) return list[0];
-        if (root.activeName === name && root.activePopout && list.indexOf(root.activePopout) !== -1) {
-            return root.activePopout;
+    function registerLazyPanel(name, barWindow, ensureFn) {
+        if (!name || !ensureFn) return;
+        const next = Object.assign({}, root._lazyPanels);
+        const list = Array.isArray(next[name]) ? next[name].slice(0) : [];
+        let found = false;
+        for (let i = 0; i < list.length; i++) {
+            if (list[i] && list[i].barWindow === barWindow) {
+                list[i] = { barWindow: barWindow, ensureFn: ensureFn };
+                found = true;
+                break;
+            }
         }
-        var mon = QSH.Hyprland.focusedMonitor;
-        var monName = mon ? String(mon.name || "") : "";
-        if (monName !== "") {
-            for (var i = 0; i < list.length; i++) {
-                var p = list[i];
-                if (p && p.barWindow && p.barWindow.screen && String(p.barWindow.screen.name || "") === monName) {
-                    return p;
+        if (!found) {
+            list.push({ barWindow: barWindow, ensureFn: ensureFn });
+        }
+        next[name] = list;
+        root._lazyPanels = next;
+    }
+
+    function unregisterLazyPanel(name, barWindow) {
+        if (!name) return;
+        const list = root._lazyPanels[name];
+        if (!Array.isArray(list)) return;
+        const filtered = [];
+        for (let i = 0; i < list.length; i++) {
+            if (list[i] && list[i].barWindow !== barWindow) filtered.push(list[i]);
+        }
+        const next = Object.assign({}, root._lazyPanels);
+        if (filtered.length > 0) next[name] = filtered;
+        else delete next[name];
+        root._lazyPanels = next;
+    }
+
+    function _resolvePanel(name) {
+        const list = root._panels[name];
+        const mon = QSH.Hyprland.focusedMonitor;
+        const monName = mon ? String(mon.name || "") : "";
+        if (Array.isArray(list) && list.length > 0) {
+            if (list.length === 1) return list[0];
+            if (root.activeName === name && root.activePopout && list.indexOf(root.activePopout) !== -1) {
+                return root.activePopout;
+            }
+            if (monName !== "") {
+                for (let i = 0; i < list.length; i++) {
+                    const p = list[i];
+                    if (p && p.barWindow && p.barWindow.screen && String(p.barWindow.screen.name || "") === monName) {
+                        return p;
+                    }
+                }
+            }
+            return list[0];
+        }
+        const lazyList = root._lazyPanels[name];
+        if (!Array.isArray(lazyList) || lazyList.length === 0) return null;
+        let chosen = lazyList[0];
+        if (lazyList.length > 1 && monName !== "") {
+            for (let j = 0; j < lazyList.length; j++) {
+                const e = lazyList[j];
+                if (e && e.barWindow && e.barWindow.screen && String(e.barWindow.screen.name || "") === monName) {
+                    chosen = e;
+                    break;
                 }
             }
         }
-        return list[0];
+        return (chosen && chosen.ensureFn) ? chosen.ensureFn() : null;
     }
 
     function toggle(name) {

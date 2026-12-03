@@ -270,7 +270,7 @@ PanelWindow {
                             if (mouse.button === Qt.RightButton) {
                                 Notifications.dismissAll();
                             } else {
-                                Notifications.dismiss(toastSlot.uid);
+                                Notifications.invokeDefaultOrFocus(toastSlot.uid);
                             }
                         }
                     }

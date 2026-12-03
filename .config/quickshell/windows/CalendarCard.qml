@@ -196,44 +196,34 @@ PopupPanel {
         anchors.topMargin: 12
         spacing: 8
 
-        // ---------------- 1. Header Bar: Live Clock & Date (click -> jump to today) + 12h/24h Chip + Gear ----------------
+        // ---------------- 1. Header Bar: Date (left, click -> today) + Centered Time + Gear (right) ----------------
         Item {
             Layout.fillWidth: true
             Layout.preferredHeight: 34
 
             Rectangle {
-                id: clockHeaderBtn
+                id: dateHeaderBtn
                 anchors.left: parent.left
                 anchors.verticalCenter: parent.verticalCenter
                 height: 28
-                width: clockHeaderRow.implicitWidth + 12
+                width: dateHeaderRow.implicitWidth + 12
                 radius: 6
-                color: clockHeaderMouse.containsMouse ? Colors.alpha(Colors.accent, 0.14) : "transparent"
+                color: dateHeaderMouse.containsMouse ? Colors.alpha(Colors.accent, 0.14) : "transparent"
                 border.width: !root.isViewingToday ? 1 : 0
                 border.color: Colors.alpha(Colors.accent, 0.35)
 
                 Behavior on color { ColorAnimation { duration: 120 } }
 
                 Row {
-                    id: clockHeaderRow
+                    id: dateHeaderRow
                     anchors.centerIn: parent
-                    spacing: 8
+                    spacing: 6
 
                     Text {
                         anchors.verticalCenter: parent.verticalCenter
                         text: "\uDB80\uDCED"
                         font.family: Metrics.fontMain
-                        font.pixelSize: 15
-                        color: Colors.accent
-                    }
-
-                    Text {
-                        anchors.verticalCenter: parent.verticalCenter
-                        text: Qt.formatDateTime(root.liveNow, Holidays.calendarPopup12h ? "h:mm AP" : "HH:mm")
-                        textFormat: Text.PlainText
-                        font.family: Metrics.fontMain
-                        font.pixelSize: 15
-                        font.weight: Font.Bold
+                        font.pixelSize: 14
                         color: Colors.accent
                     }
 
@@ -244,12 +234,12 @@ PopupPanel {
                         font.family: Metrics.fontMain
                         font.pixelSize: 13
                         font.weight: Font.Medium
-                        color: Colors.alpha(Colors.fg, 0.72)
+                        color: Colors.alpha(Colors.fg, 0.85)
                     }
                 }
 
                 MouseArea {
-                    id: clockHeaderMouse
+                    id: dateHeaderMouse
                     anchors.fill: parent
                     hoverEnabled: true
                     cursorShape: Qt.PointingHandCursor
@@ -257,70 +247,46 @@ PopupPanel {
                 }
             }
 
-            Row {
+            Text {
+                anchors.centerIn: parent
+                text: Qt.formatDateTime(root.liveNow, Holidays.calendarPopup12h ? "h:mm AP" : "HH:mm")
+                textFormat: Text.PlainText
+                font.family: Metrics.fontMain
+                font.pixelSize: 15
+                font.weight: Font.Bold
+                color: Colors.accent
+            }
+
+            // Settings Button
+            Rectangle {
                 anchors.right: parent.right
                 anchors.verticalCenter: parent.verticalCenter
-                spacing: 6
+                height: 26
+                width: 28
+                radius: 6
+                color: (root.settingsOpen || settingsMouse.containsMouse) ? Colors.accent : Colors.surface
+                border.width: 1
+                border.color: Colors.alpha(Colors.accent, 0.45)
 
-                // 12h / 24h Format Toggle Chip
-                Rectangle {
-                    height: 26
-                    width: fmtChipLabel.implicitWidth + 14
-                    radius: 6
-                    color: fmtChipMouse.containsMouse ? Colors.accent : Colors.surface
-                    border.width: 1
-                    border.color: Colors.alpha(Colors.accent, 0.45)
+                Behavior on color { ColorAnimation { duration: 120 } }
 
-                    Behavior on color { ColorAnimation { duration: 120 } }
-
-                    Text {
-                        id: fmtChipLabel
-                        anchors.centerIn: parent
-                        text: Holidays.calendarPopup12h ? "12h" : "24h"
-                        font.family: Metrics.fontMain
-                        font.pixelSize: 11
-                        font.weight: Font.DemiBold
-                        color: fmtChipMouse.containsMouse ? Colors.bg : Colors.accent
-                    }
-
-                    MouseArea {
-                        id: fmtChipMouse
-                        anchors.fill: parent
-                        hoverEnabled: true
-                        cursorShape: Qt.PointingHandCursor
-                        onClicked: Holidays.setCalendarPopup12h(!Holidays.calendarPopup12h)
-                    }
+                Text {
+                    anchors.centerIn: parent
+                    text: "\uf013"
+                    font.family: Metrics.fontMain
+                    font.pixelSize: 13
+                    color: (root.settingsOpen || settingsMouse.containsMouse) ? Colors.bg : Colors.accent
                 }
 
-                // Settings Button
-                Rectangle {
-                    height: 26
-                    width: 28
-                    radius: 6
-                    color: (root.settingsOpen || settingsMouse.containsMouse) ? Colors.accent : Colors.surface
-                    border.width: 1
-                    border.color: Colors.alpha(Colors.accent, 0.45)
-
-                    Behavior on color { ColorAnimation { duration: 120 } }
-
-                    Text {
-                        anchors.centerIn: parent
-                        text: "\uf013"
-                        font.family: Metrics.fontMain
-                        font.pixelSize: 13
-                        color: (root.settingsOpen || settingsMouse.containsMouse) ? Colors.bg : Colors.accent
-                    }
-
-                    MouseArea {
-                        id: settingsMouse
-                        anchors.fill: parent
-                        hoverEnabled: true
-                        cursorShape: Qt.PointingHandCursor
-                        onClicked: {
-                            root.settingsOpen = !root.settingsOpen;
-                            if (root.settingsOpen) {
-                                reminderDrawer.userExpanded = false;
-                            }
+                MouseArea {
+                    id: settingsMouse
+                    anchors.fill: parent
+                    hoverEnabled: true
+                    cursorShape: Qt.PointingHandCursor
+                    onClicked: {
+                        root.settingsOpen = !root.settingsOpen;
+                        if (root.settingsOpen) {
+                            reminderDrawer.userExpanded = false;
                         }
                     }
                 }

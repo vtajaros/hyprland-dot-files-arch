@@ -85,7 +85,7 @@ Singleton {
         var acts = notification.actions;
         for (var i = 0; i < acts.length; i++) {
             var a = acts[i];
-            if (a) {
+            if (a && String(a.identifier || "") !== "default") {
                 out.push({
                     identifier: String(a.identifier || ""),
                     text: String(a.text || a.identifier || "Action")
@@ -335,6 +335,43 @@ Singleton {
         if (!notif || !notif.resident) {
             dismiss(uid);
         }
+    }
+
+    function invokeDefaultOrFocus(uid) {
+        var notif = _notifByUid[uid];
+        if (notif && notif.actions) {
+            for (var i = 0; i < notif.actions.length; i++) {
+                var a = notif.actions[i];
+                if (a && String(a.identifier || "") === "default") {
+                    try { a.invoke(); } catch (e) {}
+                    if (!notif.resident) dismiss(uid);
+                    return;
+                }
+            }
+        }
+        var idx = _indexByUid(uid);
+        var appName = (notif && notif.appName) ? String(notif.appName) : ((idx !== -1) ? String(activeModel.get(idx).appName || "") : "");
+        var desktopEntry = (notif && notif.desktopEntry) ? String(notif.desktopEntry) : "";
+        if (appName !== "" || desktopEntry !== "") {
+            Quickshell.execDetached([
+                "python3", "-c",
+                "import json, subprocess, sys\n" +
+                "app, desk = sys.argv[1].lower(), sys.argv[2].lower()\n" +
+                "clients = json.loads(subprocess.check_output(['hyprctl', 'clients', '-j']))\n" +
+                "best = None\n" +
+                "for c in clients:\n" +
+                "    cls = (c.get('class') or '').lower()\n" +
+                "    icls = (c.get('initialClass') or '').lower()\n" +
+                "    ttl = (c.get('title') or '').lower()\n" +
+                "    if (desk and (desk == cls or desk == icls or desk in cls)) or (app and (app == cls or app == icls or app in cls or app in ttl)):\n" +
+                "        best = c.get('address')\n" +
+                "        break\n" +
+                "if best:\n" +
+                "    subprocess.run(['hyprctl', 'dispatch', 'focuswindow', f'address:{best}'])\n",
+                appName, desktopEntry
+            ]);
+        }
+        dismiss(uid);
     }
 
     function popHistory() {

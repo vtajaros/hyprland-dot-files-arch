@@ -50,6 +50,23 @@ PanelWindow {
     color: "transparent"
 
     readonly property bool anyPopupOpen: Popups.activePopout !== null && Popups.activePopout.barWindow === barWindow
+    readonly property bool _anyPopupVisible: {
+        const list = [
+            powerPopupLoader.item,
+            calendarPopupLoader.item,
+            mediaPopupLoader.item,
+            audioPopupLoader.item,
+            bluetoothPopupLoader.item,
+            networkPopupLoader.item,
+            trayMenuLoader.item
+        ];
+        for (let i = 0; i < list.length; ++i) {
+            const p = list[i];
+            if (p && (p.open || p.shouldBeVisible)) return true;
+        }
+        return false;
+    }
+    readonly property bool anyPopupActive: barWindow.anyPopupOpen || barWindow.anyFusedPopupActive || barWindow._anyPopupVisible
     property bool focusPrimed: false
 
     Timer {
@@ -105,10 +122,97 @@ PanelWindow {
         barWindow: barWindow
     }
 
+    readonly property var _powerPopup: powerPopupLoader.item
+    readonly property var _trayMenuPopup: trayMenuLoader.item
+
+    function ensurePopup(name) {
+        popupIdleUnloadTimer.stop();
+        let loader = null;
+        if (name === "calendar") loader = calendarPopupLoader;
+        else if (name === "media") loader = mediaPopupLoader;
+        else if (name === "audio") loader = audioPopupLoader;
+        else if (name === "bluetooth") loader = bluetoothPopupLoader;
+        else if (name === "network") loader = networkPopupLoader;
+        else if (name === "power") loader = powerPopupLoader;
+        else if (name === "tray-menu") loader = trayMenuLoader;
+        if (!loader) return null;
+        if (!loader.active) loader.active = true;
+        return loader.item;
+    }
+
+    function togglePopup(name) {
+        const p = ensurePopup(name);
+        if (p) p.toggle();
+    }
+
+    function openTrayMenu(anchor, modelData) {
+        const p = ensurePopup("tray-menu");
+        if (p) p.openMenu(anchor, modelData);
+    }
+
+    Timer {
+        id: popupIdleUnloadTimer
+        interval: 10000
+        repeat: false
+        onTriggered: {
+            const loaders = [
+                calendarPopupLoader,
+                mediaPopupLoader,
+                audioPopupLoader,
+                bluetoothPopupLoader,
+                networkPopupLoader,
+                powerPopupLoader,
+                trayMenuLoader
+            ];
+            for (let i = 0; i < loaders.length; ++i) {
+                const l = loaders[i];
+                if (!l || !l.active) continue;
+                const p = l.item;
+                if (!p || (!p.open && !p.shouldBeVisible && !Boolean(p.switching))) {
+                    l.active = false;
+                }
+            }
+        }
+    }
+
+    onAnyPopupActiveChanged: {
+        if (barWindow.anyPopupActive) {
+            popupIdleUnloadTimer.stop();
+        } else {
+            popupIdleUnloadTimer.restart();
+        }
+    }
+
+    Component.onCompleted: {
+        Popups.registerLazyPanel("calendar", barWindow, function() { return barWindow.ensurePopup("calendar"); });
+        Popups.registerLazyPanel("media", barWindow, function() { return barWindow.ensurePopup("media"); });
+        Popups.registerLazyPanel("audio", barWindow, function() { return barWindow.ensurePopup("audio"); });
+        Popups.registerLazyPanel("bluetooth", barWindow, function() { return barWindow.ensurePopup("bluetooth"); });
+        Popups.registerLazyPanel("network", barWindow, function() { return barWindow.ensurePopup("network"); });
+        Popups.registerLazyPanel("power", barWindow, function() { return barWindow.ensurePopup("power"); });
+    }
+
+    Component.onDestruction: {
+        Popups.unregisterLazyPanel("calendar", barWindow);
+        Popups.unregisterLazyPanel("media", barWindow);
+        Popups.unregisterLazyPanel("audio", barWindow);
+        Popups.unregisterLazyPanel("bluetooth", barWindow);
+        Popups.unregisterLazyPanel("network", barWindow);
+        Popups.unregisterLazyPanel("power", barWindow);
+    }
+
     readonly property bool anyFusedPopupActive: {
-        var list = [powerPopup, calendarPopup, mediaPopup, audioPopup, bluetoothPopup, networkPopup, trayMenuPopup];
-        for (var i = 0; i < list.length; ++i) {
-            var p = list[i];
+        const list = [
+            powerPopupLoader.item,
+            calendarPopupLoader.item,
+            mediaPopupLoader.item,
+            audioPopupLoader.item,
+            bluetoothPopupLoader.item,
+            networkPopupLoader.item,
+            trayMenuLoader.item
+        ];
+        for (let i = 0; i < list.length; ++i) {
+            const p = list[i];
             if (p && p.morphEnabled && Boolean(p.effectiveFuse) && (p.open || p.animProg > 0.001 || Boolean(p.switching)))
                 return true;
         }
@@ -135,6 +239,7 @@ PanelWindow {
     readonly property real _fHalfB: _fB * 0.5
     readonly property real _fW: barWindow.barSpanW
     readonly property real _fVH: barWindow.barSpanH
+    readonly property real _fArcR: barWindow._fR > 0 ? (barWindow._fR + barWindow._fHalfB) : 0
 
     // Unified single-pass translucent glass layer shared by Bar + fused Bar popups
     Item {
@@ -154,6 +259,7 @@ PanelWindow {
                 y: barWindow.barOuterY
                 width: barWindow.barOuterW
                 height: barWindow.barOuterH
+                clip: true
 
                 Shape {
                     id: flushShapeTop
@@ -165,25 +271,24 @@ PanelWindow {
                         strokeColor: "transparent"
                         fillColor: barWindow._glassFill
 
-                        startX: 0; startY: 0
-                        PathLine { x: barWindow._fW; y: 0 }
-                        PathLine { x: barWindow._fW; y: barWindow._fH + barWindow._fR - barWindow._fHalfB }
-                        PathLine { x: barWindow._fW - barWindow._fHalfB; y: barWindow._fH + barWindow._fR - barWindow._fHalfB }
+                        startX: barWindow._fR > 0 ? -barWindow._fHalfB : 0
+                        startY: 0
+                        PathLine { x: barWindow._fR > 0 ? (barWindow._fW + barWindow._fHalfB) : barWindow._fW; y: 0 }
+                        PathLine { x: barWindow._fR > 0 ? (barWindow._fW + barWindow._fHalfB) : barWindow._fW; y: barWindow._fR > 0 ? (barWindow._fH + barWindow._fR) : (barWindow._fH - barWindow._fHalfB) }
                         PathArc {
-                            x: barWindow._fW - barWindow._fR - barWindow._fHalfB
+                            x: barWindow._fW - barWindow._fR
                             y: barWindow._fH - barWindow._fHalfB
-                            radiusX: barWindow._fR; radiusY: barWindow._fR
+                            radiusX: barWindow._fArcR; radiusY: barWindow._fArcR
                             direction: PathArc.Counterclockwise
                         }
-                        PathLine { x: barWindow._fR + barWindow._fHalfB; y: barWindow._fH - barWindow._fHalfB }
+                        PathLine { x: barWindow._fR; y: barWindow._fH - barWindow._fHalfB }
                         PathArc {
-                            x: barWindow._fHalfB
-                            y: barWindow._fH + barWindow._fR - barWindow._fHalfB
-                            radiusX: barWindow._fR; radiusY: barWindow._fR
+                            x: barWindow._fR > 0 ? -barWindow._fHalfB : 0
+                            y: barWindow._fR > 0 ? (barWindow._fH + barWindow._fR) : (barWindow._fH - barWindow._fHalfB)
+                            radiusX: barWindow._fArcR; radiusY: barWindow._fArcR
                             direction: PathArc.Counterclockwise
                         }
-                        PathLine { x: 0; y: barWindow._fH + barWindow._fR - barWindow._fHalfB }
-                        PathLine { x: 0; y: 0 }
+                        PathLine { x: barWindow._fR > 0 ? -barWindow._fHalfB : 0; y: 0 }
                     }
                 }
 
@@ -197,25 +302,24 @@ PanelWindow {
                         strokeColor: "transparent"
                         fillColor: barWindow._glassFill
 
-                        startX: 0; startY: barWindow._fH + barWindow._fR
-                        PathLine { x: barWindow._fW; y: barWindow._fH + barWindow._fR }
-                        PathLine { x: barWindow._fW; y: barWindow._fHalfB }
-                        PathLine { x: barWindow._fW - barWindow._fHalfB; y: barWindow._fHalfB }
+                        startX: barWindow._fR > 0 ? -barWindow._fHalfB : 0
+                        startY: barWindow._fH + barWindow._fR
+                        PathLine { x: barWindow._fR > 0 ? (barWindow._fW + barWindow._fHalfB) : barWindow._fW; y: barWindow._fH + barWindow._fR }
+                        PathLine { x: barWindow._fR > 0 ? (barWindow._fW + barWindow._fHalfB) : barWindow._fW; y: barWindow._fR > 0 ? 0 : barWindow._fHalfB }
                         PathArc {
-                            x: barWindow._fW - barWindow._fR - barWindow._fHalfB
+                            x: barWindow._fW - barWindow._fR
                             y: barWindow._fR + barWindow._fHalfB
-                            radiusX: barWindow._fR; radiusY: barWindow._fR
+                            radiusX: barWindow._fArcR; radiusY: barWindow._fArcR
                             direction: PathArc.Clockwise
                         }
-                        PathLine { x: barWindow._fR + barWindow._fHalfB; y: barWindow._fR + barWindow._fHalfB }
+                        PathLine { x: barWindow._fR; y: barWindow._fR + barWindow._fHalfB }
                         PathArc {
-                            x: barWindow._fHalfB
-                            y: barWindow._fHalfB
-                            radiusX: barWindow._fR; radiusY: barWindow._fR
+                            x: barWindow._fR > 0 ? -barWindow._fHalfB : 0
+                            y: barWindow._fR > 0 ? 0 : barWindow._fHalfB
+                            radiusX: barWindow._fArcR; radiusY: barWindow._fArcR
                             direction: PathArc.Clockwise
                         }
-                        PathLine { x: 0; y: barWindow._fHalfB }
-                        PathLine { x: 0; y: barWindow._fH + barWindow._fR }
+                        PathLine { x: barWindow._fR > 0 ? -barWindow._fHalfB : 0; y: barWindow._fH + barWindow._fR }
                     }
                 }
 
@@ -229,25 +333,24 @@ PanelWindow {
                         strokeColor: "transparent"
                         fillColor: barWindow._glassFill
 
-                        startX: 0; startY: 0
-                        PathLine { x: barWindow._fH + barWindow._fR - barWindow._fHalfB; y: 0 }
-                        PathLine { x: barWindow._fH + barWindow._fR - barWindow._fHalfB; y: barWindow._fHalfB }
+                        startX: 0
+                        startY: barWindow._fR > 0 ? -barWindow._fHalfB : 0
+                        PathLine { x: barWindow._fR > 0 ? (barWindow._fH + barWindow._fR) : (barWindow._fH - barWindow._fHalfB); y: barWindow._fR > 0 ? -barWindow._fHalfB : 0 }
                         PathArc {
                             x: barWindow._fH - barWindow._fHalfB
-                            y: barWindow._fR + barWindow._fHalfB
-                            radiusX: barWindow._fR; radiusY: barWindow._fR
+                            y: barWindow._fR
+                            radiusX: barWindow._fArcR; radiusY: barWindow._fArcR
                             direction: PathArc.Counterclockwise
                         }
-                        PathLine { x: barWindow._fH - barWindow._fHalfB; y: barWindow._fVH - barWindow._fR - barWindow._fHalfB }
+                        PathLine { x: barWindow._fH - barWindow._fHalfB; y: barWindow._fVH - barWindow._fR }
                         PathArc {
-                            x: barWindow._fH + barWindow._fR - barWindow._fHalfB
-                            y: barWindow._fVH - barWindow._fHalfB
-                            radiusX: barWindow._fR; radiusY: barWindow._fR
+                            x: barWindow._fR > 0 ? (barWindow._fH + barWindow._fR) : (barWindow._fH - barWindow._fHalfB)
+                            y: barWindow._fR > 0 ? (barWindow._fVH + barWindow._fHalfB) : barWindow._fVH
+                            radiusX: barWindow._fArcR; radiusY: barWindow._fArcR
                             direction: PathArc.Counterclockwise
                         }
-                        PathLine { x: barWindow._fH + barWindow._fR - barWindow._fHalfB; y: barWindow._fVH }
-                        PathLine { x: 0; y: barWindow._fVH }
-                        PathLine { x: 0; y: 0 }
+                        PathLine { x: 0; y: barWindow._fR > 0 ? (barWindow._fVH + barWindow._fHalfB) : barWindow._fVH }
+                        PathLine { x: 0; y: barWindow._fR > 0 ? -barWindow._fHalfB : 0 }
                     }
                 }
 
@@ -261,25 +364,24 @@ PanelWindow {
                         strokeColor: "transparent"
                         fillColor: barWindow._glassFill
 
-                        startX: barWindow._fH + barWindow._fR; startY: 0
-                        PathLine { x: barWindow._fHalfB; y: 0 }
-                        PathLine { x: barWindow._fHalfB; y: barWindow._fHalfB }
+                        startX: barWindow._fH + barWindow._fR
+                        startY: barWindow._fR > 0 ? -barWindow._fHalfB : 0
+                        PathLine { x: barWindow._fR > 0 ? 0 : barWindow._fHalfB; y: barWindow._fR > 0 ? -barWindow._fHalfB : 0 }
                         PathArc {
                             x: barWindow._fR + barWindow._fHalfB
-                            y: barWindow._fR + barWindow._fHalfB
-                            radiusX: barWindow._fR; radiusY: barWindow._fR
+                            y: barWindow._fR
+                            radiusX: barWindow._fArcR; radiusY: barWindow._fArcR
                             direction: PathArc.Clockwise
                         }
-                        PathLine { x: barWindow._fR + barWindow._fHalfB; y: barWindow._fVH - barWindow._fR - barWindow._fHalfB }
+                        PathLine { x: barWindow._fR + barWindow._fHalfB; y: barWindow._fVH - barWindow._fR }
                         PathArc {
-                            x: barWindow._fHalfB
-                            y: barWindow._fVH - barWindow._fHalfB
-                            radiusX: barWindow._fR; radiusY: barWindow._fR
+                            x: barWindow._fR > 0 ? 0 : barWindow._fHalfB
+                            y: barWindow._fR > 0 ? (barWindow._fVH + barWindow._fHalfB) : barWindow._fVH
+                            radiusX: barWindow._fArcR; radiusY: barWindow._fArcR
                             direction: PathArc.Clockwise
                         }
-                        PathLine { x: barWindow._fHalfB; y: barWindow._fVH }
-                        PathLine { x: barWindow._fH + barWindow._fR; y: barWindow._fVH }
-                        PathLine { x: barWindow._fH + barWindow._fR; y: 0 }
+                        PathLine { x: barWindow._fH + barWindow._fR; y: barWindow._fR > 0 ? (barWindow._fVH + barWindow._fHalfB) : barWindow._fVH }
+                        PathLine { x: barWindow._fH + barWindow._fR; y: barWindow._fR > 0 ? -barWindow._fHalfB : 0 }
                     }
                 }
             }
@@ -386,6 +488,7 @@ PanelWindow {
                 y: barWindow.barOuterY
                 width: barWindow.barOuterW
                 height: barWindow.barOuterH
+                clip: true
 
                 Shape {
                     visible: barWindow.isFlush && barWindow.isTop
@@ -398,22 +501,22 @@ PanelWindow {
                         strokeWidth: barWindow._fB
                         capStyle: ShapePath.FlatCap
 
-                        startX: barWindow._fR > 0 ? barWindow._fHalfB : 0
-                        startY: barWindow._fH + barWindow._fR - barWindow._fHalfB
+                        startX: barWindow._fR > 0 ? -barWindow._fHalfB : 0
+                        startY: barWindow._fR > 0 ? (barWindow._fH + barWindow._fR) : (barWindow._fH - barWindow._fHalfB)
                         PathArc {
-                            x: barWindow._fR + (barWindow._fR > 0 ? barWindow._fHalfB : 0)
+                            x: barWindow._fR
                             y: barWindow._fH - barWindow._fHalfB
-                            radiusX: barWindow._fR; radiusY: barWindow._fR
+                            radiusX: barWindow._fArcR; radiusY: barWindow._fArcR
                             direction: PathArc.Clockwise
                         }
                         PathLine {
-                            x: barWindow._fW - barWindow._fR - (barWindow._fR > 0 ? barWindow._fHalfB : 0)
+                            x: barWindow._fW - barWindow._fR
                             y: barWindow._fH - barWindow._fHalfB
                         }
                         PathArc {
-                            x: barWindow._fW - (barWindow._fR > 0 ? barWindow._fHalfB : 0)
-                            y: barWindow._fH + barWindow._fR - barWindow._fHalfB
-                            radiusX: barWindow._fR; radiusY: barWindow._fR
+                            x: barWindow._fR > 0 ? (barWindow._fW + barWindow._fHalfB) : barWindow._fW
+                            y: barWindow._fR > 0 ? (barWindow._fH + barWindow._fR) : (barWindow._fH - barWindow._fHalfB)
+                            radiusX: barWindow._fArcR; radiusY: barWindow._fArcR
                             direction: PathArc.Clockwise
                         }
                     }
@@ -430,22 +533,22 @@ PanelWindow {
                         strokeWidth: barWindow._fB
                         capStyle: ShapePath.FlatCap
 
-                        startX: barWindow._fR > 0 ? barWindow._fHalfB : 0
-                        startY: barWindow._fHalfB
+                        startX: barWindow._fR > 0 ? -barWindow._fHalfB : 0
+                        startY: barWindow._fR > 0 ? 0 : barWindow._fHalfB
                         PathArc {
-                            x: barWindow._fR + (barWindow._fR > 0 ? barWindow._fHalfB : 0)
+                            x: barWindow._fR
                             y: barWindow._fR + barWindow._fHalfB
-                            radiusX: barWindow._fR; radiusY: barWindow._fR
+                            radiusX: barWindow._fArcR; radiusY: barWindow._fArcR
                             direction: PathArc.Counterclockwise
                         }
                         PathLine {
-                            x: barWindow._fW - barWindow._fR - (barWindow._fR > 0 ? barWindow._fHalfB : 0)
+                            x: barWindow._fW - barWindow._fR
                             y: barWindow._fR + barWindow._fHalfB
                         }
                         PathArc {
-                            x: barWindow._fW - (barWindow._fR > 0 ? barWindow._fHalfB : 0)
-                            y: barWindow._fHalfB
-                            radiusX: barWindow._fR; radiusY: barWindow._fR
+                            x: barWindow._fR > 0 ? (barWindow._fW + barWindow._fHalfB) : barWindow._fW
+                            y: barWindow._fR > 0 ? 0 : barWindow._fHalfB
+                            radiusX: barWindow._fArcR; radiusY: barWindow._fArcR
                             direction: PathArc.Counterclockwise
                         }
                     }
@@ -462,22 +565,22 @@ PanelWindow {
                         strokeWidth: barWindow._fB
                         capStyle: ShapePath.FlatCap
 
-                        startX: barWindow._fH + barWindow._fR - barWindow._fHalfB
-                        startY: barWindow._fR > 0 ? barWindow._fHalfB : 0
+                        startX: barWindow._fR > 0 ? (barWindow._fH + barWindow._fR) : (barWindow._fH - barWindow._fHalfB)
+                        startY: barWindow._fR > 0 ? -barWindow._fHalfB : 0
                         PathArc {
                             x: barWindow._fH - barWindow._fHalfB
-                            y: barWindow._fR + (barWindow._fR > 0 ? barWindow._fHalfB : 0)
-                            radiusX: barWindow._fR; radiusY: barWindow._fR
+                            y: barWindow._fR
+                            radiusX: barWindow._fArcR; radiusY: barWindow._fArcR
                             direction: PathArc.Counterclockwise
                         }
                         PathLine {
                             x: barWindow._fH - barWindow._fHalfB
-                            y: barWindow._fVH - barWindow._fR - (barWindow._fR > 0 ? barWindow._fHalfB : 0)
+                            y: barWindow._fVH - barWindow._fR
                         }
                         PathArc {
-                            x: barWindow._fH + barWindow._fR - barWindow._fHalfB
-                            y: barWindow._fVH - (barWindow._fR > 0 ? barWindow._fHalfB : 0)
-                            radiusX: barWindow._fR; radiusY: barWindow._fR
+                            x: barWindow._fR > 0 ? (barWindow._fH + barWindow._fR) : (barWindow._fH - barWindow._fHalfB)
+                            y: barWindow._fR > 0 ? (barWindow._fVH + barWindow._fHalfB) : barWindow._fVH
+                            radiusX: barWindow._fArcR; radiusY: barWindow._fArcR
                             direction: PathArc.Counterclockwise
                         }
                     }
@@ -494,22 +597,22 @@ PanelWindow {
                         strokeWidth: barWindow._fB
                         capStyle: ShapePath.FlatCap
 
-                        startX: barWindow._fHalfB
-                        startY: barWindow._fR > 0 ? barWindow._fHalfB : 0
+                        startX: barWindow._fR > 0 ? 0 : barWindow._fHalfB
+                        startY: barWindow._fR > 0 ? -barWindow._fHalfB : 0
                         PathArc {
                             x: barWindow._fR + barWindow._fHalfB
-                            y: barWindow._fR + (barWindow._fR > 0 ? barWindow._fHalfB : 0)
-                            radiusX: barWindow._fR; radiusY: barWindow._fR
+                            y: barWindow._fR
+                            radiusX: barWindow._fArcR; radiusY: barWindow._fArcR
                             direction: PathArc.Clockwise
                         }
                         PathLine {
                             x: barWindow._fR + barWindow._fHalfB
-                            y: barWindow._fVH - barWindow._fR - (barWindow._fR > 0 ? barWindow._fHalfB : 0)
+                            y: barWindow._fVH - barWindow._fR
                         }
                         PathArc {
-                            x: barWindow._fHalfB
-                            y: barWindow._fVH - (barWindow._fR > 0 ? barWindow._fHalfB : 0)
-                            radiusX: barWindow._fR; radiusY: barWindow._fR
+                            x: barWindow._fR > 0 ? 0 : barWindow._fHalfB
+                            y: barWindow._fR > 0 ? (barWindow._fVH + barWindow._fHalfB) : barWindow._fVH
+                            radiusX: barWindow._fArcR; radiusY: barWindow._fArcR
                             direction: PathArc.Clockwise
                         }
                     }
@@ -643,8 +746,8 @@ PanelWindow {
         color: "transparent"
         border.width: 0
         radius: (barWindow.isFlush || barWindow.isIslands) ? 0 : Metrics.radius
-        bottomLeftRadius: (barWindow.isTop && !barWindow.isIslands && !barWindow.isFlush && ShellConfig.effectivePopupFuse && powerPopup && (powerPopup.open || powerPopup.animProg > 0.001)) ? 0 : radius
-        topLeftRadius: (barWindow.isBottom && !barWindow.isIslands && !barWindow.isFlush && ShellConfig.effectivePopupFuse && powerPopup && (powerPopup.open || powerPopup.animProg > 0.001)) ? 0 : radius
+        bottomLeftRadius: (barWindow.isTop && !barWindow.isIslands && !barWindow.isFlush && ShellConfig.effectivePopupFuse && barWindow._powerPopup && (barWindow._powerPopup.open || barWindow._powerPopup.animProg > 0.001)) ? 0 : radius
+        topLeftRadius: (barWindow.isBottom && !barWindow.isIslands && !barWindow.isFlush && ShellConfig.effectivePopupFuse && barWindow._powerPopup && (barWindow._powerPopup.open || barWindow._powerPopup.animProg > 0.001)) ? 0 : radius
 
         // ==================== HORIZONTAL BAR CONTENT ====================
         Item {
@@ -660,64 +763,88 @@ PanelWindow {
                 topLeftRadius: (barSurface.topLeftRadius > 0) ? Math.max(0, Metrics.radius - Metrics.borderSize) : 0
                 color: "transparent"
                 readonly property bool visShow: Cava.barEnabled && (Cava.barWantsRun || Cava.hasSignal)
-                visible: !barWindow.isVertical && !barWindow.isIslands && Cava.barEnabled && (Cava.hasSignal || visSingle.opacity > 0.01 || visSplitLeft.opacity > 0.01 || visSplitRight.opacity > 0.01)
+                readonly property bool _visActive: !barWindow.isVertical && !barWindow.isIslands && Cava.barEnabled && (visShow || visUnloadTimer.running)
+                readonly property var _visSingle: visSingleLoader.item
+                readonly property var _visSplitLeft: visSplitLeftLoader.item
+                readonly property var _visSplitRight: visSplitRightLoader.item
+                visible: !barWindow.isVertical && !barWindow.isIslands && Cava.barEnabled && (Cava.hasSignal || (_visSingle && _visSingle.opacity > 0.01) || (_visSplitLeft && _visSplitLeft.opacity > 0.01) || (_visSplitRight && _visSplitRight.opacity > 0.01))
 
-                AudioVisualizer {
-                    id: visSingle
-                    visible: Cava.barZone !== "split"
+                onVisShowChanged: {
+                    if (visShow) visUnloadTimer.stop();
+                    else visUnloadTimer.restart();
+                }
+
+                Timer {
+                    id: visUnloadTimer
+                    interval: 400
+                    repeat: false
+                }
+
+                Loader {
+                    id: visSingleLoader
                     x: (Cava.barZone === "right") ? Math.max(0, clockPill.x + clockPill.width + 16) : 0
                     y: 0
                     width: {
                         if (Cava.barZone === "left") return Math.max(0, clockPill.x - 16);
-                        if (Cava.barZone === "right") return Math.max(0, parent.width - x);
-                        return parent.width;
+                        if (Cava.barZone === "right") return Math.max(0, barVisualizerClip.width - x);
+                        return barVisualizerClip.width;
                     }
-                    height: parent.height
-                    style: Cava.barStyle
-                    align: Cava.barAlign
-                    channel: Cava.barChannel
-                    reverseFreq: Cava.barReverse
-                    invert: Cava.barInvert
-                    barCount: Cava.barBars
-                    fillOpacity: Cava.barOpacity
-                    maxHeightRatio: 0.84
-                    opacity: (Cava.barZone !== "split" && barVisualizerClip.visShow) ? 1.0 : 0.0
+                    height: barVisualizerClip.height
+                    asynchronous: false
+                    active: barVisualizerClip._visActive && Cava.barZone !== "split"
+                    sourceComponent: AudioVisualizer {
+                        style: Cava.barStyle
+                        align: Cava.barAlign
+                        channel: Cava.barChannel
+                        reverseFreq: Cava.barReverse
+                        invert: Cava.barInvert
+                        barCount: Cava.barBars
+                        fillOpacity: Cava.barOpacity
+                        maxHeightRatio: 0.84
+                        opacity: (Cava.barZone !== "split" && barVisualizerClip.visShow) ? 1.0 : 0.0
+                    }
                 }
 
-                AudioVisualizer {
-                    id: visSplitLeft
-                    visible: Cava.barZone === "split"
+                Loader {
+                    id: visSplitLeftLoader
                     x: 0
                     y: 0
                     width: Math.max(0, clockPill.x - 16)
-                    height: parent.height
-                    style: Cava.barLeftStyle
-                    align: Cava.barLeftAlign
-                    channel: Cava.barLeftChannel
-                    reverseFreq: Cava.barLeftReverse
-                    invert: Cava.barLeftInvert
-                    barCount: Cava.barLeftBars
-                    fillOpacity: Cava.barLeftOpacity
-                    maxHeightRatio: 0.84
-                    opacity: (Cava.barZone === "split" && Cava.barLeftEnabled && barVisualizerClip.visShow) ? 1.0 : 0.0
+                    height: barVisualizerClip.height
+                    asynchronous: false
+                    active: barVisualizerClip._visActive && Cava.barZone === "split" && Cava.barLeftEnabled
+                    sourceComponent: AudioVisualizer {
+                        style: Cava.barLeftStyle
+                        align: Cava.barLeftAlign
+                        channel: Cava.barLeftChannel
+                        reverseFreq: Cava.barLeftReverse
+                        invert: Cava.barLeftInvert
+                        barCount: Cava.barLeftBars
+                        fillOpacity: Cava.barLeftOpacity
+                        maxHeightRatio: 0.84
+                        opacity: (Cava.barZone === "split" && Cava.barLeftEnabled && barVisualizerClip.visShow) ? 1.0 : 0.0
+                    }
                 }
 
-                AudioVisualizer {
-                    id: visSplitRight
-                    visible: Cava.barZone === "split"
+                Loader {
+                    id: visSplitRightLoader
                     x: Math.max(0, clockPill.x + clockPill.width + 16)
                     y: 0
-                    width: Math.max(0, parent.width - x)
-                    height: parent.height
-                    style: Cava.barRightStyle
-                    align: Cava.barRightAlign
-                    channel: Cava.barRightChannel
-                    reverseFreq: Cava.barRightReverse
-                    invert: Cava.barRightInvert
-                    barCount: Cava.barRightBars
-                    fillOpacity: Cava.barRightOpacity
-                    maxHeightRatio: 0.84
-                    opacity: (Cava.barZone === "split" && Cava.barRightEnabled && barVisualizerClip.visShow) ? 1.0 : 0.0
+                    width: Math.max(0, barVisualizerClip.width - x)
+                    height: barVisualizerClip.height
+                    asynchronous: false
+                    active: barVisualizerClip._visActive && Cava.barZone === "split" && Cava.barRightEnabled
+                    sourceComponent: AudioVisualizer {
+                        style: Cava.barRightStyle
+                        align: Cava.barRightAlign
+                        channel: Cava.barRightChannel
+                        reverseFreq: Cava.barRightReverse
+                        invert: Cava.barRightInvert
+                        barCount: Cava.barRightBars
+                        fillOpacity: Cava.barRightOpacity
+                        maxHeightRatio: 0.84
+                        opacity: (Cava.barZone === "split" && Cava.barRightEnabled && barVisualizerClip.visShow) ? 1.0 : 0.0
+                    }
                 }
             }
 
@@ -751,7 +878,7 @@ PanelWindow {
                     MouseArea {
                         anchors.fill: parent
                         cursorShape: Qt.PointingHandCursor
-                        onClicked: powerPopup.toggle()
+                        onClicked: barWindow.togglePopup("power")
                     }
                 }
 
@@ -784,7 +911,7 @@ PanelWindow {
                     color: Colors.accent
                 }
 
-                onClicked: calendarPopup.toggle()
+                onClicked: barWindow.togglePopup("calendar")
             }
 
             // Right: MPRIS pill + hardware group
@@ -805,7 +932,7 @@ PanelWindow {
                     maxTextWidth: ShellConfig.mediaMarqueeWidth
                 }
 
-                onClicked: mediaPopup.toggle()
+                onClicked: barWindow.togglePopup("media")
                 onMiddleClicked: Media.togglePlaying()
                 onRightClicked: Media.next()
                 onScrolled: function(delta) {
@@ -838,7 +965,7 @@ PanelWindow {
                         if (isHovered) barTooltip.show(networkSlot, tooltipText);
                         else barTooltip.hide(networkSlot);
                     }
-                    onClicked: networkPopup.toggle()
+                    onClicked: barWindow.togglePopup("network")
                     onMiddleClicked: Network.checkConnectivity(true)
                     onRightClicked: Quickshell.execDetached(["nm-connection-editor"])
                 }
@@ -855,7 +982,7 @@ PanelWindow {
                         if (isHovered) barTooltip.show(bluetoothSlot, tooltipText);
                         else barTooltip.hide(bluetoothSlot);
                     }
-                    onClicked: bluetoothPopup.toggle()
+                    onClicked: barWindow.togglePopup("bluetooth")
                     onRightClicked: Quickshell.execDetached(["blueman-manager"])
                 }
 
@@ -871,7 +998,7 @@ PanelWindow {
                         if (isHovered) barTooltip.show(audioSlot, tooltipText);
                         else barTooltip.hide(audioSlot);
                     }
-                    onClicked: audioPopup.toggle()
+                    onClicked: barWindow.togglePopup("audio")
                     onRightClicked: Quickshell.execDetached(["pavucontrol"])
                     onMiddleClicked: Audio.toggleMute()
                     onScrolled: function(delta) {
@@ -970,7 +1097,7 @@ PanelWindow {
                                     acceptedButtons: Qt.LeftButton | Qt.RightButton | Qt.MiddleButton
                                     cursorShape: Qt.PointingHandCursor
                                     onEntered: {
-                                        if (Popups.activePopout === null && !trayMenuPopup.open) {
+                                        if (Popups.activePopout === null && !(barWindow._trayMenuPopup && barWindow._trayMenuPopup.open)) {
                                             barTooltip.show(trayItemDelegate, Tray.tooltipFor(trayItemDelegate.modelData));
                                         }
                                     }
@@ -979,7 +1106,7 @@ PanelWindow {
                                         barTooltip.hideImmediately();
                                         if (mouse.button === Qt.RightButton) {
                                             if (trayItemDelegate.modelData.hasMenu || trayItemDelegate.modelData.menu) {
-                                                trayMenuPopup.openMenu(trayItemDelegate, trayItemDelegate.modelData);
+                                                barWindow.openTrayMenu(trayItemDelegate, trayItemDelegate.modelData);
                                             } else {
                                                 var pt = trayItemDelegate.mapToItem(barWindow.contentItem, mouse.x, mouse.y);
                                                 trayItemDelegate.modelData.display(barWindow, Math.round(pt.x), Math.round(pt.y));
@@ -988,7 +1115,7 @@ PanelWindow {
                                             trayItemDelegate.modelData.secondaryActivate();
                                         } else if (trayItemDelegate.modelData.onlyMenu) {
                                             if (trayItemDelegate.modelData.hasMenu || trayItemDelegate.modelData.menu) {
-                                                trayMenuPopup.openMenu(trayItemDelegate, trayItemDelegate.modelData);
+                                                barWindow.openTrayMenu(trayItemDelegate, trayItemDelegate.modelData);
                                             } else {
                                                 var pt = trayItemDelegate.mapToItem(barWindow.contentItem, mouse.x, mouse.y);
                                                 trayItemDelegate.modelData.display(barWindow, Math.round(pt.x), Math.round(pt.y));
@@ -1044,7 +1171,7 @@ PanelWindow {
                     MouseArea {
                         anchors.fill: parent
                         cursorShape: Qt.PointingHandCursor
-                        onClicked: powerPopup.toggle()
+                        onClicked: barWindow.togglePopup("power")
                     }
                 }
 
@@ -1084,7 +1211,7 @@ PanelWindow {
                     color: Colors.accent
                 }
 
-                onClicked: calendarPopup.toggle()
+                onClicked: barWindow.togglePopup("calendar")
             }
 
             // Bottom: Media Icon + Hardware + Tray
@@ -1110,7 +1237,7 @@ PanelWindow {
                         color: Media.isPlaying ? Colors.accent : Colors.alpha(Colors.fg, 0.55)
                     }
 
-                    onClicked: mediaPopup.toggle()
+                    onClicked: barWindow.togglePopup("media")
                     onMiddleClicked: Media.togglePlaying()
                     onRightClicked: Media.next()
                     onScrolled: function(delta) { Media.stepVolume(delta); }
@@ -1146,7 +1273,7 @@ PanelWindow {
                         if (isHovered) barTooltip.show(networkSlotV, tooltipText);
                         else barTooltip.hide(networkSlotV);
                     }
-                    onClicked: networkPopup.toggle()
+                    onClicked: barWindow.togglePopup("network")
                     onMiddleClicked: Network.checkConnectivity(true)
                     onRightClicked: Quickshell.execDetached(["nm-connection-editor"])
                 }
@@ -1166,7 +1293,7 @@ PanelWindow {
                         if (isHovered) barTooltip.show(bluetoothSlotV, tooltipText);
                         else barTooltip.hide(bluetoothSlotV);
                     }
-                    onClicked: bluetoothPopup.toggle()
+                    onClicked: barWindow.togglePopup("bluetooth")
                     onRightClicked: Quickshell.execDetached(["blueman-manager"])
                 }
 
@@ -1185,7 +1312,7 @@ PanelWindow {
                         if (isHovered) barTooltip.show(audioSlotV, tooltipText);
                         else barTooltip.hide(audioSlotV);
                     }
-                    onClicked: audioPopup.toggle()
+                    onClicked: barWindow.togglePopup("audio")
                     onRightClicked: Quickshell.execDetached(["pavucontrol"])
                     onMiddleClicked: Audio.toggleMute()
                     onScrolled: function(delta) { Audio.stepVolume(delta); }
@@ -1275,7 +1402,7 @@ PanelWindow {
                                 acceptedButtons: Qt.LeftButton | Qt.RightButton | Qt.MiddleButton
                                 cursorShape: Qt.PointingHandCursor
                                 onEntered: {
-                                    if (Popups.activePopout === null && !trayMenuPopup.open) {
+                                    if (Popups.activePopout === null && !(barWindow._trayMenuPopup && barWindow._trayMenuPopup.open)) {
                                         barTooltip.show(trayItemV, Tray.tooltipFor(trayItemV.modelData));
                                     }
                                 }
@@ -1284,7 +1411,7 @@ PanelWindow {
                                     barTooltip.hideImmediately();
                                     if (mouse.button === Qt.RightButton) {
                                         if (trayItemV.modelData.hasMenu || trayItemV.modelData.menu) {
-                                            trayMenuPopup.openMenu(trayItemV, trayItemV.modelData);
+                                            barWindow.openTrayMenu(trayItemV, trayItemV.modelData);
                                         } else {
                                             var pt = trayItemV.mapToItem(barWindow.contentItem, mouse.x, mouse.y);
                                             trayItemV.modelData.display(barWindow, Math.round(pt.x), Math.round(pt.y));
@@ -1293,7 +1420,7 @@ PanelWindow {
                                         trayItemV.modelData.secondaryActivate();
                                     } else if (trayItemV.modelData.onlyMenu) {
                                         if (trayItemV.modelData.hasMenu || trayItemV.modelData.menu) {
-                                            trayMenuPopup.openMenu(trayItemV, trayItemV.modelData);
+                                            barWindow.openTrayMenu(trayItemV, trayItemV.modelData);
                                         } else {
                                             var pt = trayItemV.mapToItem(barWindow.contentItem, mouse.x, mouse.y);
                                             trayItemV.modelData.display(barWindow, Math.round(pt.x), Math.round(pt.y));
@@ -1319,66 +1446,115 @@ PanelWindow {
         anchors.fill: parent
         z: 6
 
-        CalendarCard {
-            id: calendarPopup
-            barWindow: barWindow
-            fillHost: popupFillHost
-            strokeHost: popupStrokeHost
-            fillLayerMode: true
-            anchorItem: barWindow.isVertical ? clockPillV : clockPill
+        Loader {
+            id: calendarPopupLoader
+            anchors.fill: parent
+            asynchronous: false
+            active: false
+            source: "CalendarCard.qml"
+            onLoaded: {
+                const p = calendarPopupLoader.item;
+                p.barWindow = barWindow;
+                p.fillHost = popupFillHost;
+                p.strokeHost = popupStrokeHost;
+                p.fillLayerMode = true;
+                p.anchorItem = Qt.binding(function() { return barWindow.isVertical ? clockPillV : clockPill; });
+            }
         }
 
-        MediaCard {
-            id: mediaPopup
-            barWindow: barWindow
-            fillHost: popupFillHost
-            strokeHost: popupStrokeHost
-            fillLayerMode: true
-            anchorItem: barWindow.isVertical ? mprisPillV : mprisPill
+        Loader {
+            id: mediaPopupLoader
+            anchors.fill: parent
+            asynchronous: false
+            active: false
+            source: "MediaCard.qml"
+            onLoaded: {
+                const p = mediaPopupLoader.item;
+                p.barWindow = barWindow;
+                p.fillHost = popupFillHost;
+                p.strokeHost = popupStrokeHost;
+                p.fillLayerMode = true;
+                p.anchorItem = Qt.binding(function() { return barWindow.isVertical ? mprisPillV : mprisPill; });
+            }
         }
 
-        AudioCard {
-            id: audioPopup
-            barWindow: barWindow
-            fillHost: popupFillHost
-            strokeHost: popupStrokeHost
-            fillLayerMode: true
-            anchorItem: barWindow.isVertical ? audioSlotV : audioSlot
+        Loader {
+            id: audioPopupLoader
+            anchors.fill: parent
+            asynchronous: false
+            active: false
+            source: "AudioCard.qml"
+            onLoaded: {
+                const p = audioPopupLoader.item;
+                p.barWindow = barWindow;
+                p.fillHost = popupFillHost;
+                p.strokeHost = popupStrokeHost;
+                p.fillLayerMode = true;
+                p.anchorItem = Qt.binding(function() { return barWindow.isVertical ? audioSlotV : audioSlot; });
+            }
         }
 
-        BluetoothCard {
-            id: bluetoothPopup
-            barWindow: barWindow
-            fillHost: popupFillHost
-            strokeHost: popupStrokeHost
-            fillLayerMode: true
-            anchorItem: barWindow.isVertical ? bluetoothSlotV : bluetoothSlot
+        Loader {
+            id: bluetoothPopupLoader
+            anchors.fill: parent
+            asynchronous: false
+            active: false
+            source: "BluetoothCard.qml"
+            onLoaded: {
+                const p = bluetoothPopupLoader.item;
+                p.barWindow = barWindow;
+                p.fillHost = popupFillHost;
+                p.strokeHost = popupStrokeHost;
+                p.fillLayerMode = true;
+                p.anchorItem = Qt.binding(function() { return barWindow.isVertical ? bluetoothSlotV : bluetoothSlot; });
+            }
         }
 
-        NetworkCard {
-            id: networkPopup
-            barWindow: barWindow
-            fillHost: popupFillHost
-            strokeHost: popupStrokeHost
-            fillLayerMode: true
-            anchorItem: barWindow.isVertical ? networkSlotV : networkSlot
+        Loader {
+            id: networkPopupLoader
+            anchors.fill: parent
+            asynchronous: false
+            active: false
+            source: "NetworkCard.qml"
+            onLoaded: {
+                const p = networkPopupLoader.item;
+                p.barWindow = barWindow;
+                p.fillHost = popupFillHost;
+                p.strokeHost = popupStrokeHost;
+                p.fillLayerMode = true;
+                p.anchorItem = Qt.binding(function() { return barWindow.isVertical ? networkSlotV : networkSlot; });
+            }
         }
 
-        PowerMenuCard {
-            id: powerPopup
-            barWindow: barWindow
-            fillHost: popupFillHost
-            strokeHost: popupStrokeHost
-            fillLayerMode: true
-            anchorItem: barWindow.isVertical ? archSlotV : archSlot
+        Loader {
+            id: powerPopupLoader
+            anchors.fill: parent
+            asynchronous: false
+            active: false
+            source: "PowerMenuCard.qml"
+            onLoaded: {
+                const p = powerPopupLoader.item;
+                p.barWindow = barWindow;
+                p.fillHost = popupFillHost;
+                p.strokeHost = popupStrokeHost;
+                p.fillLayerMode = true;
+                p.anchorItem = Qt.binding(function() { return barWindow.isVertical ? archSlotV : archSlot; });
+            }
         }
 
-        TrayMenu {
-            id: trayMenuPopup
-            barWindow: barWindow
-            fillHost: popupFillHost
-            strokeHost: popupStrokeHost
-            fillLayerMode: true
+        Loader {
+            id: trayMenuLoader
+            anchors.fill: parent
+            asynchronous: false
+            active: false
+            source: "../components/TrayMenu.qml"
+            onLoaded: {
+                const p = trayMenuLoader.item;
+                p.barWindow = barWindow;
+                p.fillHost = popupFillHost;
+                p.strokeHost = popupStrokeHost;
+                p.fillLayerMode = true;
+            }
         }
     }
 }

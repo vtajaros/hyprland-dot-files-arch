@@ -10,6 +10,7 @@ PopupPanel {
     id: root
 
     panelName: "media"
+    rightAligned: !isVerticalBar && ShellConfig.barStyle === "flush"
     topOffset: Metrics.reservedStrip + 8
     cardWidth: 465
     cardHeight: Math.round(225 + (3 + settingsTargetHeight) * settingsExpand)
