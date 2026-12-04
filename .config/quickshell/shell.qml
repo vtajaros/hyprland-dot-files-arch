@@ -20,6 +20,9 @@ ShellRoot {
             active: ShellConfig.loaded
             sourceComponent: Component {
                 Item {
+                    ScreenFrameSpacer {
+                        screen: barLoader.barScreen
+                    }
                     BarSpacer {
                         screen: barLoader.barScreen
                     }
@@ -116,6 +119,55 @@ ShellRoot {
 
     NotificationPopup {
         screen: Quickshell.screens[0] || null
+    }
+
+    Loader {
+        id: notificationDrawerLoader
+        asynchronous: false
+        active: false
+        source: "windows/NotificationDrawer.qml"
+    }
+
+    Binding {
+        target: notificationDrawerLoader.item
+        property: "screen"
+        value: Quickshell.screens[0] || null
+        when: notificationDrawerLoader.item !== null
+    }
+
+    Timer {
+        id: notificationDrawerUnloadTimer
+        interval: 10000
+        repeat: false
+        onTriggered: {
+            if (!Notifications.drawerOpen && (!notificationDrawerLoader.item || !notificationDrawerLoader.item.visible)) {
+                notificationDrawerLoader.active = false;
+            }
+        }
+    }
+
+    Connections {
+        target: Notifications
+        function onDrawerOpenChanged() {
+            if (Notifications.drawerOpen) {
+                notificationDrawerUnloadTimer.stop();
+                notificationDrawerLoader.active = true;
+            } else if (!notificationDrawerLoader.item || !notificationDrawerLoader.item.visible) {
+                notificationDrawerUnloadTimer.restart();
+            }
+        }
+    }
+
+    Connections {
+        target: notificationDrawerLoader.item
+        ignoreUnknownSignals: true
+        function onVisibleChanged() {
+            if (!Notifications.drawerOpen && notificationDrawerLoader.item && !notificationDrawerLoader.item.visible) {
+                notificationDrawerUnloadTimer.restart();
+            } else {
+                notificationDrawerUnloadTimer.stop();
+            }
+        }
     }
 
     // Native right-side hardware popup cards (AudioCard, BluetoothCard, NetworkCard)
@@ -400,6 +452,29 @@ ShellRoot {
 
     IpcHandler {
         target: "notifications"
+        function toggle(): string {
+            Notifications.toggleDrawer();
+            return Notifications.statusJson();
+        }
+        function open(): string {
+            Notifications.openDrawer();
+            return Notifications.statusJson();
+        }
+        function close(): string {
+            Notifications.closeDrawer();
+            return Notifications.statusJson();
+        }
+        function toggleDnd(): string {
+            Notifications.toggleDnd();
+            return Notifications.statusJson();
+        }
+        function clearHistory(): string {
+            Notifications.clearHistory();
+            return Notifications.statusJson();
+        }
+        function status(): string {
+            return Notifications.statusJson();
+        }
         function dismissAll(): string {
             Notifications.dismissAll();
             return JSON.stringify({ count: Notifications.model.count });

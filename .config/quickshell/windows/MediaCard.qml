@@ -46,6 +46,14 @@ PopupPanel {
         }
     }
 
+    function handleKeyPress(event) {
+        if (event.key === Qt.Key_Space && !event.isAutoRepeat) {
+            Media.togglePlaying();
+            return true;
+        }
+        return false;
+    }
+
     onOpenChanged: {
         Cava.mediaPopupOpen = open;
         if (!open) settingsOpen = false;
@@ -558,7 +566,7 @@ PopupPanel {
                         Layout.preferredHeight: 20
                         rawText: Media.title
                         playing: Media.isPlaying && root.open
-                        alwaysScrollWhenPlaying: true
+                        alwaysScrollWhenPlaying: false
                         fillAvailableWidth: true
                         fontSize: 13
                         fontWeight: Font.Bold

@@ -26,8 +26,8 @@ PanelWindow {
     }
 
     margins {
-        bottom: (ShellConfig.barPosition === "bottom") ? (Metrics.reservedStrip + 20) : 20
-        right: (ShellConfig.barPosition === "right") ? (Metrics.reservedStrip + 20) : 20
+        bottom: (ShellConfig.barPosition === "bottom") ? (Metrics.reservedStrip + 20) : (ShellConfig.frameInsetBottom + 20)
+        right: (ShellConfig.barPosition === "right") ? (Metrics.reservedStrip + 20) : (ShellConfig.frameInsetRight + 20)
     }
 
     function _encodeFileUrl(p) {

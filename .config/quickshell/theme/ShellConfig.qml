@@ -24,7 +24,11 @@ Singleton {
     property int barSideMargin: 14          // 0 .. 48
     property int barRadius: 10              // 0 .. 24 (also concave frame corner radius in flush mode)
     property bool barConcaveCorners: false  // Caelestia-style concave screen-frame corners in flush mode
+    property bool screenFrame: false        // Caelestia-style enclosing frame on all 4 screen edges
+    property int screenFrameThickness: 10   // 4 .. 18 (frame rail thickness on non-bar edges)
     property int barBorderWidth: 2          // 0 .. 4
+    property bool barShadow: true           // Hyprland-style drop shadow behind bar & popups
+    property int barShadowRange: 18         // 4 .. 36 (matches Hyprland decoration.shadow.range)
     property real barOpacity: 0.88          // 0.40 .. 1.00
     property int barFontSize: 13            // 11 .. 16
     property int popupRadius: 10            // 0 .. 20
@@ -35,6 +39,12 @@ Singleton {
     readonly property int effectiveSideMargin: (barStyle === "flush") ? 0 : barSideMargin
     readonly property int effectiveBarRadius: barRadius
     readonly property bool effectivePopupFuse: (barStyle === "islands") ? false : popupFuse
+    readonly property int frameT: screenFrame ? screenFrameThickness : 0
+    readonly property bool frameFusesBar: screenFrame && barStyle === "flush"
+    readonly property int frameInsetTop: (frameFusesBar && barPosition === "top") ? barHeight : frameT
+    readonly property int frameInsetBottom: (frameFusesBar && barPosition === "bottom") ? barHeight : frameT
+    readonly property int frameInsetLeft: (frameFusesBar && barPosition === "left") ? barHeight : frameT
+    readonly property int frameInsetRight: (frameFusesBar && barPosition === "right") ? barHeight : frameT
 
     // Workspaces
     property bool showWorkspaces: true
@@ -56,9 +66,10 @@ Singleton {
     property string trayStyle: "tinted"       // "monochrome" | "tinted" | "original"
     property int trayIconSize: 18             // 14 .. 24
     property int traySpacing: 0               // 0 .. 10
+    property string powerButtonStyle: "theme" // "theme" | "red"
 
     // Clipboard Drawer
-    property string clipboardPosition: "bottom-center" // "bottom-left" | "bottom-center" | "bottom-right" | "top-center"
+    property string clipboardPosition: "bottom-center" // "bottom-left" | "bottom-center" | "bottom-right" | "top-center" | "left-center" | "right-center"
     property string clipboardStyle: "morph"            // "morph" | "floating"
     property int clipboardWidth: 440                   // 340 .. 560
     property int clipboardHeight: 540                  // 360 .. 680
@@ -74,6 +85,11 @@ Singleton {
     property int notifFrameWidth: 2                    // 0 .. 4
     property int notifTransparency: 8                  // 0 .. 40
     property int notifWidth: 400                       // 260 .. 520
+    property string notifDrawerPosition: "bottom-left" // "bottom-left" | "bottom-center" | "bottom-right" | "top-center" | "left-center" | "right-center"
+    property string notifDrawerStyle: "morph"          // "morph" | "floating"
+    property int notifDrawerWidth: 440                 // 340 .. 560
+    property int notifDrawerHeight: 540                // 360 .. 680
+    property int notifMaxHistory: 50                   // 15 .. 100
 
     property bool loaded: false
     property bool _savingInternally: false
@@ -103,7 +119,11 @@ Singleton {
             barSideMargin: root.barSideMargin,
             barRadius: root.barRadius,
             barConcaveCorners: root.barConcaveCorners,
+            screenFrame: root.screenFrame,
+            screenFrameThickness: root.screenFrameThickness,
             barBorderWidth: root.barBorderWidth,
+            barShadow: root.barShadow,
+            barShadowRange: root.barShadowRange,
             barOpacity: Math.round(root.barOpacity * 100) / 100,
             barFontSize: root.barFontSize,
             popupRadius: root.popupRadius,
@@ -121,6 +141,7 @@ Singleton {
             trayStyle: root.trayStyle,
             trayIconSize: root.trayIconSize,
             traySpacing: root.traySpacing,
+            powerButtonStyle: root.powerButtonStyle,
             clipboardPosition: root.clipboardPosition,
             clipboardStyle: root.clipboardStyle,
             clipboardWidth: root.clipboardWidth,
@@ -134,7 +155,12 @@ Singleton {
             notifRadius: root.notifRadius,
             notifFrameWidth: root.notifFrameWidth,
             notifTransparency: root.notifTransparency,
-            notifWidth: root.notifWidth
+            notifWidth: root.notifWidth,
+            notifDrawerPosition: root.notifDrawerPosition,
+            notifDrawerStyle: root.notifDrawerStyle,
+            notifDrawerWidth: root.notifDrawerWidth,
+            notifDrawerHeight: root.notifDrawerHeight,
+            notifMaxHistory: root.notifMaxHistory
         };
     }
 
@@ -160,7 +186,11 @@ Singleton {
             if (typeof d.barSideMargin === "number") root.barSideMargin = Math.round(_clamp(d.barSideMargin, 0, 48));
             if (typeof d.barRadius === "number") root.barRadius = Math.round(_clamp(d.barRadius, 0, 24));
             if (typeof d.barConcaveCorners === "boolean") root.barConcaveCorners = d.barConcaveCorners;
+            if (typeof d.screenFrame === "boolean") root.screenFrame = d.screenFrame;
+            if (typeof d.screenFrameThickness === "number") root.screenFrameThickness = Math.round(_clamp(d.screenFrameThickness, 4, 18));
             if (typeof d.barBorderWidth === "number") root.barBorderWidth = Math.round(_clamp(d.barBorderWidth, 0, 4));
+            if (typeof d.barShadow === "boolean") root.barShadow = d.barShadow;
+            if (typeof d.barShadowRange === "number") root.barShadowRange = Math.round(_clamp(d.barShadowRange, 4, 36));
             if (typeof d.barOpacity === "number") root.barOpacity = _clamp(d.barOpacity, 0.40, 1.00);
             if (typeof d.barFontSize === "number") root.barFontSize = Math.round(_clamp(d.barFontSize, 11, 16));
             if (typeof d.popupRadius === "number") root.popupRadius = Math.round(_clamp(d.popupRadius, 0, 20));
@@ -182,8 +212,9 @@ Singleton {
             if (["monochrome", "tinted", "original"].indexOf(d.trayStyle) !== -1) root.trayStyle = d.trayStyle;
             if (typeof d.trayIconSize === "number") root.trayIconSize = Math.round(_clamp(d.trayIconSize, 14, 24));
             if (typeof d.traySpacing === "number") root.traySpacing = Math.round(_clamp(d.traySpacing, 0, 10));
+            if (d.powerButtonStyle === "theme" || d.powerButtonStyle === "red") root.powerButtonStyle = d.powerButtonStyle;
 
-            if (["bottom-left", "bottom-center", "bottom-right", "top-center"].indexOf(d.clipboardPosition) !== -1) root.clipboardPosition = d.clipboardPosition;
+            if (["bottom-left", "bottom-center", "bottom-right", "top-center", "left-center", "right-center"].indexOf(d.clipboardPosition) !== -1) root.clipboardPosition = d.clipboardPosition;
             if (d.clipboardStyle === "morph" || d.clipboardStyle === "floating") root.clipboardStyle = d.clipboardStyle;
             if (typeof d.clipboardWidth === "number") root.clipboardWidth = Math.round(_clamp(d.clipboardWidth, 340, 560));
             if (typeof d.clipboardHeight === "number") root.clipboardHeight = Math.round(_clamp(d.clipboardHeight, 360, 680));
@@ -198,6 +229,11 @@ Singleton {
             if (typeof d.notifFrameWidth === "number") root.notifFrameWidth = Math.round(_clamp(d.notifFrameWidth, 0, 4));
             if (typeof d.notifTransparency === "number") root.notifTransparency = Math.round(_clamp(d.notifTransparency, 0, 40));
             if (typeof d.notifWidth === "number") root.notifWidth = Math.round(_clamp(d.notifWidth, 260, 520));
+            if (["bottom-left", "bottom-center", "bottom-right", "top-center", "left-center", "right-center"].indexOf(d.notifDrawerPosition) !== -1) root.notifDrawerPosition = d.notifDrawerPosition;
+            if (d.notifDrawerStyle === "morph" || d.notifDrawerStyle === "floating") root.notifDrawerStyle = d.notifDrawerStyle;
+            if (typeof d.notifDrawerWidth === "number") root.notifDrawerWidth = Math.round(_clamp(d.notifDrawerWidth, 340, 560));
+            if (typeof d.notifDrawerHeight === "number") root.notifDrawerHeight = Math.round(_clamp(d.notifDrawerHeight, 360, 680));
+            if (typeof d.notifMaxHistory === "number") root.notifMaxHistory = Math.round(_clamp(d.notifMaxHistory, 15, 100));
         } catch (e) {
             console.warn("[ShellConfig] Failed to parse quickshell-settings.json:", e);
         }

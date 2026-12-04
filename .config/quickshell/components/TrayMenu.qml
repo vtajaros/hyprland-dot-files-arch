@@ -28,10 +28,10 @@ PopupPanel {
     overshoot: 1.06
     originWidth: (anchorItem && anchorItem.width > 0) ? Math.max(anchorItem.width, 60) : 120
 
-    readonly property int normalOpenDuration: 450
-    readonly property int normalCloseDuration: 240
-    readonly property int switchOpenDuration: 380
-    readonly property int switchCloseDuration: 160
+    readonly property int normalOpenDuration: 550
+    readonly property int normalCloseDuration: 340
+    readonly property int switchOpenDuration: 480
+    readonly property int switchCloseDuration: 260
 
     property var targetModelData: null
     property Item pendingTarget: null

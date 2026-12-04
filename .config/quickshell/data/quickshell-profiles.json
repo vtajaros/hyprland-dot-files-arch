@@ -64,7 +64,11 @@
       "barSideMargin": 14,
       "barRadius": 10,
       "barConcaveCorners": true,
+      "screenFrame": true,
+      "screenFrameThickness": 10,
       "barBorderWidth": 2,
+      "barShadow": true,
+      "barShadowRange": 18,
       "barOpacity": 1,
       "barFontSize": 13,
       "popupRadius": 8,
@@ -88,7 +92,7 @@
       "trayStyle": "monochrome",
       "trayIconSize": 18,
       "traySpacing": 0,
-      "clipboardPosition": "bottom-center",
+      "clipboardPosition": "bottom-right",
       "clipboardStyle": "morph",
       "clipboardWidth": 440,
       "clipboardHeight": 540,
@@ -97,12 +101,17 @@
       "notifOffsetX": 0,
       "notifOffsetY": 60,
       "notifFlushEdge": true,
-      "notifTimeout": 5,
+      "notifTimeout": 4,
       "notifRadius": 5,
       "notifFrameWidth": 2,
       "notifTransparency": 0,
-      "notifWidth": 400
+      "notifWidth": 400,
+      "notifDrawerPosition": "bottom-left",
+      "notifDrawerStyle": "morph",
+      "notifDrawerWidth": 400,
+      "notifDrawerHeight": 540,
+      "notifMaxHistory": 50
     },
-    "updatedAt": "2026-12-03T00:48:08.830Z"
+    "updatedAt": "2026-12-04T02:26:06.216Z"
   }
 ]

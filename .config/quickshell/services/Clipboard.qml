@@ -152,6 +152,7 @@ Singleton {
 
     function openDrawer() {
         Popups.closeAll();
+        Notifications.closeDrawer();
         root.drawerOpen = true;
     }
 

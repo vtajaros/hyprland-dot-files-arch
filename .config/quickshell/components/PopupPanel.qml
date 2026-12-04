@@ -62,15 +62,17 @@ Item {
     }
     function snapPx(v) { return Math.round(v * dpr) / dpr; }
 
-    readonly property real barLeftX: snapPx(Metrics.barMargins.left)
-    readonly property real barWidth: snapPx(((root.width > 0) ? root.width : 1536) - Metrics.barMargins.left - Metrics.barMargins.right)
+    readonly property real _frameExtraEdge: (ShellConfig.screenFrame && !ShellConfig.frameFusesBar) ? ShellConfig.frameT : 0
+    readonly property real _frameExtraCross: ShellConfig.screenFrame ? ShellConfig.frameT : 0
+    readonly property real barLeftX: snapPx(Metrics.barMargins.left + (isVerticalBar ? _frameExtraEdge : _frameExtraCross))
+    readonly property real barWidth: snapPx(((root.width > 0) ? root.width : 1536) - Metrics.barMargins.left - Metrics.barMargins.right - (isVerticalBar ? (_frameExtraEdge * 2) : (_frameExtraCross * 2)))
     readonly property real barRightX: barLeftX + barWidth
-    readonly property real barTopY: snapPx(Metrics.barMargins.top)
+    readonly property real barTopY: snapPx(Metrics.barMargins.top + (isVerticalBar ? _frameExtraCross : _frameExtraEdge))
     readonly property real barActualHeight: Math.ceil(Metrics.barHeight * dpr) / dpr
     readonly property real barBottomY: barTopY + barActualHeight
-    readonly property real barTopEdgeY: snapPx(root.height - Metrics.barMargins.bottom - barActualHeight)
-    readonly property real barRightEdgeX: snapPx(Metrics.barMargins.left + barActualHeight)
-    readonly property real barLeftEdgeX: snapPx(root.width - Metrics.barMargins.right - barActualHeight)
+    readonly property real barTopEdgeY: snapPx(root.height - Metrics.barMargins.bottom - _frameExtraEdge - barActualHeight)
+    readonly property real barRightEdgeX: snapPx(Metrics.barMargins.left + _frameExtraEdge + barActualHeight)
+    readonly property real barLeftEdgeX: snapPx(root.width - Metrics.barMargins.right - _frameExtraEdge - barActualHeight)
     readonly property real effectiveTopOffset: (morphEnabled && effectiveFuse) ? barBottomY : topOffset
     readonly property real snappedCardWidth: snapPx(cardWidth)
     readonly property real snappedCardHeight: snapPx(cardHeight)
@@ -202,8 +204,8 @@ Item {
     property real overshoot: 1.21
     property var openCurve: [0.38, overshoot, 0.22, 1.0, 1.0, 1.0]
     property var closeCurve: [0.4, 0.0, 0.2, 1.0, 1.0, 1.0]
-    property int openDuration: 450
-    property int closeDuration: 240
+    property int openDuration: 550
+    property int closeDuration: 340
 
     readonly property bool shouldBeVisible: morphEnabled ? (open || animProg > 0.001) : open
 
@@ -236,6 +238,10 @@ Item {
 
     function toggle() {
         open = !open;
+    }
+
+    function handleKeyPress(event) {
+        return false;
     }
 
     function focusPanel() {
@@ -974,6 +980,10 @@ Item {
                         return;
                     }
                     root.close();
+                    event.accepted = true;
+                    return;
+                }
+                if (root.handleKeyPress(event)) {
                     event.accepted = true;
                 }
             }

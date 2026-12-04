@@ -23,6 +23,10 @@ PanelWindow {
 
     readonly property int effOffsetX: Math.max(0, ShellConfig.notifOffsetX)
     readonly property int effOffsetY: Math.max(0, ShellConfig.notifOffsetY)
+    readonly property int frameInsetLeft: ShellConfig.frameInsetLeft
+    readonly property int frameInsetRight: ShellConfig.frameInsetRight
+    readonly property int frameInsetTop: ShellConfig.frameInsetTop
+    readonly property int frameInsetBottom: ShellConfig.frameInsetBottom
     readonly property bool hideLeftEdge: ShellConfig.notifFlushEdge && isLeft && effOffsetX === 0
     readonly property bool hideRightEdge: ShellConfig.notifFlushEdge && isRight && effOffsetX === 0
 
@@ -30,7 +34,7 @@ PanelWindow {
     readonly property int gapSize: 8
     readonly property int cardW: ShellConfig.notifWidth
 
-    visible: Notifications.model.count > 0
+    visible: Notifications.model.count > 0 && !Notifications.drawerOpen
     color: "transparent"
     exclusionMode: ExclusionMode.Ignore
 
@@ -46,10 +50,10 @@ PanelWindow {
     }
 
     margins {
-        top: root.isTop ? root.effOffsetY : 0
-        bottom: root.isBottom ? root.effOffsetY : 0
-        left: root.isLeft ? root.effOffsetX : 0
-        right: root.isRight ? root.effOffsetX : 0
+        top: root.isTop ? Math.max(root.effOffsetY, root.frameInsetTop + (root.effOffsetY === 0 ? 0 : 8)) : 0
+        bottom: root.isBottom ? Math.max(root.effOffsetY, root.frameInsetBottom + (root.effOffsetY === 0 ? 0 : 8)) : 0
+        left: root.isLeft ? (root.effOffsetX + root.frameInsetLeft) : 0
+        right: root.isRight ? (root.effOffsetX + root.frameInsetRight) : 0
     }
 
     implicitWidth: root.cardW

@@ -15,6 +15,8 @@ Item {
     property bool warning: false
     property bool alert: false
     property bool critical: false
+    property color customColor: "transparent"
+    property color customHoverColor: "transparent"
     property string iconStyle: "tinted"
     property int paddingX: 6
     property int fontSize: Metrics.fontSize
@@ -42,6 +44,10 @@ Item {
     }
 
     readonly property color textColor: {
+        if (customColor.a > 0) {
+            if (hovered) return customHoverColor.a > 0 ? customHoverColor : Colors.mix(customColor, Colors.fg, 0.22);
+            return customColor;
+        }
         if (hovered) return Colors.alpha(Colors.fg, 0.95);
         if (critical) return blinkPhase ? Colors.fg : Colors.critical;
         if (alert) return Colors.critical;

@@ -22,11 +22,13 @@ PanelWindow {
         right: isRight || !isVertical
     }
 
+    readonly property int frameExtra: (ShellConfig.screenFrame && !ShellConfig.frameFusesBar) ? ShellConfig.frameT : 0
+
     margins {
-        top: (isTop || isVertical) ? (isVertical ? ShellConfig.effectiveSideMargin : ShellConfig.effectiveEdgeMargin) : 0
-        bottom: (isBottom || isVertical) ? (isVertical ? ShellConfig.effectiveSideMargin : ShellConfig.effectiveEdgeMargin) : 0
-        left: (isLeft || !isVertical) ? (isVertical ? ShellConfig.effectiveEdgeMargin : ShellConfig.effectiveSideMargin) : 0
-        right: (isRight || !isVertical) ? (isVertical ? ShellConfig.effectiveEdgeMargin : ShellConfig.effectiveSideMargin) : 0
+        top: (isTop || isVertical) ? ((isVertical ? ShellConfig.effectiveSideMargin : ShellConfig.effectiveEdgeMargin) + (isTop || isVertical ? frameExtra : 0)) : 0
+        bottom: (isBottom || isVertical) ? ((isVertical ? ShellConfig.effectiveSideMargin : ShellConfig.effectiveEdgeMargin) + (isBottom || isVertical ? frameExtra : 0)) : 0
+        left: (isLeft || !isVertical) ? ((isVertical ? ShellConfig.effectiveEdgeMargin : ShellConfig.effectiveSideMargin) + (isLeft || !isVertical ? frameExtra : 0)) : 0
+        right: (isRight || !isVertical) ? ((isVertical ? ShellConfig.effectiveEdgeMargin : ShellConfig.effectiveSideMargin) + (isRight || !isVertical ? frameExtra : 0)) : 0
     }
 
     implicitWidth: isVertical ? Metrics.barHeight : 0

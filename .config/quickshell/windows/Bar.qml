@@ -22,11 +22,12 @@ PanelWindow {
     readonly property bool isRight: ShellConfig.barPosition === "right"
     readonly property bool isFlush: ShellConfig.barStyle === "flush"
     readonly property bool isIslands: ShellConfig.barStyle === "islands"
-    readonly property int flushCornerR: (isFlush && ShellConfig.barConcaveCorners) ? Math.max(0, Math.min(24, ShellConfig.barRadius)) : 0
-    readonly property real marginTop: (isTop || isVertical) ? (isVertical ? ShellConfig.effectiveSideMargin : ShellConfig.effectiveEdgeMargin) : 0
-    readonly property real marginBottom: (isBottom || isVertical) ? (isVertical ? ShellConfig.effectiveSideMargin : ShellConfig.effectiveEdgeMargin) : 0
-    readonly property real marginLeft: (isLeft || !isVertical) ? (isVertical ? ShellConfig.effectiveEdgeMargin : ShellConfig.effectiveSideMargin) : 0
-    readonly property real marginRight: (isRight || !isVertical) ? (isVertical ? ShellConfig.effectiveEdgeMargin : ShellConfig.effectiveSideMargin) : 0
+    readonly property int flushCornerR: (isFlush && ShellConfig.barConcaveCorners && !ShellConfig.frameFusesBar) ? Math.max(0, Math.min(24, ShellConfig.barRadius)) : 0
+    readonly property int frameMarginExtra: (ShellConfig.screenFrame && !ShellConfig.frameFusesBar) ? ShellConfig.frameT : 0
+    readonly property real marginTop: (isTop || isVertical) ? ((isVertical ? ShellConfig.effectiveSideMargin : ShellConfig.effectiveEdgeMargin) + frameMarginExtra) : 0
+    readonly property real marginBottom: (isBottom || isVertical) ? ((isVertical ? ShellConfig.effectiveSideMargin : ShellConfig.effectiveEdgeMargin) + frameMarginExtra) : 0
+    readonly property real marginLeft: (isLeft || !isVertical) ? ((isVertical ? ShellConfig.effectiveEdgeMargin : ShellConfig.effectiveSideMargin) + frameMarginExtra) : 0
+    readonly property real marginRight: (isRight || !isVertical) ? ((isVertical ? ShellConfig.effectiveEdgeMargin : ShellConfig.effectiveSideMargin) + frameMarginExtra) : 0
 
     readonly property real barSpanW: Math.max(1, barWindow.width - marginLeft - marginRight)
     readonly property real barSpanH: Math.max(1, barWindow.height - marginTop - marginBottom)
@@ -52,7 +53,6 @@ PanelWindow {
     readonly property bool anyPopupOpen: Popups.activePopout !== null && Popups.activePopout.barWindow === barWindow
     readonly property bool _anyPopupVisible: {
         const list = [
-            powerPopupLoader.item,
             calendarPopupLoader.item,
             mediaPopupLoader.item,
             audioPopupLoader.item,
@@ -122,7 +122,6 @@ PanelWindow {
         barWindow: barWindow
     }
 
-    readonly property var _powerPopup: powerPopupLoader.item
     readonly property var _trayMenuPopup: trayMenuLoader.item
 
     function ensurePopup(name) {
@@ -133,7 +132,6 @@ PanelWindow {
         else if (name === "audio") loader = audioPopupLoader;
         else if (name === "bluetooth") loader = bluetoothPopupLoader;
         else if (name === "network") loader = networkPopupLoader;
-        else if (name === "power") loader = powerPopupLoader;
         else if (name === "tray-menu") loader = trayMenuLoader;
         if (!loader) return null;
         if (!loader.active) loader.active = true;
@@ -161,7 +159,6 @@ PanelWindow {
                 audioPopupLoader,
                 bluetoothPopupLoader,
                 networkPopupLoader,
-                powerPopupLoader,
                 trayMenuLoader
             ];
             for (let i = 0; i < loaders.length; ++i) {
@@ -189,7 +186,6 @@ PanelWindow {
         Popups.registerLazyPanel("audio", barWindow, function() { return barWindow.ensurePopup("audio"); });
         Popups.registerLazyPanel("bluetooth", barWindow, function() { return barWindow.ensurePopup("bluetooth"); });
         Popups.registerLazyPanel("network", barWindow, function() { return barWindow.ensurePopup("network"); });
-        Popups.registerLazyPanel("power", barWindow, function() { return barWindow.ensurePopup("power"); });
     }
 
     Component.onDestruction: {
@@ -198,12 +194,10 @@ PanelWindow {
         Popups.unregisterLazyPanel("audio", barWindow);
         Popups.unregisterLazyPanel("bluetooth", barWindow);
         Popups.unregisterLazyPanel("network", barWindow);
-        Popups.unregisterLazyPanel("power", barWindow);
     }
 
     readonly property bool anyFusedPopupActive: {
         const list = [
-            powerPopupLoader.item,
             calendarPopupLoader.item,
             mediaPopupLoader.item,
             audioPopupLoader.item,
@@ -220,6 +214,8 @@ PanelWindow {
     }
 
     readonly property color _glassFill: unifiedGlassBg.layer.enabled ? Colors.shellBg : Colors.alpha(Colors.shellBg, ShellConfig.barOpacity)
+    readonly property color powerRed: Colors.mix("#e5534b", Colors.critical, 0.15)
+    readonly property color powerRedHover: Colors.mix(powerRed, Colors.fg, 0.22)
     readonly property int hwIconSize: Math.max(12, Math.min(24, ShellConfig.trayIconSize - 3))
     readonly property int hwGlyphSize: Math.max(11, Math.min(22, ShellConfig.trayIconSize - 5))
 
@@ -240,6 +236,36 @@ PanelWindow {
     readonly property real _fW: barWindow.barSpanW
     readonly property real _fVH: barWindow.barSpanH
     readonly property real _fArcR: barWindow._fR > 0 ? (barWindow._fR + barWindow._fHalfB) : 0
+
+    // Caelestia enclosing screen-frame geometry (shared single-pass glass + inner border)
+    readonly property bool showScreenFrame: ShellConfig.screenFrame && ShellConfig.frameT > 0
+    readonly property real sfInX: ShellConfig.frameInsetLeft
+    readonly property real sfInY: ShellConfig.frameInsetTop
+    readonly property real sfInW: Math.max(2, barWindow.width - ShellConfig.frameInsetLeft - ShellConfig.frameInsetRight)
+    readonly property real sfInH: Math.max(2, barWindow.height - ShellConfig.frameInsetTop - ShellConfig.frameInsetBottom)
+    readonly property real sfInR: Math.max(0, Math.min(24, ShellConfig.barRadius, Math.min(sfInW, sfInH) * 0.25))
+    readonly property real sfB: Metrics.borderSize
+    readonly property real sfHalfB: sfB * 0.5
+    readonly property real sfStrokeX: sfInX - sfHalfB
+    readonly property real sfStrokeY: sfInY - sfHalfB
+    readonly property real sfStrokeW: sfInW + sfB
+    readonly property real sfStrokeH: sfInH + sfB
+    readonly property real sfStrokeR: sfInR > 0 ? (sfInR + sfHalfB) : 0
+
+    // Hyprland-style drop shadow behind bar & popups
+    DropShadow {
+        id: barShadowEffect
+        anchors.fill: unifiedGlassBg
+        z: 0
+        visible: ShellConfig.barShadow && ShellConfig.barShadowRange > 0
+        source: visible ? unifiedGlassBg : null
+        horizontalOffset: barWindow.isLeft ? 3 : (barWindow.isRight ? -3 : 0)
+        verticalOffset: barWindow.isBottom ? -3 : (barWindow.isTop ? 3 : 0)
+        radius: ShellConfig.barShadowRange
+        samples: Math.min(33, Math.max(9, ShellConfig.barShadowRange * 2 + 1))
+        color: "#dd0b0e10"
+        transparentBorder: true
+    }
 
     // Unified single-pass translucent glass layer shared by Bar + fused Bar popups
     Item {
@@ -263,7 +289,7 @@ PanelWindow {
 
                 Shape {
                     id: flushShapeTop
-                    visible: barWindow.isFlush && barWindow.isTop
+                    visible: barWindow.isFlush && !ShellConfig.frameFusesBar && barWindow.isTop
                     preferredRendererType: Shape.CurveRenderer
                     anchors.fill: parent
 
@@ -294,7 +320,7 @@ PanelWindow {
 
                 Shape {
                     id: flushShapeBottom
-                    visible: barWindow.isFlush && barWindow.isBottom
+                    visible: barWindow.isFlush && !ShellConfig.frameFusesBar && barWindow.isBottom
                     preferredRendererType: Shape.CurveRenderer
                     anchors.fill: parent
 
@@ -325,7 +351,7 @@ PanelWindow {
 
                 Shape {
                     id: flushShapeLeft
-                    visible: barWindow.isFlush && barWindow.isLeft
+                    visible: barWindow.isFlush && !ShellConfig.frameFusesBar && barWindow.isLeft
                     preferredRendererType: Shape.CurveRenderer
                     anchors.fill: parent
 
@@ -356,7 +382,7 @@ PanelWindow {
 
                 Shape {
                     id: flushShapeRight
-                    visible: barWindow.isFlush && barWindow.isRight
+                    visible: barWindow.isFlush && !ShellConfig.frameFusesBar && barWindow.isRight
                     preferredRendererType: Shape.CurveRenderer
                     anchors.fill: parent
 
@@ -383,6 +409,83 @@ PanelWindow {
                         PathLine { x: barWindow._fH + barWindow._fR; y: barWindow._fR > 0 ? (barWindow._fVH + barWindow._fHalfB) : barWindow._fVH }
                         PathLine { x: barWindow._fH + barWindow._fR; y: barWindow._fR > 0 ? -barWindow._fHalfB : 0 }
                     }
+                }
+            }
+
+            // Caelestia enclosing screen-frame fill (outer screen rect minus rounded inner window cutout)
+            Shape {
+                id: screenFrameFillRounded
+                visible: barWindow.showScreenFrame && barWindow.sfInR > 0
+                preferredRendererType: Shape.CurveRenderer
+                anchors.fill: parent
+
+                ShapePath {
+                    fillRule: ShapePath.OddEvenFill
+                    strokeColor: "transparent"
+                    fillColor: barWindow._glassFill
+
+                    startX: 0
+                    startY: 0
+                    PathLine { x: barWindow.width; y: 0 }
+                    PathLine { x: barWindow.width; y: barWindow.height }
+                    PathLine { x: 0; y: barWindow.height }
+                    PathLine { x: 0; y: 0 }
+
+                    PathMove { x: barWindow.sfInX + barWindow.sfInR; y: barWindow.sfInY }
+                    PathLine { x: barWindow.sfInX + barWindow.sfInW - barWindow.sfInR; y: barWindow.sfInY }
+                    PathArc {
+                        x: barWindow.sfInX + barWindow.sfInW
+                        y: barWindow.sfInY + barWindow.sfInR
+                        radiusX: barWindow.sfInR; radiusY: barWindow.sfInR
+                        direction: PathArc.Clockwise
+                    }
+                    PathLine { x: barWindow.sfInX + barWindow.sfInW; y: barWindow.sfInY + barWindow.sfInH - barWindow.sfInR }
+                    PathArc {
+                        x: barWindow.sfInX + barWindow.sfInW - barWindow.sfInR
+                        y: barWindow.sfInY + barWindow.sfInH
+                        radiusX: barWindow.sfInR; radiusY: barWindow.sfInR
+                        direction: PathArc.Clockwise
+                    }
+                    PathLine { x: barWindow.sfInX + barWindow.sfInR; y: barWindow.sfInY + barWindow.sfInH }
+                    PathArc {
+                        x: barWindow.sfInX
+                        y: barWindow.sfInY + barWindow.sfInH - barWindow.sfInR
+                        radiusX: barWindow.sfInR; radiusY: barWindow.sfInR
+                        direction: PathArc.Clockwise
+                    }
+                    PathLine { x: barWindow.sfInX; y: barWindow.sfInY + barWindow.sfInR }
+                    PathArc {
+                        x: barWindow.sfInX + barWindow.sfInR
+                        y: barWindow.sfInY
+                        radiusX: barWindow.sfInR; radiusY: barWindow.sfInR
+                        direction: PathArc.Clockwise
+                    }
+                }
+            }
+
+            Shape {
+                id: screenFrameFillSharp
+                visible: barWindow.showScreenFrame && barWindow.sfInR <= 0
+                preferredRendererType: Shape.CurveRenderer
+                anchors.fill: parent
+
+                ShapePath {
+                    fillRule: ShapePath.OddEvenFill
+                    strokeColor: "transparent"
+                    fillColor: barWindow._glassFill
+
+                    startX: 0
+                    startY: 0
+                    PathLine { x: barWindow.width; y: 0 }
+                    PathLine { x: barWindow.width; y: barWindow.height }
+                    PathLine { x: 0; y: barWindow.height }
+                    PathLine { x: 0; y: 0 }
+
+                    PathMove { x: barWindow.sfInX; y: barWindow.sfInY }
+                    PathLine { x: barWindow.sfInX + barWindow.sfInW; y: barWindow.sfInY }
+                    PathLine { x: barWindow.sfInX + barWindow.sfInW; y: barWindow.sfInY + barWindow.sfInH }
+                    PathLine { x: barWindow.sfInX; y: barWindow.sfInY + barWindow.sfInH }
+                    PathLine { x: barWindow.sfInX; y: barWindow.sfInY }
                 }
             }
 
@@ -491,7 +594,7 @@ PanelWindow {
                 clip: true
 
                 Shape {
-                    visible: barWindow.isFlush && barWindow.isTop
+                    visible: barWindow.isFlush && !ShellConfig.frameFusesBar && barWindow.isTop
                     preferredRendererType: Shape.CurveRenderer
                     anchors.fill: parent
 
@@ -523,7 +626,7 @@ PanelWindow {
                 }
 
                 Shape {
-                    visible: barWindow.isFlush && barWindow.isBottom
+                    visible: barWindow.isFlush && !ShellConfig.frameFusesBar && barWindow.isBottom
                     preferredRendererType: Shape.CurveRenderer
                     anchors.fill: parent
 
@@ -555,7 +658,7 @@ PanelWindow {
                 }
 
                 Shape {
-                    visible: barWindow.isFlush && barWindow.isLeft
+                    visible: barWindow.isFlush && !ShellConfig.frameFusesBar && barWindow.isLeft
                     preferredRendererType: Shape.CurveRenderer
                     anchors.fill: parent
 
@@ -587,7 +690,7 @@ PanelWindow {
                 }
 
                 Shape {
-                    visible: barWindow.isFlush && barWindow.isRight
+                    visible: barWindow.isFlush && !ShellConfig.frameFusesBar && barWindow.isRight
                     preferredRendererType: Shape.CurveRenderer
                     anchors.fill: parent
 
@@ -616,6 +719,73 @@ PanelWindow {
                             direction: PathArc.Clockwise
                         }
                     }
+                }
+            }
+
+            // Caelestia enclosing screen-frame inner border
+            Shape {
+                id: screenFrameBorderRounded
+                visible: barWindow.showScreenFrame && barWindow.sfB > 0 && barWindow.sfStrokeR > 0
+                preferredRendererType: Shape.CurveRenderer
+                anchors.fill: parent
+
+                ShapePath {
+                    fillColor: "transparent"
+                    strokeColor: Colors.border
+                    strokeWidth: barWindow.sfB
+                    joinStyle: ShapePath.RoundJoin
+
+                    startX: barWindow.sfStrokeX + barWindow.sfStrokeR
+                    startY: barWindow.sfStrokeY
+                    PathLine { x: barWindow.sfStrokeX + barWindow.sfStrokeW - barWindow.sfStrokeR; y: barWindow.sfStrokeY }
+                    PathArc {
+                        x: barWindow.sfStrokeX + barWindow.sfStrokeW
+                        y: barWindow.sfStrokeY + barWindow.sfStrokeR
+                        radiusX: barWindow.sfStrokeR; radiusY: barWindow.sfStrokeR
+                        direction: PathArc.Clockwise
+                    }
+                    PathLine { x: barWindow.sfStrokeX + barWindow.sfStrokeW; y: barWindow.sfStrokeY + barWindow.sfStrokeH - barWindow.sfStrokeR }
+                    PathArc {
+                        x: barWindow.sfStrokeX + barWindow.sfStrokeW - barWindow.sfStrokeR
+                        y: barWindow.sfStrokeY + barWindow.sfStrokeH
+                        radiusX: barWindow.sfStrokeR; radiusY: barWindow.sfStrokeR
+                        direction: PathArc.Clockwise
+                    }
+                    PathLine { x: barWindow.sfStrokeX + barWindow.sfStrokeR; y: barWindow.sfStrokeY + barWindow.sfStrokeH }
+                    PathArc {
+                        x: barWindow.sfStrokeX
+                        y: barWindow.sfStrokeY + barWindow.sfStrokeH - barWindow.sfStrokeR
+                        radiusX: barWindow.sfStrokeR; radiusY: barWindow.sfStrokeR
+                        direction: PathArc.Clockwise
+                    }
+                    PathLine { x: barWindow.sfStrokeX; y: barWindow.sfStrokeY + barWindow.sfStrokeR }
+                    PathArc {
+                        x: barWindow.sfStrokeX + barWindow.sfStrokeR
+                        y: barWindow.sfStrokeY
+                        radiusX: barWindow.sfStrokeR; radiusY: barWindow.sfStrokeR
+                        direction: PathArc.Clockwise
+                    }
+                }
+            }
+
+            Shape {
+                id: screenFrameBorderSharp
+                visible: barWindow.showScreenFrame && barWindow.sfB > 0 && barWindow.sfStrokeR <= 0
+                preferredRendererType: Shape.CurveRenderer
+                anchors.fill: parent
+
+                ShapePath {
+                    fillColor: "transparent"
+                    strokeColor: Colors.border
+                    strokeWidth: barWindow.sfB
+                    joinStyle: ShapePath.MiterJoin
+
+                    startX: barWindow.sfStrokeX
+                    startY: barWindow.sfStrokeY
+                    PathLine { x: barWindow.sfStrokeX + barWindow.sfStrokeW; y: barWindow.sfStrokeY }
+                    PathLine { x: barWindow.sfStrokeX + barWindow.sfStrokeW; y: barWindow.sfStrokeY + barWindow.sfStrokeH }
+                    PathLine { x: barWindow.sfStrokeX; y: barWindow.sfStrokeY + barWindow.sfStrokeH }
+                    PathLine { x: barWindow.sfStrokeX; y: barWindow.sfStrokeY }
                 }
             }
 
@@ -746,8 +916,8 @@ PanelWindow {
         color: "transparent"
         border.width: 0
         radius: (barWindow.isFlush || barWindow.isIslands) ? 0 : Metrics.radius
-        bottomLeftRadius: (barWindow.isTop && !barWindow.isIslands && !barWindow.isFlush && ShellConfig.effectivePopupFuse && barWindow._powerPopup && (barWindow._powerPopup.open || barWindow._powerPopup.animProg > 0.001)) ? 0 : radius
-        topLeftRadius: (barWindow.isBottom && !barWindow.isIslands && !barWindow.isFlush && ShellConfig.effectivePopupFuse && barWindow._powerPopup && (barWindow._powerPopup.open || barWindow._powerPopup.animProg > 0.001)) ? 0 : radius
+        bottomLeftRadius: radius
+        topLeftRadius: radius
 
         // ==================== HORIZONTAL BAR CONTENT ====================
         Item {
@@ -853,32 +1023,26 @@ PanelWindow {
                 onClicked: Popups.closeAll()
             }
 
-            // Left: distro + workspaces
+            // Left: unclickable Arch logo + workspaces
             RowLayout {
                 id: leftRow
                 anchors.left: parent.left
                 anchors.verticalCenter: parent.verticalCenter
-                anchors.leftMargin: Metrics.borderSize + 2
-                spacing: 6
+                anchors.leftMargin: ShellConfig.frameFusesBar ? ShellConfig.frameT : (Metrics.borderSize + 4)
+                spacing: 2
 
                 Item {
                     id: archSlot
-                    implicitWidth: distro.implicitWidth + 10 + 4
+                    implicitWidth: distro.implicitWidth + 4
                     Layout.fillHeight: true
                     Text {
                         id: distro
-                        x: 10
+                        x: 2
                         anchors.verticalCenter: parent.verticalCenter
                         text: "\uDB82\uDCC7"   // nf-md-arch (U+F08C7)
                         font.family: Metrics.fontMain
-                        font.pixelSize: Math.min(28, Metrics.barHeight - Metrics.borderSize * 2 - 4)
+                        font.pixelSize: Math.min(25, Metrics.barHeight - Metrics.borderSize * 2 - 6)
                         color: Colors.accent
-                    }
-
-                    MouseArea {
-                        anchors.fill: parent
-                        cursorShape: Qt.PointingHandCursor
-                        onClicked: barWindow.togglePopup("power")
                     }
                 }
 
@@ -945,7 +1109,7 @@ PanelWindow {
                 visible: ShellConfig.showTray
                 anchors.right: parent.right
                 anchors.verticalCenter: parent.verticalCenter
-                anchors.rightMargin: Metrics.borderSize + 8
+                anchors.rightMargin: ShellConfig.frameFusesBar ? Math.max(2, ShellConfig.frameT - 2) : (Metrics.borderSize + 6)
                 spacing: ShellConfig.traySpacing
 
                 BarIconSlot {
@@ -1019,6 +1183,35 @@ PanelWindow {
                     onHoverChanged: function(isHovered) {
                         if (isHovered) barTooltip.show(batterySlot, tooltipText);
                         else barTooltip.hide(batterySlot);
+                    }
+                }
+
+                BarIconSlot {
+                    id: notificationSlot
+                    visible: Notifications.unreadCount > 0 || Notifications.dnd
+                    text: Notifications.barIcon
+                    iconSize: barWindow.hwIconSize
+                    fontSize: barWindow.hwGlyphSize
+                    iconStyle: ShellConfig.trayStyle
+                    dimmed: Notifications.dnd
+                    tooltipText: Notifications.barTooltip
+                    onHoverChanged: function(isHovered) {
+                        if (isHovered) barTooltip.show(notificationSlot, tooltipText);
+                        else barTooltip.hide(notificationSlot);
+                    }
+                    onClicked: Notifications.toggleDrawer()
+                    onRightClicked: Notifications.toggleDnd()
+
+                    Rectangle {
+                        visible: !Notifications.dnd && Notifications.unreadCount > 0
+                        width: 6
+                        height: 6
+                        radius: 3
+                        color: Colors.accent
+                        anchors.top: parent.top
+                        anchors.right: parent.right
+                        anchors.topMargin: 7
+                        anchors.rightMargin: 4
                     }
                 }
 
@@ -1132,6 +1325,30 @@ PanelWindow {
                         }
                     }
                 }
+
+                BarIconSlot {
+                    id: powerSlot
+                    text: "\uDB81\uDC25"
+                    iconSize: barWindow.hwIconSize
+                    fontSize: barWindow.hwGlyphSize + 2
+                    iconStyle: ShellConfig.trayStyle
+                    customColor: (ShellConfig.powerButtonStyle === "red") ? barWindow.powerRed : "transparent"
+                    customHoverColor: (ShellConfig.powerButtonStyle === "red") ? barWindow.powerRedHover : "transparent"
+                    tooltipText: "Power Menu (Super+Shift+P)"
+                    onHoverChanged: function(isHovered) {
+                        if (isHovered) barTooltip.show(powerSlot, tooltipText);
+                        else barTooltip.hide(powerSlot);
+                    }
+                    onClicked: {
+                        barTooltip.hideImmediately();
+                        Popups.closeAll();
+                        Quickshell.execDetached(["bash", "-c", "pkill -x wlogout || wlogout -b 5"]);
+                    }
+                    onRightClicked: {
+                        barTooltip.hideImmediately();
+                        Quickshell.execDetached([Quickshell.env("HOME") + "/Shared/Projects/hyprdeck/scripts/hyprdeck-settings", "--open"]);
+                    }
+                }
             }
         }
 
@@ -1145,33 +1362,27 @@ PanelWindow {
                 onClicked: Popups.closeAll()
             }
 
-            // Top: Arch logo + Workspaces
+            // Top: unclickable Arch logo + Workspaces
             Column {
                 id: topColV
                 anchors.top: parent.top
-                anchors.topMargin: Metrics.borderSize + 8
+                anchors.topMargin: Metrics.borderSize + 8 + (ShellConfig.frameFusesBar ? ShellConfig.frameT : 0)
                 anchors.horizontalCenter: parent.horizontalCenter
-                spacing: 8
+                spacing: 4
 
                 Item {
                     id: archSlotV
                     anchors.horizontalCenter: parent.horizontalCenter
                     width: Metrics.barHeight - 4
-                    height: distroV.implicitHeight + 6
+                    height: distroV.implicitHeight + 2
 
                     Text {
                         id: distroV
                         anchors.centerIn: parent
                         text: "\uDB82\uDCC7"
                         font.family: Metrics.fontMain
-                        font.pixelSize: 24
+                        font.pixelSize: 22
                         color: Colors.accent
-                    }
-
-                    MouseArea {
-                        anchors.fill: parent
-                        cursorShape: Qt.PointingHandCursor
-                        onClicked: barWindow.togglePopup("power")
                     }
                 }
 
@@ -1218,7 +1429,7 @@ PanelWindow {
             Column {
                 id: bottomColV
                 anchors.bottom: parent.bottom
-                anchors.bottomMargin: Metrics.borderSize + 8
+                anchors.bottomMargin: Metrics.borderSize + 8 + (ShellConfig.frameFusesBar ? ShellConfig.frameT : 0)
                 anchors.horizontalCenter: parent.horizontalCenter
                 spacing: 4
 
@@ -1337,6 +1548,38 @@ PanelWindow {
                     }
                 }
 
+                BarIconSlot {
+                    id: notificationSlotV
+                    visible: Notifications.unreadCount > 0 || Notifications.dnd
+                    anchors.horizontalCenter: parent.horizontalCenter
+                    implicitWidth: Metrics.barHeight - 4
+                    implicitHeight: Math.max(24, barWindow.hwIconSize + 10)
+                    text: Notifications.barIcon
+                    iconSize: barWindow.hwIconSize
+                    fontSize: barWindow.hwGlyphSize
+                    iconStyle: ShellConfig.trayStyle
+                    dimmed: Notifications.dnd
+                    tooltipText: Notifications.barTooltip
+                    onHoverChanged: function(isHovered) {
+                        if (isHovered) barTooltip.show(notificationSlotV, tooltipText);
+                        else barTooltip.hide(notificationSlotV);
+                    }
+                    onClicked: Notifications.toggleDrawer()
+                    onRightClicked: Notifications.toggleDnd()
+
+                    Rectangle {
+                        visible: !Notifications.dnd && Notifications.unreadCount > 0
+                        width: 6
+                        height: 6
+                        radius: 3
+                        color: Colors.accent
+                        anchors.top: parent.top
+                        anchors.right: parent.right
+                        anchors.topMargin: 5
+                        anchors.rightMargin: 4
+                    }
+                }
+
                 Column {
                     id: trayColumnV
                     visible: Tray.count > 0
@@ -1437,6 +1680,33 @@ PanelWindow {
                     }
                 }
                 }
+
+                BarIconSlot {
+                    id: powerSlotV
+                    anchors.horizontalCenter: parent.horizontalCenter
+                    implicitWidth: Metrics.barHeight - 4
+                    implicitHeight: Math.max(24, barWindow.hwIconSize + 10)
+                    text: "\uDB81\uDC25"
+                    iconSize: barWindow.hwIconSize
+                    fontSize: barWindow.hwGlyphSize + 2
+                    iconStyle: ShellConfig.trayStyle
+                    customColor: (ShellConfig.powerButtonStyle === "red") ? barWindow.powerRed : "transparent"
+                    customHoverColor: (ShellConfig.powerButtonStyle === "red") ? barWindow.powerRedHover : "transparent"
+                    tooltipText: "Power Menu (Super+Shift+P)"
+                    onHoverChanged: function(isHovered) {
+                        if (isHovered) barTooltip.show(powerSlotV, tooltipText);
+                        else barTooltip.hide(powerSlotV);
+                    }
+                    onClicked: {
+                        barTooltip.hideImmediately();
+                        Popups.closeAll();
+                        Quickshell.execDetached(["bash", "-c", "pkill -x wlogout || wlogout -b 5"]);
+                    }
+                    onRightClicked: {
+                        barTooltip.hideImmediately();
+                        Quickshell.execDetached([Quickshell.env("HOME") + "/Shared/Projects/hyprdeck/scripts/hyprdeck-settings", "--open"]);
+                    }
+                }
             }
         }
     }
@@ -1523,22 +1793,6 @@ PanelWindow {
                 p.strokeHost = popupStrokeHost;
                 p.fillLayerMode = true;
                 p.anchorItem = Qt.binding(function() { return barWindow.isVertical ? networkSlotV : networkSlot; });
-            }
-        }
-
-        Loader {
-            id: powerPopupLoader
-            anchors.fill: parent
-            asynchronous: false
-            active: false
-            source: "PowerMenuCard.qml"
-            onLoaded: {
-                const p = powerPopupLoader.item;
-                p.barWindow = barWindow;
-                p.fillHost = popupFillHost;
-                p.strokeHost = popupStrokeHost;
-                p.fillLayerMode = true;
-                p.anchorItem = Qt.binding(function() { return barWindow.isVertical ? archSlotV : archSlot; });
             }
         }
 
