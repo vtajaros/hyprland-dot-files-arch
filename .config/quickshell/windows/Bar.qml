@@ -1342,7 +1342,7 @@ PanelWindow {
                     onClicked: {
                         barTooltip.hideImmediately();
                         Popups.closeAll();
-                        Quickshell.execDetached(["bash", "-c", "pkill -x wlogout || wlogout -b 5"]);
+                        Quickshell.execDetached(["bash", "-c", "pkill -x wlogout || wlogout -b 4 -L 260 -R 260 -T 380 -B 380 -c 0 -r 0"]);
                     }
                     onRightClicked: {
                         barTooltip.hideImmediately();
@@ -1700,7 +1700,7 @@ PanelWindow {
                     onClicked: {
                         barTooltip.hideImmediately();
                         Popups.closeAll();
-                        Quickshell.execDetached(["bash", "-c", "pkill -x wlogout || wlogout -b 5"]);
+                        Quickshell.execDetached(["bash", "-c", "pkill -x wlogout || wlogout -b 4 -L 260 -R 260 -T 380 -B 380 -c 0 -r 0"]);
                     }
                     onRightClicked: {
                         barTooltip.hideImmediately();

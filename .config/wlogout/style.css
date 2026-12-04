@@ -2,7 +2,7 @@
  * wlogout Style (~/.config/wlogout/style.css)
  * Theme: Sumi Ink & Washi Parchment / Matugen Dynamic Aesthetic
  * ============================================================================= */
-@import "/home/delata/.config/waybar/colors.css";
+@import "/home/delata/.cache/matugen/gtk-colors.css";
 
 * {
     background-image: none;
@@ -10,12 +10,12 @@
 }
 
 window {
-    background-color: transparent;
+    background-color: rgba(9, 11, 14, 0.55);
 }
 
 window#wlogout-backdrop,
 #wlogout-backdrop {
-    background-color: rgba(9, 11, 14, 0.58);
+    background-color: rgba(9, 11, 14, 0.55);
 }
 
 window#wlogout-dialog,
@@ -24,25 +24,28 @@ window#wlogout-dialog,
 }
 
 button {
-    border-radius: 16px;
-    border: 2px solid alpha(@secondary, 0.25);
+    border-radius: 22px;
+    border: 1.5px solid alpha(@secondary, 0.28);
     color: @fg;
-    background-color: alpha(@surface, 0.75);
+    background-color: alpha(@surface, 0.55);
     background-repeat: no-repeat;
     background-position: center 38%;
     background-size: 64px;
     font-family: "JetBrainsMono Nerd Font", monospace;
-    font-size: 15px;
+    font-size: 14px;
     font-weight: 600;
-    margin: 45px 12px;
+    margin: 0px 20px;
+    min-width: 180px;
+    min-height: 180px;
     transition: all 0.2s cubic-bezier(0.165, 0.84, 0.44, 1);
 }
 
+button:hover,
 button:focus,
 button.selected,
 button:active {
-    background-color: alpha(@accent, 0.28);
-    border-color: @accent;
+    background-color: alpha(@accent, 0.30);
+    border-color: alpha(@accent, 0.85);
     color: #ffffff;
     outline-style: none;
     box-shadow: none;

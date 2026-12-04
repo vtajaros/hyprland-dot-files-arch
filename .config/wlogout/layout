@@ -11,12 +11,6 @@
     "keybind" : "e"
 }
 {
-    "label" : "suspend",
-    "action" : "systemctl suspend",
-    "text" : "Suspend",
-    "keybind" : "u"
-}
-{
     "label" : "reboot",
     "action" : "/home/delata/.local/bin/system-power reboot",
     "text" : "Restart",

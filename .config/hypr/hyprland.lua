@@ -244,6 +244,7 @@ hl.bind(mainMod .. " + F3",             hl.dsp.exec_cmd("/home/delata/.local/bin
 hl.bind(mainMod .. " + B",              hl.dsp.exec_cmd("blueman-manager"))
 hl.bind(mainMod .. " + SHIFT + B",      hl.dsp.exec_cmd("systemctl --user restart quickshell.service"))
 hl.bind(mainMod .. " + V",              hl.dsp.exec_cmd("quickshell ipc call popups toggle audio"))
+hl.bind(mainMod .. " + M",              hl.dsp.exec_cmd("quickshell ipc call popups toggle media"))
 
 -- Screenshots & Recording
 hl.bind("Print",                        hl.dsp.exec_cmd("/home/delata/.local/bin/screenshot-capture fullscreen"))
@@ -256,13 +257,14 @@ hl.bind(mainMod .. ' + SHIFT + S',      hl.dsp.exec_cmd("/home/delata/.local/bin
 hl.bind(mainMod .. " + SHIFT + R",      hl.dsp.exec_cmd("/home/delata/.local/bin/spectacle-hypr -R r"))
 hl.bind(mainMod .. " + CTRL + R",       hl.dsp.exec_cmd("/home/delata/.local/bin/spectacle-hypr -R s"))
 hl.bind(mainMod .. " + ALT + R",        hl.dsp.exec_cmd("/home/delata/.local/bin/spectacle-hypr --stop-recording"))
-hl.bind(mainMod .. " + F1",             hl.dsp.exec_cmd("quickshell ipc call screenshots toggle"))
+hl.bind(mainMod .. " + C",              hl.dsp.exec_cmd("quickshell ipc call screenshots toggle"))
+hl.bind(mainMod .. " + N",              hl.dsp.exec_cmd("quickshell ipc call notifications toggle"))
 
 -- Session Management
 hl.bind(mainMod .. " + SHIFT + L",      hl.dsp.exec_cmd("hyprlock"))
 hl.bind("XF86ScreenSaver",              hl.dsp.exec_cmd("hyprlock"))
-hl.bind(mainMod .. " + SHIFT + P",      hl.dsp.exec_cmd("pkill -x wlogout || wlogout -b 5"))
-hl.bind("CTRL + ALT + Delete",          hl.dsp.exec_cmd("pkill -x wlogout || wlogout -b 5"))
+hl.bind(mainMod .. " + SHIFT + P",      hl.dsp.exec_cmd("pkill -x wlogout || wlogout -b 4 -L 260 -R 260 -T 380 -B 380 -c 0 -r 0"))
+hl.bind("CTRL + ALT + Delete",          hl.dsp.exec_cmd("pkill -x wlogout || wlogout -b 4 -L 260 -R 260 -T 380 -B 380 -c 0 -r 0"))
 
 -- Window Management
 hl.bind(mainMod .. " + X",              hl.dsp.window.close())
@@ -510,8 +512,8 @@ hl.layer_rule({ animation = "fade", blur = true, ignore_alpha = 0.2, match = { n
 
 -- Power Menu (wlogout) & Backdrop layer rules:
 -- Both backdrop and power buttons fade in and out smoothly in place
-hl.layer_rule({ animation = "fade", match = { namespace = "^wlogout-backdrop$" } })
-hl.layer_rule({ animation = "fade", match = { namespace = "^logout_dialog$" } })
+hl.layer_rule({ animation = "fade", blur = true, ignore_alpha = 0.2, match = { namespace = "^wlogout-backdrop$" } })
+hl.layer_rule({ animation = "fade", blur = true, ignore_alpha = 0.2, match = { namespace = "^logout_dialog$" } })
 
 -- Quickshell Bar & Popup layer rules:
 hl.layer_rule({ blur = true, ignore_alpha = 0.3, match = { namespace = "^qs-bar$" } })
