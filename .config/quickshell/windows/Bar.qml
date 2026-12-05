@@ -1194,6 +1194,7 @@ PanelWindow {
                     fontSize: barWindow.hwGlyphSize
                     iconStyle: ShellConfig.trayStyle
                     dimmed: Notifications.dnd
+                    showBadge: !Notifications.dnd && Notifications.unreadCount > 0
                     tooltipText: Notifications.barTooltip
                     onHoverChanged: function(isHovered) {
                         if (isHovered) barTooltip.show(notificationSlot, tooltipText);
@@ -1201,18 +1202,6 @@ PanelWindow {
                     }
                     onClicked: Notifications.toggleDrawer()
                     onRightClicked: Notifications.toggleDnd()
-
-                    Rectangle {
-                        visible: !Notifications.dnd && Notifications.unreadCount > 0
-                        width: 6
-                        height: 6
-                        radius: 3
-                        color: Colors.accent
-                        anchors.top: parent.top
-                        anchors.right: parent.right
-                        anchors.topMargin: 7
-                        anchors.rightMargin: 4
-                    }
                 }
 
                 Item {
@@ -1559,6 +1548,7 @@ PanelWindow {
                     fontSize: barWindow.hwGlyphSize
                     iconStyle: ShellConfig.trayStyle
                     dimmed: Notifications.dnd
+                    showBadge: !Notifications.dnd && Notifications.unreadCount > 0
                     tooltipText: Notifications.barTooltip
                     onHoverChanged: function(isHovered) {
                         if (isHovered) barTooltip.show(notificationSlotV, tooltipText);
@@ -1566,18 +1556,6 @@ PanelWindow {
                     }
                     onClicked: Notifications.toggleDrawer()
                     onRightClicked: Notifications.toggleDnd()
-
-                    Rectangle {
-                        visible: !Notifications.dnd && Notifications.unreadCount > 0
-                        width: 6
-                        height: 6
-                        radius: 3
-                        color: Colors.accent
-                        anchors.top: parent.top
-                        anchors.right: parent.right
-                        anchors.topMargin: 5
-                        anchors.rightMargin: 4
-                    }
                 }
 
                 Column {

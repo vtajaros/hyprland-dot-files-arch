@@ -28,7 +28,7 @@ Singleton {
     property bool _historyLoaded: false
 
     readonly property bool hasActive: activeModel.count > 0
-    readonly property string barIcon: root.dnd ? "󰂛" : (root.unreadCount > 0 ? "󱅫" : "󰂚")
+    readonly property string barIcon: root.dnd ? "󰂛" : "󰂚"
     readonly property string barTooltip: {
         if (root.dnd) {
             return "Do Not Disturb" + (root.unreadCount > 0 ? " — " + root.unreadCount + " unread" : "");

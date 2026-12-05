@@ -71,6 +71,16 @@ A sleek, cohesive, and deeply customized desktop environment on Arch Linux featu
   - Asynchronous wallpaper scanning (`get-wallpapers.py`) with cache storage in `wallpapers.json`.
   - Bound to `Super + Shift + W`, with automatic `walker --dmenu` fallback (`wallpaper-picker.sh --rofi`).
 
+### 5b. Wallpaper Transition FX (`WallpaperFx.qml` + `wallpaper-fx.frag`)
+- **GPU ink-blot transition**: `windows/WallpaperFx.qml` mounts a click-through `qs-wallpaper-fx` layer (only while a transition runs) and drives `shaders/wallpaper-fx.frag` (compiled to `wallpaper-fx.v1.frag.qsb` with `qsb`) over `awww-daemon`. Controlled via `quickshell ipc call wallfx play|state|stats`.
+- **HD anti-aliased blots**: the colony front uses the smooth 16-bit arrival field plus native-resolution fbm noise and `fwidth()` anti-aliasing (no blocky 4px cells), with a glowing rim, trailing burn and micro-sparks.
+- **Stutter-free start**: a `FrameAnimation` clock renders 2 warm-up frames at `t=0`, clamps frame `dt` to 40 ms, and defers the underlying `awww` swap until `t >= 0.72`. `wallpaper-picker.sh` waits for `wallfx state == idle` and runs `matugen`/`magick` under `nice` before theme reloads.
+- **Native generators**: `scripts/wallpaper-fx-gen.cpp` (build via `make` in `scripts/`) produces spread/outline maps.
+
+### 5c. Quickshell Memory Optimizations
+- `quickshell.service` sets `MALLOC_CONF=thp:never,narenas:2,dirty_decay_ms:1000,muzzy_decay_ms:0` (jemalloc), cutting idle RSS from ~605 MB to ~316 MB (PSS ~402 -> ~154 MB).
+- OSD, screenshot flash/chip, notification popup and wallpaper-fx windows are lazy-mounted and unloaded when idle, so no idle GPU render threads/contexts remain.
+
 ### 6. Custom Power Menu (`wlogout`) with Dynamic Icon Theming & Arrow Navigation
 - **Custom-Patched Binary**: Located in `src/wlogout/` and installed to `~/.local/bin/wlogout`.
 - **Keyboard Arrow Navigation**: Full support for `Left` / `Right` / `Up` / `Down` and `Tab` / `Shift+Tab` with smooth cyclic wrap-around.
@@ -123,7 +133,8 @@ A sleek, cohesive, and deeply customized desktop environment on Arch Linux featu
 │   │   ├── components/     # UI primitives (Pill, PopupPanel, Marquee, BarIconSlot, TrayMenu, AudioVisualizer)
 │   │   ├── windows/        # LayerShell windows (Bar, PowerMenuCard, AudioCard, BluetoothCard, NetworkCard, CalendarCard, MediaCard, HksCard, OsdOverlay)
 │   │   ├── services/       # In-process PipeWire, Cava, BlueZ, NM, MPRIS, Power, Reminders, and Hyprland IPC services
-│   │   ├── scripts/        # fetch-album-art.py (album art fallback) & calendar-holidays helper
+│   │   ├── shaders/        # wallpaper-fx.frag + compiled .qsb (HD ink-blot transition)
+│   │   ├── scripts/        # fetch-album-art.py, calendar-holidays & wallpaper-fx-gen helpers
 │   │   └── wallpaper-carousel/ # Standalone 3D coverflow wallpaper carousel
 │   ├── rofi/               # Legacy Rofi menu archive (rofi uninstalled)
 │   ├── sounds/             # System lifecycle WAV assets, sounds.conf & generator script

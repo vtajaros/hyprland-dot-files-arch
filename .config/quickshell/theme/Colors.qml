@@ -16,6 +16,7 @@ Singleton {
     property color secondary: adapter.secondary
     property color warning: adapter.warning
     property color critical: adapter.critical
+    readonly property color notifRed: "#ef4444"
 
     function mix(c1, c2, ratio) {
         var a = Qt.color(c1);

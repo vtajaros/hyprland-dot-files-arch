@@ -57,12 +57,20 @@ PanelWindow {
 
     mask: Region {}
 
+    function startCaptureAnim() {
+        if (!Screenshots.latestItem || !Screenshots.latestItem.path) return;
+        root.activePath = root._encodeFileUrl(Screenshots.latestItem.path);
+        captureAnim.restart();
+    }
+
+    Component.onCompleted: {
+        if (Screenshots.captureSeq > 0) startCaptureAnim();
+    }
+
     Connections {
         target: Screenshots
         function onCaptureSeqChanged() {
-            if (!Screenshots.latestItem || !Screenshots.latestItem.path) return;
-            root.activePath = root._encodeFileUrl(Screenshots.latestItem.path);
-            captureAnim.restart();
+            root.startCaptureAnim();
         }
     }
 
@@ -148,7 +156,10 @@ PanelWindow {
         }
 
         ScriptAction {
-            script: root.animActive = false
+            script: {
+                root.animActive = false;
+                root.activePath = "";
+            }
         }
     }
 

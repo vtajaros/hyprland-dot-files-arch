@@ -20,6 +20,7 @@ Singleton {
     property int _consecutiveFailures: 0
     property bool _manualCheckPending: false
     property string _lastNotifiedState: ""
+    property bool _hasBeenOnline: false
 
     property bool wifiEnabled: true
     property var networks: []
@@ -137,9 +138,12 @@ Singleton {
             : (ssid || "Wi-Fi");
 
         if (newState === "online") {
-            iconName = kind === "ethernet" ? "network-wired" : "network-wireless";
-            title = "Internet Restored";
-            body = ifaceLabel + (latencyMs >= 0 ? (" • " + latencyMs + " ms") : " • Online");
+            if (_hasBeenOnline) {
+                iconName = kind === "ethernet" ? "network-wired" : "network-wireless";
+                title = "Internet Restored";
+                body = ifaceLabel + (latencyMs >= 0 ? (" • " + latencyMs + " ms") : " • Online");
+            }
+            _hasBeenOnline = true;
         } else if (newState === "limited") {
             iconName = "network-error";
             title = "No Internet Access";

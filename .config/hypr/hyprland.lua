@@ -64,6 +64,8 @@ hl.env("HYPRCURSOR_SIZE", "24")
 -- 4. AUTOSTART
 -- -----------------------------------------------------------------------------
 hl.on("hyprland.start", function()
+    -- Lock first: hyprlock covers the screen before wallpaper/bar load (no visible wallpaper->blur transition)
+    hl.exec_cmd("/home/delata/.local/bin/system-sound login-lock")
     hl.exec_cmd("dbus-update-activation-environment --systemd WAYLAND_DISPLAY XDG_CURRENT_DESKTOP XDG_SESSION_TYPE XDG_SESSION_DESKTOP QT_QPA_PLATFORMTHEME ELECTRON_OZONE_PLATFORM_HINT")
     hl.exec_cmd("input-remapper-control --command autoload")
     hl.exec_cmd("/usr/lib/polkit-kde-authentication-agent-1")
@@ -72,13 +74,12 @@ hl.on("hyprland.start", function()
     -- Native Quickshell NotificationServer handles org.freedesktop.Notifications
     -- hl.exec_cmd("dunst")
     hl.exec_cmd("hypridle")
-    hl.exec_cmd("awww-daemon")
-    hl.exec_cmd("/home/delata/.local/bin/wallpaper-picker.sh --restore")
+    hl.exec_cmd("sleep 2; awww-daemon")
+    hl.exec_cmd("sleep 2.5; /home/delata/.local/bin/wallpaper-picker.sh --restore")
     -- hl.exec_cmd("nm-applet --indicator")  -- Tray icon removed to prevent duplicate with native Waybar network module
     -- hl.exec_cmd("blueman-applet")  -- Tray icon removed to prevent duplicate with native Waybar bluetooth module
     hl.exec_cmd("/home/delata/.local/bin/bt-autoconnect.sh")
     hl.exec_cmd("/home/delata/.local/bin/system-sound startup")
-    hl.exec_cmd("/home/delata/.local/bin/system-sound login-lock")
 end)
 
 -- -----------------------------------------------------------------------------
@@ -197,7 +198,11 @@ hl.animation({ leaf = "layersIn",      enabled = true, speed = 4,    bezier = "e
 hl.animation({ leaf = "layersOut",     enabled = true, speed = 8,    bezier = "easeInOutCubic", style = "slide" })
 hl.animation({ leaf = "fadeLayersIn",  enabled = true, speed = 1.79, bezier = "almostLinear" })
 hl.animation({ leaf = "fadeLayersOut", enabled = true, speed = 1.8,  bezier = "almostLinear" })
-hl.animation({ leaf = "workspaces",    enabled = true, speed = 4.2,  bezier = "easeOutQuint", style = "slide" })
+-- Workspace slide is disabled at startup (kills the "falling" first-launch slide), re-enabled shortly after.
+hl.animation({ leaf = "workspaces",    enabled = false, speed = 4.2,  bezier = "easeOutQuint", style = "slide" })
+hl.timer(function()
+    hl.animation({ leaf = "workspaces", enabled = true, speed = 4.2, bezier = "easeOutQuint", style = "slide" })
+end, { timeout = 4000, type = "oneshot" })
 
 -- -----------------------------------------------------------------------------
 -- 6. KEYBINDINGS (Ported from ~/.config/kglobalshortcutsrc)
@@ -238,7 +243,6 @@ hl.bind(mainMod .. " + Q",              hl.dsp.exec_cmd("firefox"))
 hl.bind(mainMod .. " + W",              hl.dsp.exec_cmd("dolphin"))
 hl.bind(mainMod .. " + SHIFT + W",      hl.dsp.exec_cmd("/home/delata/.local/bin/wallpaper-carousel"))
 hl.bind(mainMod .. " + E",              hl.dsp.exec_cmd("gnome-text-editor"))
-hl.bind(mainMod .. " + R",              hl.dsp.exec_cmd("antigravity"))
 hl.bind(mainMod .. " + F2",             hl.dsp.exec_cmd("obsidian"))
 hl.bind(mainMod .. " + F3",             hl.dsp.exec_cmd("/home/delata/.local/bin/toggle-input-remapper.sh"))
 hl.bind(mainMod .. " + B",              hl.dsp.exec_cmd("blueman-manager"))
@@ -518,6 +522,8 @@ hl.layer_rule({ animation = "fade", blur = true, ignore_alpha = 0.2, match = { n
 -- Quickshell Bar & Popup layer rules:
 hl.layer_rule({ blur = true, ignore_alpha = 0.3, match = { namespace = "^qs-bar$" } })
 -- Any new PopupPanel is covered automatically via the qs-popup- namespace prefix
+-- WallpaperFx overlay is mapped/unmapped per transition: skip the layer slide animation (caused a vertical shake)
+hl.layer_rule({ no_anim = true, match = { namespace = "^qs-wallpaper-fx$" } })
 hl.layer_rule({ blur = true, ignore_alpha = 0.3, no_anim = true, match = { namespace = "^qs-popup-.*$" } })
 hl.layer_rule({ blur = true, ignore_alpha = 0.3, match = { namespace = "^qs-osd$" } })
 

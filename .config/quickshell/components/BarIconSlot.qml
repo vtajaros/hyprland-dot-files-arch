@@ -20,6 +20,9 @@ Item {
     property string iconStyle: "tinted"
     property int paddingX: 6
     property int fontSize: Metrics.fontSize
+    property bool showBadge: false
+    property color badgeColor: Colors.notifRed
+    property color badgeBorderColor: Colors.shellBg
 
     readonly property bool hasIcon: iconSource.toString() !== ""
     readonly property bool hovered: mouseArea.containsMouse
@@ -110,6 +113,27 @@ Item {
         Behavior on color {
             ColorAnimation { duration: 200; easing.type: Easing.OutCubic }
         }
+    }
+
+    Rectangle {
+        id: badgeDot
+        readonly property Item targetItem: root.hasIcon ? iconImage : label
+        visible: opacity > 0.01
+        opacity: root.showBadge ? 1.0 : 0.0
+        scale: root.showBadge ? 1.0 : 0.4
+        width: 8
+        height: 8
+        radius: 4
+        color: root.badgeColor
+        border.width: 1.5
+        border.color: root.badgeBorderColor
+        anchors.top: targetItem.top
+        anchors.right: targetItem.right
+        anchors.topMargin: 2
+        anchors.rightMargin: -4
+
+        Behavior on opacity { NumberAnimation { duration: 150; easing.type: Easing.OutCubic } }
+        Behavior on scale { NumberAnimation { duration: 180; easing.type: Easing.OutBack } }
     }
 
     MouseArea {

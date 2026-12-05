@@ -1028,6 +1028,9 @@ PanelWindow {
                 } else if (event.key === Qt.Key_D) {
                     Notifications.toggleDnd();
                     event.accepted = true;
+                } else if (event.key === Qt.Key_C) {
+                    Notifications.clearHistory();
+                    event.accepted = true;
                 }
             }
 
@@ -1070,7 +1073,7 @@ PanelWindow {
                             Text {
                                 text: Notifications.dnd ? "󰂛  Notifications" : "󰂚  Notifications"
                                 font.family: Metrics.fontMain
-                                font.pixelSize: 13
+                                font.pixelSize: 11
                                 font.weight: Font.Bold
                                 color: Colors.accent
                             }
@@ -1094,29 +1097,49 @@ PanelWindow {
 
                             Item { Layout.fillWidth: true }
 
-                            // DND Toggle Button
-                            Rectangle {
-                                Layout.preferredWidth: dndLbl.implicitWidth + 14
+                            // Do Not Disturb Toggle
+                            Item {
+                                Layout.preferredWidth: dndRow.implicitWidth
                                 Layout.preferredHeight: 24
-                                radius: 6
-                                color: Notifications.dnd
-                                    ? Colors.warning
-                                    : (dndMouse.containsMouse ? Colors.alpha(Colors.warning, 0.18) : Colors.surface)
-                                border.width: 1
-                                border.color: Notifications.dnd
-                                    ? Colors.warning
-                                    : Colors.alpha(dndMouse.containsMouse ? Colors.warning : Colors.accent, 0.4)
 
-                                Behavior on color { ColorAnimation { duration: 120 } }
-
-                                Text {
-                                    id: dndLbl
+                                RowLayout {
+                                    id: dndRow
                                     anchors.centerIn: parent
-                                    text: Notifications.dnd ? "󰂛 DND On" : "󰂛 DND"
-                                    font.family: Metrics.fontMain
-                                    font.pixelSize: 10
-                                    font.weight: Font.DemiBold
-                                    color: Notifications.dnd ? Colors.bg : (dndMouse.containsMouse ? Colors.warning : Colors.fg)
+                                    spacing: 6
+
+                                    Text {
+                                        text: "Do Not Disturb"
+                                        font.family: Metrics.fontMain
+                                        font.pixelSize: 10
+                                        font.weight: Font.DemiBold
+                                        color: Notifications.dnd
+                                            ? Colors.warning
+                                            : (dndMouse.containsMouse ? Colors.warning : Colors.fg)
+                                        Behavior on color { ColorAnimation { duration: 120 } }
+                                    }
+
+                                    Rectangle {
+                                        width: 32
+                                        height: 18
+                                        radius: 9
+                                        color: Notifications.dnd ? Colors.warning : Colors.alpha(Colors.muted, 0.25)
+                                        border.width: 1
+                                        border.color: Notifications.dnd ? Colors.warning : Colors.alpha(Colors.muted, 0.35)
+
+                                        Behavior on color { ColorAnimation { duration: 130 } }
+                                        Behavior on border.color { ColorAnimation { duration: 130 } }
+
+                                        Rectangle {
+                                            width: 12
+                                            height: 12
+                                            radius: 6
+                                            anchors.verticalCenter: parent.verticalCenter
+                                            x: Notifications.dnd ? (parent.width - width - 3) : 3
+                                            color: Notifications.dnd ? Colors.bg : Colors.fg
+
+                                            Behavior on x { NumberAnimation { duration: 130; easing.type: Easing.OutCubic } }
+                                        }
+                                    }
                                 }
 
                                 MouseArea {
@@ -1128,13 +1151,13 @@ PanelWindow {
                                 }
                             }
 
-                            // Clear All Button
+                            // Clear All Button (trash icon)
                             Rectangle {
                                 visible: Notifications.history.length > 0
-                                Layout.preferredWidth: clearLbl.implicitWidth + 12
+                                Layout.preferredWidth: 24
                                 Layout.preferredHeight: 24
                                 radius: 6
-                                color: clearMouse.containsMouse ? Colors.accent : Colors.surface
+                                color: clearMouse.containsMouse ? Colors.accent : Colors.alpha(Colors.accent, 0.14)
                                 border.width: 1
                                 border.color: Colors.alpha(Colors.accent, 0.4)
 
@@ -1143,10 +1166,9 @@ PanelWindow {
                                 Text {
                                     id: clearLbl
                                     anchors.centerIn: parent
-                                    text: "󰃢 Clear"
+                                    text: "󰃢"
                                     font.family: Metrics.fontMain
-                                    font.pixelSize: 10
-                                    font.weight: Font.DemiBold
+                                    font.pixelSize: 12
                                     color: clearMouse.containsMouse ? Colors.bg : Colors.accent
                                 }
 
@@ -1407,7 +1429,7 @@ PanelWindow {
                         // ---------------- Footer Hints ----------------
                         Text {
                             Layout.fillWidth: true
-                            text: "↑↓ Navigate · Enter Focus · Del Dismiss · D DND · Esc Close"
+                            text: "↑↓ Navigate · Del Dismiss · C Clear · D DND · Esc Close"
                             font.family: Metrics.fontMain
                             font.pixelSize: 10
                             color: Colors.alpha(Colors.muted, 0.72)

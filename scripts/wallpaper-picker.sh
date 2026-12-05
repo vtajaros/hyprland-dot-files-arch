@@ -6,6 +6,11 @@
 set -u
 
 WALL_DIR="/mnt/BEWD/wallpaper bg/goated"
+WALL_DIR_CFG="$HOME/.config/hyprdeck/wallpaper-dir"
+if [ -f "$WALL_DIR_CFG" ]; then
+    _cfg_dir="$(head -n1 "$WALL_DIR_CFG" | sed 's/^[[:space:]]*//;s/[[:space:]]*$//')"
+    [ -n "$_cfg_dir" ] && WALL_DIR="$_cfg_dir"
+fi
 DEFAULT_WALL="$WALL_DIR/wallhaven-9o2m18.png"
 STATE="$HOME/.cache/current_wallpaper"
 STATE_PATH="$HOME/.cache/current_wallpaper_path"
@@ -15,6 +20,8 @@ DEFAULTS="$HOME/.config/matugen/defaults/colors.css"
 REQ_FILE="$HOME/.cache/wallpaper-apply.req"
 AWWW_LOCK="$HOME/.cache/wallpaper-awww.lock"
 THEME_LOCK="$HOME/.cache/wallpaper-theme.lock"
+WALLFX_GEN="$HOME/.config/quickshell/scripts/wallpaper-fx-gen"
+WALLFX_CFG="$HOME/.config/quickshell/data/wallpaper-fx-settings.json"
 
 is_stale() {
     [ "$(cat "$REQ_FILE" 2>/dev/null || true)" != "$1" ]
@@ -177,6 +184,13 @@ apply() {
         flock 8
         is_stale "$req_id" && exit 10
 
+        # Capture the currently displayed wallpaper before updating state symlinks
+        local old_img=""
+        old_img="$(awww query 2>/dev/null | sed -n 's/.*currently displaying: image: //p' | head -n1)"
+        if [ -z "$old_img" ] && [ -L "$STATE" ]; then
+            old_img="$(readlink -f "$STATE" 2>/dev/null || true)"
+        fi
+
         # Update state symlink and inotify-watched path immediately so live previews react right away
         ln -sfn "$img" "$STATE"
         printf '%s\n' "$img" > "$STATE_PATH"
@@ -184,12 +198,78 @@ apply() {
         if [ "$mode" = "instant" ]; then
             awww img "$img" --transition-type none
         else
-            awww img "$img" --transition-type wipe --transition-fps 60 --transition-duration 1.2
+            local fx_enabled=1 fx_mode="auto" fx_density=9 fx_sub=1 fx_timeout=1200
+            if [ -f "$WALLFX_CFG" ]; then
+                read -r fx_enabled fx_mode fx_density fx_sub fx_timeout < <(
+                    python3 - "$WALLFX_CFG" <<'PYEOF' 2>/dev/null || echo "1 auto 9 1 1200"
+import json, sys
+try:
+    d = json.load(open(sys.argv[1]))
+    en = 1 if d.get("enabled", True) else 0
+    md = d.get("transitionMode", "auto")
+    if md not in ("auto", "colony", "outline", "random"): md = "auto"
+    dn = max(3, min(24, int(d.get("colonyDensity", 9))))
+    sb = 1 if d.get("subjectExtractionEnabled", True) else 0
+    tm = max(0, min(5000, int(d.get("subjectTimeoutMs", 1200))))
+    print(f"{en} {md} {dn} {sb} {tm}")
+except Exception:
+    print("1 auto 9 1 1200")
+PYEOF
+                )
+            fi
+
+            local wallfx_ok=0
+            if [ "$fx_enabled" -eq 1 ] && [ -x "$WALLFX_GEN" ] && [ -n "$old_img" ] && [ -f "$old_img" ]; then
+                local sel_args=("$img" "--mode" "$fx_mode" "--density" "$fx_density" "--timeout-ms" "$fx_timeout")
+                [ "$fx_sub" -eq 0 ] && sel_args=("$img" "--mode" "colony" "--density" "$fx_density")
+                [ "$fx_timeout" -eq 0 ] && sel_args+=("--no-block")
+
+                local sel_out="" wfx_kind="" wfx_field="" wfx_line=""
+                if [ "$fx_sub" -eq 0 ]; then
+                    sel_out="$(WALLFX_NO_SEGMENTATION=1 "$WALLFX_GEN" select "${sel_args[@]}" 2>/dev/null || true)"
+                else
+                    sel_out="$("$WALLFX_GEN" select "${sel_args[@]}" 2>/dev/null || true)"
+                fi
+                read -r wfx_kind wfx_field wfx_line <<<"$sel_out"
+
+                is_stale "$req_id" && exit 10
+
+                if [ -n "$wfx_kind" ] && [ -f "$wfx_field" ] && [ -f "${wfx_line:-$wfx_field}" ]; then
+                    local ipc_res=""
+                    ipc_res="$(qs ipc call wallfx play "$old_img" "$img" "$wfx_kind" "$wfx_field" "${wfx_line:-$wfx_field}" 2>/dev/null || true)"
+                    if [ "$ipc_res" = "ok" ]; then
+                        wallfx_ok=1
+                    fi
+                fi
+            fi
+
+            if [ "$wallfx_ok" -eq 0 ]; then
+                is_stale "$req_id" && exit 10
+                awww img "$img" --transition-type fade --transition-duration 0.5
+            fi
+
+            if [ "$fx_sub" -eq 1 ] && [ -x "$WALLFX_GEN" ]; then
+                nice -n 15 "$WALLFX_GEN" warm "$WALL_DIR" >/dev/null 2>&1 8>&- &
+            fi
         fi
     ) 8>"$AWWW_LOCK" || awww_rc=$?
 
     if [ "$awww_rc" -eq 10 ] || is_stale "$req_id"; then
         return 0
+    fi
+
+    # Wait for the GPU wallpaper transition to finish before running heavy
+    # magick/matugen/theme-reload work so the animation never stutters mid-flight.
+    if [ "$mode" != "instant" ]; then
+        local w_try=0
+        while [ "$w_try" -lt 16 ]; do
+            is_stale "$req_id" && return 0
+            local w_st=""
+            w_st="$(qs ipc call wallfx state 2>/dev/null || true)"
+            [ "$w_st" = "idle" ] || [ -z "$w_st" ] && break
+            sleep 0.15
+            w_try=$((w_try + 1))
+        done
     fi
 
     local rc=0
@@ -199,20 +279,20 @@ apply() {
 
         # True-tone color extraction: measure image saturation to prevent M3 synthetic blue fallback
         local sat int_sat matugen_ok=1
-        sat=$(magick -define jpeg:size=256x256 "$img" -thumbnail 128x128 -colorspace HSL -format "%[fx:mean.g*100]" info: 2>/dev/null || echo "50")
+        sat=$(nice -n 10 magick -define jpeg:size=256x256 "$img" -thumbnail 128x128 -colorspace HSL -format "%[fx:mean.g*100]" info: 2>/dev/null || echo "50")
         int_sat="${sat%%.*}"
         int_sat="${int_sat:-50}"
 
         if [ "$int_sat" -lt 10 ]; then
             # Low saturation / monochrome / manga sketches (< 10%):
             # Use scheme-neutral with Parchment fallback and closest-to-fallback selection
-            if matugen image "$img" --mode dark --type scheme-neutral --prefer closest-to-fallback --fallback-color c4bca6 -q </dev/null; then
+            if nice -n 10 matugen image "$img" --mode dark --type scheme-neutral --prefer closest-to-fallback --fallback-color c4bca6 -q </dev/null; then
                 matugen_ok=0
             fi
         else
             # Normal colorful wallpaper (>= 10%):
             # Use scheme-content for faithful hue preservation without synthetic shift
-            if matugen image "$img" --mode dark --type scheme-content --source-color-index 0 -q </dev/null; then
+            if nice -n 10 matugen image "$img" --mode dark --type scheme-content --source-color-index 0 -q </dev/null; then
                 matugen_ok=0
             fi
         fi

@@ -43,9 +43,29 @@ ShellRoot {
         }
     }
 
-    // Instantiate the native OSD overlay on every connected screen
+    // Instantiate the native OSD overlay on demand and unload after idle so it doesn't retain a GPU context
+    property bool _osdMounted: false
+    Timer {
+        id: osdUnloadTimer
+        interval: 30000
+        repeat: false
+        onTriggered: {
+            if (!Osd.visible) root._osdMounted = false;
+        }
+    }
+    Connections {
+        target: Osd
+        function onVisibleChanged() {
+            if (Osd.visible) {
+                osdUnloadTimer.stop();
+                root._osdMounted = true;
+            } else {
+                osdUnloadTimer.restart();
+            }
+        }
+    }
     Variants {
-        model: Quickshell.screens
+        model: root._osdMounted ? Quickshell.screens : []
 
         OsdOverlay {
             required property var modelData
@@ -53,9 +73,24 @@ ShellRoot {
         }
     }
 
-    // Android-style screenshot shutter flash + shrinking thumbnail overlay
+    // Android-style screenshot shutter flash + shrinking thumbnail overlay (mounted only during capture)
+    property bool _flashMounted: false
+    Timer {
+        id: flashUnloadTimer
+        interval: 2000
+        repeat: false
+        onTriggered: root._flashMounted = false
+    }
+    Connections {
+        target: Screenshots
+        function onCaptureSeqChanged() {
+            if (!Screenshots.latestItem || !Screenshots.latestItem.path) return;
+            root._flashMounted = true;
+            flashUnloadTimer.restart();
+        }
+    }
     Variants {
-        model: Quickshell.screens
+        model: root._flashMounted ? Quickshell.screens : []
 
         ScreenshotFlashOverlay {
             required property var modelData
@@ -64,8 +99,49 @@ ShellRoot {
     }
 
     // Bottom-right screenshot preview chip + Super+F1 screenshot drawer (primary screen)
-    ScreenshotChip {
-        screen: Quickshell.screens[0] || null
+    Loader {
+        id: screenshotChipLoader
+        asynchronous: false
+        active: false
+        source: "windows/ScreenshotChip.qml"
+    }
+    Binding {
+        target: screenshotChipLoader.item
+        property: "screen"
+        value: Quickshell.screens[0] || null
+        when: screenshotChipLoader.item !== null
+    }
+    Timer {
+        id: screenshotChipUnloadTimer
+        interval: 10000
+        repeat: false
+        onTriggered: {
+            if (!Screenshots.chipVisible && (!screenshotChipLoader.item || !screenshotChipLoader.item.visible)) {
+                screenshotChipLoader.active = false;
+            }
+        }
+    }
+    Connections {
+        target: Screenshots
+        function onChipVisibleChanged() {
+            if (Screenshots.chipVisible) {
+                screenshotChipUnloadTimer.stop();
+                screenshotChipLoader.active = true;
+            } else {
+                screenshotChipUnloadTimer.restart();
+            }
+        }
+    }
+    Connections {
+        target: screenshotChipLoader.item
+        ignoreUnknownSignals: true
+        function onVisibleChanged() {
+            if (!Screenshots.chipVisible && screenshotChipLoader.item && !screenshotChipLoader.item.visible) {
+                screenshotChipUnloadTimer.restart();
+            } else {
+                screenshotChipUnloadTimer.stop();
+            }
+        }
     }
 
     Loader {
@@ -117,8 +193,50 @@ ShellRoot {
         }
     }
 
-    NotificationPopup {
-        screen: Quickshell.screens[0] || null
+    Loader {
+        id: notificationPopupLoader
+        asynchronous: false
+        active: false
+        source: "windows/NotificationPopup.qml"
+    }
+    Binding {
+        target: notificationPopupLoader.item
+        property: "screen"
+        value: Quickshell.screens[0] || null
+        when: notificationPopupLoader.item !== null
+    }
+    Timer {
+        id: notificationPopupUnloadTimer
+        interval: 15000
+        repeat: false
+        onTriggered: {
+            if ((Notifications.model.count === 0 || Notifications.drawerOpen)
+                    && (!notificationPopupLoader.item || !notificationPopupLoader.item.visible)) {
+                notificationPopupLoader.active = false;
+            }
+        }
+    }
+    Connections {
+        target: Notifications.model
+        function onCountChanged() {
+            if (Notifications.model.count > 0 && !Notifications.drawerOpen) {
+                notificationPopupUnloadTimer.stop();
+                notificationPopupLoader.active = true;
+            } else if (Notifications.model.count === 0) {
+                notificationPopupUnloadTimer.restart();
+            }
+        }
+    }
+    Connections {
+        target: Notifications
+        function onDrawerOpenChanged() {
+            if (!Notifications.drawerOpen && Notifications.model.count > 0) {
+                notificationPopupUnloadTimer.stop();
+                notificationPopupLoader.active = true;
+            } else if (Notifications.drawerOpen) {
+                notificationPopupUnloadTimer.restart();
+            }
+        }
     }
 
     Loader {
@@ -169,6 +287,9 @@ ShellRoot {
             }
         }
     }
+
+    // Shader-based wallpaper transitions (WlrLayer.Bottom, directly above awww-daemon)
+    WallpaperFx {}
 
     // Native right-side hardware popup cards (AudioCard, BluetoothCard, NetworkCard)
     // are instantiated inside Bar.qml directly anchored to their respective bar icon slots.

@@ -12,3 +12,4 @@ ScreenshotChip 1.0 ScreenshotChip.qml
 ScreenshotDrawer 1.0 ScreenshotDrawer.qml
 NotificationPopup 1.0 NotificationPopup.qml
 NotificationDrawer 1.0 NotificationDrawer.qml
+WallpaperFx 1.0 WallpaperFx.qml
