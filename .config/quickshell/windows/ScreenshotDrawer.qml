@@ -1058,9 +1058,10 @@ PanelWindow {
 
                 Item {
                     id: cardContent
-                    anchors.top: root.isHorizontalMorph ? undefined : parent.top
-                    anchors.verticalCenter: root.isHorizontalMorph ? parent.verticalCenter : undefined
-                    anchors.horizontalCenter: parent.horizontalCenter
+                    // Explicit geometry (no conditional anchors): toggling anchors between
+                    // positions left stale anchor state and pushed content to the wrong spot.
+                    x: Math.round((parent.width - width) / 2)
+                    y: root.isHorizontalMorph ? Math.round((parent.height - height) / 2) : 0
                     width: root.cardWidth
                     height: root.cardHeight + root.bottomBleed
                     transform: Translate {

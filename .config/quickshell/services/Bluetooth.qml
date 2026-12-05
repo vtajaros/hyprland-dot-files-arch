@@ -14,6 +14,50 @@ Singleton {
     readonly property bool discovering: !!(adapter && adapter.discovering)
 
     property var pendingAddresses: ({})
+    property var _prevConnectedMap: null
+
+    function _notifyConnection(connected, deviceName) {
+        var title = connected ? "Bluetooth Connected" : "Bluetooth Disconnected";
+        var body = String(deviceName || "Device");
+        var iconName = connected ? "bluetooth-active" : "bluetooth-disabled";
+        var safeTitle = title.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+        var safeBody = body.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+        Quickshell.execDetached([
+            "notify-send",
+            "-u", "normal",
+            "-a", "Bluetooth",
+            "-h", "string:x-dunst-stack-tag:qs-bluetooth",
+            "-i", iconName,
+            "--",
+            safeTitle,
+            safeBody
+        ]);
+    }
+
+    function _syncConnectedNotifications() {
+        var curr = {};
+        for (var i = 0; i < connectedDevices.length; i++) {
+            var d = connectedDevices[i];
+            var addr = String(d.address || "");
+            if (addr) curr[addr] = deviceNameFor(d) || addr;
+        }
+        if (_prevConnectedMap !== null) {
+            for (var addr in curr) {
+                if (!_prevConnectedMap.hasOwnProperty(addr)) {
+                    _notifyConnection(true, curr[addr]);
+                }
+            }
+            for (var prevAddr in _prevConnectedMap) {
+                if (!curr.hasOwnProperty(prevAddr)) {
+                    _notifyConnection(false, _prevConnectedMap[prevAddr]);
+                }
+            }
+        }
+        _prevConnectedMap = curr;
+    }
+
+    Component.onCompleted: _syncConnectedNotifications()
+    onConnectedDevicesChanged: _syncConnectedNotifications()
 
     function deviceNameFor(d) {
         if (!d) return "";

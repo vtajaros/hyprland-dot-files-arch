@@ -38,6 +38,7 @@ PopupPanel {
     onViewYearChanged: Holidays.loadHolidaysForYear(viewYear)
 
     readonly property var monthShortNames: ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
+    readonly property var monthFullNames: ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"]
     readonly property var dayHeaders: ["Mo", "Tu", "We", "Th", "Fr", "Sa", "Su"]
 
     readonly property string selectedDateKey: Reminders.formatDateKey(selectedYear, selectedMonth + 1, selectedDay)
@@ -109,7 +110,8 @@ PopupPanel {
         var daysInPrev = prevMonthDate.getDate();
 
         var weeks = [];
-        for (var r = 0; r < 6; r++) {
+        var rowCount = Math.ceil((startDow + daysInCurr) / 7);
+        for (var r = 0; r < rowCount; r++) {
             var cells = [];
             for (var c = 0; c < 7; c++) {
                 var idx = r * 7 + c;
@@ -335,10 +337,10 @@ PopupPanel {
                         }
 
                         Text {
-                            width: 48
+                            width: implicitWidth + 12
                             anchors.verticalCenter: parent.verticalCenter
                             horizontalAlignment: Text.AlignHCenter
-                            text: root.monthShortNames[root.viewMonth]
+                            text: root.monthFullNames[root.viewMonth]
                             font.family: Metrics.fontMain
                             font.pixelSize: 14
                             font.weight: Font.Bold
@@ -362,7 +364,7 @@ PopupPanel {
                         }
 
                         Text {
-                            width: 52
+                            width: implicitWidth + 12
                             anchors.verticalCenter: parent.verticalCenter
                             horizontalAlignment: Text.AlignHCenter
                             text: String(root.viewYear)

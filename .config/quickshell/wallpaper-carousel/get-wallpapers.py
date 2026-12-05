@@ -5,7 +5,16 @@ import hashlib
 import subprocess
 import concurrent.futures
 
-DIRS = [
+_CFG_FILE = os.path.expanduser("~/.config/hyprdeck/wallpaper-dir")
+_custom_dir = ""
+if os.path.isfile(_CFG_FILE):
+    try:
+        with open(_CFG_FILE, "r", encoding="utf-8") as _f:
+            _custom_dir = os.path.expanduser(_f.readline().strip())
+    except Exception:
+        _custom_dir = ""
+
+DIRS = [_custom_dir] if _custom_dir else [
     "/mnt/BEWD/wallpaper bg/goated",
     os.path.expanduser("~/Pictures/Wallpapers"),
     os.path.expanduser("~/Pictures")

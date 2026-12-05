@@ -262,8 +262,8 @@ Rectangle {
 
                 readonly property var presets: [
                     { label: "Sun, Nov 08", fmt: "ddd, MMM dd" },
-                    { label: "Sunday, Nov 08", fmt: "dddd, MMM dd" },
-                    { label: "Nov 08, 2026", fmt: "MMM dd, yyyy" },
+                    { label: "Sunday, November 08", fmt: "dddd, MMMM dd" },
+                    { label: "November 08, 2026", fmt: "MMMM dd, yyyy" },
                     { label: "11/08/2026", fmt: "MM/dd/yyyy" }
                 ]
 
